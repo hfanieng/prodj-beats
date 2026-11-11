@@ -20,14 +20,14 @@
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
   "dependencies": {
-    "@astrojs/preact": "^6.0.6",
+    "@astrojs/preact": "^6.1.4",
     "preact": "^10.29.3",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
+    "@astrojs/check": "^0.9.12",
     "@types/node": "^22.15.30",
-    "astro": "^7.3.8",
+    "astro": "^7.4.10",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }

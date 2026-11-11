@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const ipAddressSchema = z.union([z.ipv4(), z.ipv6()]);
+
 export const payloadEnvelopeSchema = z.object({
   type: z.string(),
   version: z.literal(2),
@@ -11,7 +13,7 @@ export const deviceEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('device'),
   payload: z.object({
     active: z.boolean(),
-    address: z.string().ip().nullable().optional(),
+    address: ipAddressSchema.nullable().optional(),
     name: z.string(),
     player: z.number().int().positive()
   })
@@ -75,12 +77,12 @@ export const diagnosticsEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('diagnostics'),
   payload: z.object({
     running: z.boolean(),
-    address: z.string().ip().nullable(),
+    address: ipAddressSchema.nullable(),
     interfaceName: z.string().nullable(),
     interfaceLabel: z.string().nullable(),
     player: z.number().int().positive().nullable(),
     sendingStatus: z.boolean().nullable(),
-    interfaces: z.array(z.object({ name: z.string(), label: z.string(), addresses: z.array(z.string().ip()) })),
+    interfaces: z.array(z.object({ name: z.string(), label: z.string(), addresses: z.array(ipAddressSchema) })),
     statuses: z.array(z.object({ player: z.number().int().positive(), receivedAt: z.number().int().nonnegative() }))
   })
 });

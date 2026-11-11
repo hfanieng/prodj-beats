@@ -22,6 +22,25 @@ test('rejects ambiguous legacy beats, unsupported versions and missing player', 
   assert.doesNotThrow(() => parser.parse({ ...beat, payload: { player: 1, beatWithinBar: null, trackBeat: null } }));
 });
 
+test('validates device and diagnostic IP addresses including IPv4 and IPv6', () => {
+  const device = { type: 'device', version: 2, ms: 1, payload: { active: true, name: 'player', player: 1 } };
+  const diagnostics = { type: 'diagnostics', version: 2, ms: 1, payload: {
+    running: true, address: null, interfaceName: null, interfaceLabel: null, player: null,
+    sendingStatus: null, interfaces: [{ name: 'en0', label: 'Ethernet', addresses: [] as string[] }], statuses: []
+  } };
+  for (const address of ['192.168.1.1', '2001:db8::1']) {
+    assert.doesNotThrow(() => parser.parse({ ...device, payload: { ...device.payload, address } }));
+    assert.doesNotThrow(() => parser.parse({ ...diagnostics, payload: {
+      ...diagnostics.payload, address, interfaces: [{ name: 'en0', label: 'Ethernet', addresses: [address] }]
+    } }));
+  }
+  assert.throws(() => parser.parse({ ...device, payload: { ...device.payload, address: 'invalid' } }));
+  assert.throws(() => parser.parse({ ...diagnostics, payload: { ...diagnostics.payload, address: 'invalid' } }));
+  assert.throws(() => parser.parse({ ...diagnostics, payload: {
+    ...diagnostics.payload, interfaces: [{ name: 'en0', label: 'Ethernet', addresses: ['invalid'] }]
+  } }));
+});
+
 test('requires asset identity and supports explicit unload and artwork removal', () => {
   assert.throws(() => parser.parse({ type: 'art', version: 2, ms: 1, payload: { player: 1, jpg: 'abc' } }));
   assert.doesNotThrow(() => parser.parse({ type: 'track', version: 2, ms: 1, payload: { player: 1, source: null } }));
