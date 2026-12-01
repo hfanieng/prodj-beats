@@ -30,8 +30,11 @@ to the measurement and separate from event-v2 replay.
 
 `npm run dev` starts the OSC recorder with Vite. Point djay's OSC output to
 `127.0.0.1:10000`. The VS Code terminal shows one short `[djay OSC]` line per
-observed beat change per deck. When djay has reported artist and title, the
-terminal shows them in that order before the bar and beat. A section
+observed beat change per deck. It shows artist and title before the bar and
+beat, then track position, BPM and the latest current and upcoming section when
+available. If djay has not sent track metadata since startup, the terminal shows
+`Trackdaten —`. Reload a track in djay to receive its metadata again. If djay has
+not reported BPM, `≈` marks an estimate from consecutive received beats. A section
 change enriches the beat-1 line only when its `type` confirmation arrives within
 ±40 ms of the downbeat. The line includes the measured OSC timing offset and the
 lead time from the matching `upcomingType` when available (`—` if unknown).

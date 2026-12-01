@@ -97,8 +97,8 @@ test('logs once per beat change, skips paused decks and records every packet', {
 
   assert.equal(seen.length, 2);
   assert.deepEqual(seen, [
-    '[djay OSC] D1 · Test artist · Test title · 12.1',
-    '[djay OSC] D1 · Test artist · Test title · 12.3'
+    '[djay OSC] D1 · Test artist · Test title · 12.1 · Abschnitt Chorus',
+    '[djay OSC] D1 · Test artist · Test title · 12.3 · Abschnitt Chorus'
   ]);
   const entries = readFileSync(join(root, '.local/djay-osc.ndjson'), 'utf8').trimEnd().split('\n').map(JSON.parse);
   const expected = packets.map((packet) => decodePacket(packet));
@@ -136,9 +136,9 @@ test('joins confirmations at both edges of the beat-1 window and preserves the p
   send(9000, { bar: 10, beat: 2 });
 
   assert.deepEqual(seen, [
-    '[djay OSC] D1 9.1 · 120.00 BPM · CUE Verse → Chorus · Vorlauf 3.99 s · Δ -40 ms',
-    '[djay OSC] D1 10.1 · 120.00 BPM · CUE Chorus → Break · Vorlauf 4.06 s · Δ +40 ms',
-    '[djay OSC] D1 10.2 · 120.00 BPM'
+    '[djay OSC] D1 · Trackdaten — · 9.1 · 120.00 BPM · Abschnitt Chorus · Danach Break · CUE Verse → Chorus · Vorlauf 3.99 s · Δ -40 ms',
+    '[djay OSC] D1 · Trackdaten — · 10.1 · 120.00 BPM · Abschnitt Break · Danach Outro · CUE Chorus → Break · Vorlauf 4.06 s · Δ +40 ms',
+    '[djay OSC] D1 · Trackdaten — · 10.2 · 120.00 BPM · Abschnitt Break · Danach Outro'
   ]);
 });
 
@@ -153,9 +153,9 @@ test('keeps names per deck and clears the old track on unload', (t) => {
   send(1500, { bar: 1, beat: 2 });
 
   assert.deepEqual(seen, [
-    '[djay OSC] D1 · Artist 1 · Old track · 2.2',
-    '[djay OSC] D2 · Artist 2 · Track 2 · 4.3',
-    '[djay OSC] D1 · New track · 1.2'
+    '[djay OSC] D1 · Artist 1 · Old track · 2.2 · ≈120 BPM',
+    '[djay OSC] D2 · Artist 2 · Track 2 · 4.3 · ≈120 BPM',
+    '[djay OSC] D1 · New track · 1.2 · ≈120 BPM'
   ]);
 });
 
@@ -172,5 +172,21 @@ test('keeps late and other-deck confirmations out of a downbeat cue and clears t
   send(2400, { bar: 3, beat: 1, 'segment/type': 'Outro' });
   tick(41);
 
-  assert.deepEqual(seen, ['[djay OSC] D1 2.1', '[djay OSC] D1 3.1 · CUE Verse → Outro · Vorlauf — · Δ 0 ms']);
+  assert.deepEqual(seen, [
+    '[djay OSC] D1 · Trackdaten — · 2.1 · ≈60 BPM · Abschnitt Verse · Danach Outro',
+    '[djay OSC] D1 · Trackdaten — · 3.1 · Abschnitt Outro · CUE Verse → Outro · Vorlauf — · Δ 0 ms'
+  ]);
+});
+
+test('shows track position and estimated tempo on cold start until djay reports BPM', (t) => {
+  const { seen, send } = beatLogFixture(t);
+  send(0, { bar: 23, beat: 1, time: 70, 'segment/type': 'Verse', 'segment/upcomingType': 'Chorus' });
+  send(600, { bar: 23, beat: 2, time: 70.6 });
+  send(900, { bpm: 99.95 });
+  send(1200, { bar: 23, beat: 3, time: 71.2 });
+
+  assert.deepEqual(seen, [
+    '[djay OSC] D1 · Trackdaten — · 23.2 · 70.60 s · ≈100 BPM · Abschnitt Verse · Danach Chorus',
+    '[djay OSC] D1 · Trackdaten — · 23.3 · 71.20 s · 99.95 BPM · Abschnitt Verse · Danach Chorus'
+  ]);
 });

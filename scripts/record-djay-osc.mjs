@@ -77,8 +77,7 @@ export function createBeatLogger(logger) {
     clearTimeout(pending.timer);
     deck.downbeat = undefined;
     const cue = pending.cue;
-    const suffix = cue ? formatCue(cue, pending.at) : '';
-    logger.info(pending.line + suffix);
+    logger.info(pending.line + formatSections(deck) + (cue ? formatCue(cue, pending.at) : ''));
   }
 
   function matchCue(deck) {
@@ -123,6 +122,7 @@ export function createBeatLogger(logger) {
         position - previous.value > Math.max(0.25, 2 * (at - previous.at) / 1000));
       if (Number.isFinite(position)) deck.position = { value: position, at };
       if (deck.playing === 0 || jumped) resetCue(deck);
+      if (update.playing === 0 && deck.lastBeat) deck.lastBeat = { location: deck.lastBeat.location };
       if (jumped) {
         deck.lastBeat = undefined;
         deck.current = undefined;
@@ -154,16 +154,27 @@ export function createBeatLogger(logger) {
       const { bar, beat } = update;
       if (!Number.isInteger(bar) || bar < 1 || !Number.isInteger(beat) || beat < 1 || beat > 4) continue;
       const previousBeat = deck.lastBeat;
-      deck.lastBeat = `${bar}.${beat}`;
-      if (previousBeat === deck.lastBeat || deck.playing === 0 || (previousBeat === undefined && deck.playing !== 1)) continue;
+      const location = `${bar}.${beat}`;
+      if (deck.playing === 0) {
+        deck.lastBeat = { location };
+        continue;
+      }
+      if (previousBeat?.location === location) continue;
+      const ordinal = bar * 4 + beat;
+      deck.lastBeat = { location, ordinal, at };
+      if (!previousBeat && deck.playing !== 1) continue;
 
       flush(deck);
-      const tempo = Number.isFinite(deck.bpm) && deck.bpm > 0 ? ` · ${deck.bpm.toFixed(2)} BPM` : '';
+      const interval = at - previousBeat?.at;
+      const measured = previousBeat?.ordinal === ordinal - 1 && interval >= 200 && interval <= 2000;
+      const tempo = Number.isFinite(deck.bpm) && deck.bpm > 0 ? ` · ${deck.bpm.toFixed(2)} BPM`
+        : measured ? ` · ≈${Math.round(60000 / interval)} BPM` : '';
       const track = [deck.artist, deck.title].filter((value) => typeof value === 'string' && value.trim())
         .map(terminalLabel).join(' · ');
-      const line = `[djay OSC] D${player}${track ? ` · ${track} ·` : ''} ${deck.lastBeat}${tempo}`;
+      const time = Number.isFinite(position) ? ` · ${position.toFixed(2)} s` : '';
+      const line = `[djay OSC] D${player} · ${track || 'Trackdaten —'} · ${location}${time}${tempo}`;
       if (beat !== 1) {
-        logger.info(line);
+        logger.info(line + formatSections(deck));
         continue;
       }
       deck.downbeat = { at, line, timer: setTimeout(() => flush(deck), cueWindowMs + 1) };
@@ -172,6 +183,13 @@ export function createBeatLogger(logger) {
   }
 
   return { observe, close() { for (const deck of decks.values()) flush(deck); } };
+}
+
+function formatSections(deck) {
+  const next = deck.upcoming?.type;
+  const currentLabel = typeof deck.current === 'string' && deck.current ? ` · Abschnitt ${terminalLabel(deck.current)}` : '';
+  const nextLabel = typeof next === 'string' && next ? ` · Danach ${terminalLabel(next)}` : '';
+  return currentLabel + nextLabel;
 }
 
 function formatCue({ from, type, at, lead }, beatAt) {
