@@ -29,13 +29,18 @@ order and timing of selected messages and beat samples. Its format is specific
 to the measurement and separate from event-v2 replay.
 
 `npm run dev` starts the OSC recorder with Vite. Point djay's OSC output to
-`127.0.0.1:10000`. The VS Code terminal shows one `[djay OSC]` line per observed
-beat change per deck, with bar, beat, position, and the latest tempo and section
-values when available. It suppresses repeated positions and beats from decks
-that reported a stop. The recorder appends one JSON line per UDP
+`127.0.0.1:10000`. The VS Code terminal shows one short `[djay OSC]` line per
+observed beat change per deck. When djay has reported artist and title, the
+terminal shows them in that order before the bar and beat. A section
+change enriches the beat-1 line only when its `type` confirmation arrives within
+±40 ms of the downbeat. The line includes the measured OSC timing offset and the
+lead time from the matching `upcomingType` when available (`—` if unknown).
+The logger holds beat 1 briefly so that confirmations after the downbeat can join
+the same line. When a deck stops, seeks or unloads, the pending lead is cleared.
+The recorder immediately appends one JSON line per UDP
 datagram to `.local/djay-osc.ndjson`, with reception time, elapsed time since
 startup and messages in packet order. The file is local and gitignored. Text
-values under `/song/` are redacted in both outputs. `Ctrl+C` stops the recorder
+values under `/song/` are redacted in the file. `Ctrl+C` stops the recorder
 with the dev server. Vite logs a startup error if DigiShow or Protokol already
 holds OSC port `10000`. Protokol can receive Art-Net on port `6454` in parallel.
 

@@ -50,7 +50,7 @@ export function decodePacket(packet, depth = 0) {
         break;
       case 's': {
         const [value, next] = readString(packet, offset);
-        args.push(address.includes('/song/') ? '[redacted]' : value);
+        args.push(value);
         offset = next;
         break;
       }
@@ -62,53 +62,123 @@ export function decodePacket(packet, depth = 0) {
   return [{ address, types, args }];
 }
 
-function createBeatLogger(logger) {
+const cueWindowMs = 40;
+const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title)))$/;
+
+// Keep control characters escaped without the enclosing JSON quotes.
+const terminalLabel = (value) => JSON.stringify(value).slice(1, -1);
+
+export function createBeatLogger(logger) {
   const decks = new Map();
-  return (messages, receivedAt) => {
-    const samples = new Map();
+
+  function flush(deck) {
+    const pending = deck.downbeat;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    deck.downbeat = undefined;
+    const cue = pending.cue;
+    const suffix = cue ? formatCue(cue, pending.at) : '';
+    logger.info(pending.line + suffix);
+  }
+
+  function matchCue(deck) {
+    const { confirmation, downbeat } = deck;
+    if (!confirmation || !downbeat || Math.abs(confirmation.at - downbeat.at) > cueWindowMs) return;
+    downbeat.cue ??= confirmation;
+    deck.confirmation = undefined;
+  }
+
+  function resetCue(deck) {
+    deck.confirmation = deck.upcoming = deck.previousUpcoming = undefined;
+    if (deck.downbeat) deck.downbeat.cue = undefined;
+    flush(deck);
+  }
+
+  function observe(messages, at) {
+    const updates = new Map();
     for (const { address, args: [value] } of messages) {
-      const match = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|segment\/(?:type|upcomingType))|song\/loaded)$/.exec(address);
+      const match = beatFields.exec(address);
       if (!match) continue;
-      const [, player, field] = match;
-      if (field === 'song/loaded') {
-        if (value === 0) decks.delete(player);
-        continue;
-      }
+      const [, player, playbackField, songField] = match;
+      const update = updates.get(player) ?? {};
+      updates.set(player, update);
+      update[playbackField ?? songField] = value;
+    }
+
+    for (const [player, update] of updates) {
       const deck = decks.get(player) ?? {};
       decks.set(player, deck);
-      deck[field] = value;
-
-      if (field === 'playback/bar' || field === 'playback/beat') {
-        const sample = samples.get(player) ?? {};
-        sample[field] = value;
-        samples.set(player, sample);
+      if (update['song/loaded'] === 0) {
+        resetCue(deck);
+        decks.delete(player);
+        continue;
       }
-    }
+      if (Object.hasOwn(update, 'playing')) deck.playing = update.playing;
+      if (Object.hasOwn(update, 'bpm')) deck.bpm = update.bpm;
+      if (Object.hasOwn(update, 'song/artist')) deck.artist = update['song/artist'];
+      if (Object.hasOwn(update, 'song/title')) deck.title = update['song/title'];
+      const position = update.time;
+      const previous = deck.position;
+      const jumped = Number.isFinite(position) && previous && (position < previous.value - 0.02 ||
+        position - previous.value > Math.max(0.25, 2 * (at - previous.at) / 1000));
+      if (Number.isFinite(position)) deck.position = { value: position, at };
+      if (deck.playing === 0 || jumped) resetCue(deck);
+      if (jumped) {
+        deck.lastBeat = undefined;
+        deck.current = undefined;
+      }
 
-    // Both coordinates come from one datagram, so a bar change yields one beat.
-    for (const [player, sample] of samples) {
-      const bar = sample['playback/bar'];
-      const beat = sample['playback/beat'];
+      const upcoming = update['segment/upcomingType'];
+      if (deck.playing !== 0 && !jumped && Object.hasOwn(update, 'segment/upcomingType') && deck.upcoming?.type !== upcoming) {
+        deck.previousUpcoming = deck.upcoming;
+        deck.upcoming = { type: upcoming, at };
+      }
+      if (Object.hasOwn(update, 'segment/type')) {
+        const type = update['segment/type'];
+        const from = deck.current;
+        deck.current = type;
+        if (deck.playing !== 0 && !jumped && from && type && from !== type) {
+          // djay can announce the following section just before confirming this one.
+          const { upcoming, previousUpcoming } = deck;
+          const announcement = upcoming?.type === type ? upcoming :
+            (upcoming && at - upcoming.at <= cueWindowMs && previousUpcoming?.type === type ? previousUpcoming : undefined);
+          const lead = announcement && announcement.at < at ? at - announcement.at : undefined;
+          deck.confirmation = { from, type, at, lead };
+          matchCue(deck);
+        }
+        if (deck.upcoming?.type === type) deck.upcoming = undefined;
+        deck.previousUpcoming = undefined;
+      }
+
+      // Use both coordinates from one datagram to avoid a second beat at a bar change.
+      const { bar, beat } = update;
       if (!Number.isInteger(bar) || bar < 1 || !Number.isInteger(beat) || beat < 1 || beat > 4) continue;
-      const deck = decks.get(player);
-      if (!deck) continue;
-      const previous = deck.lastBeat;
-      deck.lastBeat = `${bar}:${beat}`;
-      const playing = deck['playback/playing'];
-      if (previous === deck.lastBeat || playing === 0 || (previous === undefined && playing !== 1)) continue;
+      const previousBeat = deck.lastBeat;
+      deck.lastBeat = `${bar}.${beat}`;
+      if (previousBeat === deck.lastBeat || deck.playing === 0 || (previousBeat === undefined && deck.playing !== 1)) continue;
 
-      const details = [`Deck ${player}`, `Takt ${bar}`, `Beat ${beat}`];
-      const position = deck['playback/time'];
-      if (Number.isFinite(position)) details.push(`${position.toFixed(2)} s`);
-      const bpm = deck['playback/bpm'];
-      if (Number.isFinite(bpm) && bpm > 0) details.push(`${bpm.toFixed(2)} BPM`);
-      const current = deck['playback/segment/type'];
-      if (typeof current === 'string' && current) details.push(`Abschnitt ${JSON.stringify(current)}`);
-      const upcoming = deck['playback/segment/upcomingType'];
-      if (typeof upcoming === 'string' && upcoming) details.push(`Nächster Abschnitt ${JSON.stringify(upcoming)}`);
-      logger.info(`[djay OSC] ${receivedAt} ${details.join(' · ')}`);
+      flush(deck);
+      const tempo = Number.isFinite(deck.bpm) && deck.bpm > 0 ? ` · ${deck.bpm.toFixed(2)} BPM` : '';
+      const track = [deck.artist, deck.title].filter((value) => typeof value === 'string' && value.trim())
+        .map(terminalLabel).join(' · ');
+      const line = `[djay OSC] D${player}${track ? ` · ${track} ·` : ''} ${deck.lastBeat}${tempo}`;
+      if (beat !== 1) {
+        logger.info(line);
+        continue;
+      }
+      deck.downbeat = { at, line, timer: setTimeout(() => flush(deck), cueWindowMs + 1) };
+      matchCue(deck);
     }
-  };
+  }
+
+  return { observe, close() { for (const deck of decks.values()) flush(deck); } };
+}
+
+function formatCue({ from, type, at, lead }, beatAt) {
+  const delta = Math.round(at - beatAt);
+  const timing = delta > 0 ? `+${delta}` : String(delta);
+  const advance = lead === undefined ? '—' : `${(lead / 1000).toFixed(2)} s`;
+  return ` · CUE ${terminalLabel(from)} → ${terminalLabel(type)} · Vorlauf ${advance} · Δ ${timing} ms`;
 }
 
 export async function startOscRecorder({ root, logger, port = 10000 }) {
@@ -119,11 +189,12 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
   let file;
   let warned = false;
   let stopping;
-  const logBeats = createBeatLogger(logger);
+  const beats = createBeatLogger(logger);
 
   function close() {
     stopping ??= new Promise((done) => socket.close(done)).then(() => {
       if (file !== undefined) closeSync(file);
+      beats.close();
     });
     return stopping;
   }
@@ -159,8 +230,11 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
     }
     if (messages.length === 0) return;
     try {
-      writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages })}\n`);
-      logBeats(messages, receivedAt);
+      const recordedMessages = messages.map((message) => message.address.includes('/song/') && message.types.includes('s')
+        ? { ...message, args: message.args.map((value) => typeof value === 'string' ? '[redacted]' : value) }
+        : message);
+      writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages: recordedMessages })}\n`);
+      beats.observe(messages, elapsedMs);
     } catch (error) {
       fail(error);
     }
