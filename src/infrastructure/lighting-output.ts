@@ -33,7 +33,7 @@ export class LightingOutput implements MonitorSink {
       output.state.state = 'ready';
     } catch (error) {
       output.state.state = 'error';
-      output.state.error = error instanceof Error ? error.message : String(error);
+      output.state.error = errorMessage(error);
     }
     return output;
   }
@@ -43,12 +43,19 @@ export class LightingOutput implements MonitorSink {
   async send(portAddress: number, data: Uint8Array): Promise<void> {
     if (this.closed) throw new Error('Lighting output is closed');
     // A monitor failure must not prevent the hardware destination (and vice versa).
-    const results = await Promise.allSettled([
+    const [loopback, hardware] = await Promise.allSettled([
       this.loopback.send(portAddress, data),
       this.hardware && this.state.state !== 'error' ? this.sendHardware(data) : Promise.resolve()
     ]);
-    const failure = results.find(result => result.status === 'rejected');
-    if (failure?.status === 'rejected') throw failure.reason;
+    const failures: Error[] = [];
+    if (loopback.status === 'rejected') {
+      failures.push(new Error(`[Protokol] ${errorMessage(loopback.reason)}`, { cause: loopback.reason }));
+    }
+    if (hardware.status === 'rejected') {
+      failures.push(new Error(`[Showtec] ${errorMessage(hardware.reason)}`, { cause: hardware.reason }));
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
   private async sendHardware(data: Uint8Array) {
@@ -62,7 +69,7 @@ export class LightingOutput implements MonitorSink {
     } catch (error) {
       // Stop further hardware sends after failure; restart is required to re-arm.
       this.state.state = 'error';
-      this.state.error = error instanceof Error ? error.message : String(error);
+      this.state.error = errorMessage(error);
       throw error;
     }
   }
@@ -76,3 +83,5 @@ export class LightingOutput implements MonitorSink {
     if (failure?.status === 'rejected') throw failure.reason;
   }
 }
+
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);

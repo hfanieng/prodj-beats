@@ -55,12 +55,17 @@ export function protokolMonitor(): Plugin {
         response.end(JSON.stringify(sink.status()));
       });
       monitor = new LightingMonitor(new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null), sink);
-      let reported = false;
+      const reported = new Set<string>();
       timer = setInterval(() => {
         stream.publish(sink.status());
         void monitor?.tick().catch(error => {
-          if (!reported) server.config.logger.error(`[Protokol] ${error.message}`);
-          reported = true;
+          const errors = error instanceof AggregateError ? error.errors : [error];
+          for (const failure of errors) {
+            const message = failure instanceof Error ? failure.message : String(failure);
+            if (reported.has(message)) continue;
+            reported.add(message);
+            server.config.logger.error(message);
+          }
         });
       }, 1000 / 30);
       server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4 · channels 1–64');
