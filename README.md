@@ -413,6 +413,10 @@ die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
 Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 `npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
 
+Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
+im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
+den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
+
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
 Für ein Tablet verwende `http://<Adresse-des-Rechners>:4325/` und ersetze den
 Platzhalter durch die erreichbare LAN-Adresse. Ergänze `?source=replay` für die
@@ -804,6 +808,10 @@ npm run dev
 bridge and runs **the web app and Java bridge together in the foreground**.
 Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
 is equivalent. Do not run a separate bridge alongside this command.
+
+Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
+the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
+[OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc) for details.
 
 The web app uses port **4325**. Open the address printed in the terminal.
 On a tablet, use `http://<computer-address>:4325/`, replacing the placeholder
