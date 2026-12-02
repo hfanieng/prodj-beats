@@ -1,6 +1,5 @@
 import { defineConfig } from 'astro/config';
 import preact from '@astrojs/preact';
-import { djayOscRecorder } from './scripts/record-djay-osc.mjs';
 import { protokolMonitor } from './src/infrastructure/protokol-monitor';
 
 const oscLocalFiles = ['**/.local/djay-osc.ndjson', '**/.local/djay-osc-tracks.json*'];
@@ -9,7 +8,7 @@ export default defineConfig({
   integrations: [preact()],
   server: { host: true, port: 4325, allowedHosts: ['macstudio.local'] },
   vite: {
-    plugins: [protokolMonitor(), djayOscRecorder()],
+    plugins: protokolMonitor(),
     server: {
       strictPort: true,
       watch: { ignored: oscLocalFiles },

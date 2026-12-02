@@ -8,16 +8,19 @@ import type { MixerEvent } from '../domain/events';
 import type { DeckState } from '../domain/deck';
 
 import { observeSession, type EventSource, type SourceStatus } from '../application/event-source';
-import { WebSocketEventSource, ReplayEventSource, resolveLightingBank } from '../infrastructure/event-sources';
+import { DjayOscBrowserSource, WebSocketEventSource, ReplayEventSource, resolveLightingBank } from '../infrastructure/event-sources';
 import { fixtureEvents } from '../infrastructure/fixtures';
+import { liveInputConfig } from '../domain/live-input';
 
 export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>('connecting');
 
-  const selected = useMemo<EventSource>(() => source ?? (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay'
-    ? new ReplayEventSource(fixtureEvents, 20) : new WebSocketEventSource()), [source]);
+  const replay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay';
+  const leader = import.meta.env.DEV && !source && !replay ? liveInputConfig(import.meta.env).leader : null;
+  const selected = useMemo<EventSource>(() => source ?? (replay ? new ReplayEventSource(fixtureEvents, 20)
+    : leader !== null ? new DjayOscBrowserSource() : new WebSocketEventSource()), [source, replay, leader]);
 
   useEffect(() => {
     return observeSession(new CachedEventSource(selected, resolveLightingBank), session, setSnapshot, setStatus);
@@ -25,22 +28,22 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
 
   // HMR can retain a snapshot created before the mixer field was added.
   const mixers = snapshot.mixers ?? [];
-  const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.device?.active));
+  const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.player === leader || deck.device?.active));
 
   return (
     <>
-      <h1 class="sr-only">ProDJ Link Monitor</h1>
+      <h1 class="sr-only">ProDJ Beats Monitor</h1>
 
       <section class="deck-grid" aria-label="Player">
         <div class="players-column">
           <div class="players-grid">
             {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} />)}
           </div>
-          <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0} timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'} replay={status === 'replay' || status === 'complete'} />
+          <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0} timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'} replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
         </div>
         <aside class="mixer-column" aria-label="Mixer">
-          <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} />
-          <ConnectionDiagnostics connection={snapshot.connection} />
+          <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
+          {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
           {mixers.map((event) => (
             <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
           ))}
@@ -50,14 +53,14 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
   );
 }
 
-function ConnectionSummary({ snapshot, status }: { snapshot: SessionSnapshot; status: SourceStatus }) {
+function ConnectionSummary({ snapshot, status, osc }: { snapshot: SessionSnapshot; status: SourceStatus; osc: boolean }) {
   return (
         <div class="connection-summary">
           <div class={`session-pill session-pill--${status}`}>
             <span class="pulse" aria-hidden="true" />
-            {status === 'live' ? 'Live bridge' : status === 'connecting' ? 'Connecting' : status === 'replay' ? 'Replay' : status === 'complete' ? 'Replay complete' : 'Offline'}
+            {status === 'live' ? osc ? 'Live OSC' : 'Live bridge' : status === 'connecting' ? 'Connecting' : status === 'replay' ? 'Replay' : status === 'complete' ? 'Replay complete' : 'Offline'}
           </div>
-          {status === 'live' && (
+          {status === 'live' && !osc && (
             <ul class="connected-devices" aria-label="Connected devices">
               {connectedDevices(snapshot).map((device) => (
                 <li key={device.address!}>
@@ -71,15 +74,15 @@ function ConnectionSummary({ snapshot, status }: { snapshot: SessionSnapshot; st
   );
 }
 
-function OnAirCard({ channels, snapshot, status }: { channels: number[] | null; snapshot: SessionSnapshot; status: SourceStatus }) {
+function OnAirCard({ channels, snapshot, status, leader }: { channels: number[] | null; snapshot: SessionSnapshot; status: SourceStatus; leader: number | null }) {
   const master = masterTempo(snapshot);
   return (
-    <article class="deck-card mixer-card on-air-card" aria-label="Mixer on-air channels">
-      <header><h2>Mixer</h2></header>
-      <ConnectionSummary snapshot={snapshot} status={status} />
+    <article class="deck-card mixer-card on-air-card" aria-label={leader === null ? 'Mixer on-air channels' : 'djay OSC input'}>
+      <header><h2>{leader === null ? 'Mixer' : 'djay Pro OSC'}</h2></header>
+      <ConnectionSummary snapshot={snapshot} status={status} osc={leader !== null} />
       <dl class="facts">
-        <Fact label="Master BPM" value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} fullWidth />
-        <Fact label="Tempo source" value={master ? `Player ${master.player}` : '-'} fullWidth />
+        <Fact label={leader === null ? 'Master BPM' : 'Lead BPM'} value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} fullWidth />
+        <Fact label={leader === null ? 'Tempo source' : 'Lead deck (manual)'} value={leader !== null ? `Deck ${leader}` : master ? `Player ${master.player}` : '-'} fullWidth />
         <div class="fact--wide">
           <dt>Beat in bar</dt>
           <dd class="master-beats" aria-label={master?.beatWithinBar ? `Beat ${master.beatWithinBar} of 4` : 'Beat unknown'}>
@@ -87,12 +90,14 @@ function OnAirCard({ channels, snapshot, status }: { channels: number[] | null; 
           </dd>
         </div>
         <Fact label="Base BPM" value={master?.bpm?.toFixed(2) ?? '-'} />
-        <Fact label="Pitch" value={master?.pitchPercent == null ? '-' : `${master.pitchPercent > 0 ? '+' : ''}${master.pitchPercent.toFixed(2)} %`} />
-        <Fact label="Sync" value={master?.synced == null ? '-' : master.synced ? master.bpmOnlySynced === true ? 'BPM sync' : master.bpmOnlySynced === false ? 'Beat sync' : 'Synced' : 'Off'} fullWidth />
-        {master?.handoff != null && <Fact label="Master handoff" value={`To Player ${master.handoff}`} fullWidth />}
-        <Fact label="On-air channels" value={channels === null ? '-' : channels.length ? channels.map(channel => `CH ${channel}`).join(', ') : 'None'} fullWidth />
+        {leader === null && <>
+          <Fact label="Pitch" value={master?.pitchPercent == null ? '-' : `${master.pitchPercent > 0 ? '+' : ''}${master.pitchPercent.toFixed(2)} %`} />
+          <Fact label="Sync" value={master?.synced == null ? '-' : master.synced ? master.bpmOnlySynced === true ? 'BPM sync' : master.bpmOnlySynced === false ? 'Beat sync' : 'Synced' : 'Off'} fullWidth />
+          {master?.handoff != null && <Fact label="Master handoff" value={`To Player ${master.handoff}`} fullWidth />}
+          <Fact label="On-air channels" value={channels === null ? '-' : channels.length ? channels.map(channel => `CH ${channel}`).join(', ') : 'None'} fullWidth />
+        </>}
       </dl>
-      <p class="mixer-note">{channels === null ? 'Waiting for on-air data from the bridge.' : 'Reported mixer channel state; independent of track playback.'}</p>
+      {leader === null && <p class="mixer-note">{channels === null ? 'Waiting for on-air data from the bridge.' : 'Reported mixer channel state; independent of track playback.'}</p>}
     </article>
   );
 }
@@ -167,7 +172,8 @@ function DeckCardView({ deck }: { deck: DeckState }) {
           <Fact label="Playing time" value={formatTime(time.playingMs)} timing />
           <Fact label="Remaining time" value={formatTime(time.remainingMs)} timing warning={time.ending} />
           <Fact label="Mood" value={deck.structure?.mood ?? '-'} />
-          <Fact label="Phrase" value={deck.beat?.phrase?.kind ?? '-'} />
+          <Fact label="Phrase" value={deck.beat?.phrase?.kind ?? deck.beat?.section ?? '-'} />
+          {deck.beat?.upcomingSection && <Fact label="Next section" value={deck.beat.upcomingSection} fullWidth />}
           <Fact label="Bank" value={deck.structure ? `${deck.structure.bank || '-'} · ${deck.structure.bankOrigin === 'sqlite' ? `SQLite cache (Player: ${deck.structure.playerBank})` : 'Player / ProDJ Link'}` : '-'} fullWidth />
         </dl>
       </div>

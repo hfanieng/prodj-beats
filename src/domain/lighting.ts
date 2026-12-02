@@ -126,7 +126,7 @@ export class LightingPreview {
         const oldPalette = this.palette;
         const oldSwap = this.paletteSwap;
         if (beat === 1) {
-          this.activePhrase = deck?.beat?.phrase?.kind ?? null;
+          this.activePhrase = sectionKind(deck);
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
           const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
           const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
@@ -163,7 +163,7 @@ export class LightingPreview {
   private render(master: MasterEvent | null, deck: DeckState | null): LightingSnapshot {
     const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
     const paused = isPaused(deck);
-    const phrase = deck?.beat?.phrase?.kind ?? null;
+    const phrase = sectionKind(deck);
     return {
       dynamics: deck?.waveform && deck.positionMs !== null ? {
         waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
@@ -185,6 +185,10 @@ export class LightingPreview {
       }))
     };
   }
+}
+
+function sectionKind(deck: DeckState | null) {
+  return deck?.beat?.phrase?.kind ?? deck?.beat?.section?.toLowerCase() ?? null;
 }
 
 // Pure event-time sampling shared by live and replay. A missing next beat fades

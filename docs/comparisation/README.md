@@ -7,14 +7,14 @@ Quelle.** Die automatische Deckauswahl, die rekordbox-Trackanalyse und die
 RGBW-Ausgabe sind im bestehenden Aufbau erprobt. **Für einen Softwarepilot
 mit djay Pro ist OSC die bessere Grundlage.** Live-Pegel, Fader und Neural Mix
 liefern zusätzliche Möglichkeiten für musikalisch reagierendes Licht. Der
-djay-Eingang ist aktuell im Recorder und Vite-Log umgesetzt. Die Lichtberechnung
-läuft weiterhin mit den Events der Java-Bridge. [Projektstand](../../README.md#bisher-getestet) · [OSC-Recorder](../../src/infrastructure/recordings/README.md#djay-pro-osc) · [Lichtausgabe im Dev-Server](../../src/infrastructure/protokol-monitor.ts)
+djay-Eingang ist als wählbarer Pilot für Vorschau und Art-Net mit manuell
+festgelegtem Führungsdeck umgesetzt. [Projektstand](../../README.md#aktueller-stand) · [OSC-Pilot](../djay-pro-osc/README.md#osc-pilot-in-prodj-beats) · [Lichtausgabe im Dev-Server](../../src/infrastructure/protokol-monitor.ts)
 
 ## Unser Use Case
 
 Acht Ape-Labs-RGBW-Spots sollen ohne manuelles Auslösen jeden Beat betonen,
 Szenen auf der Eins wechseln und bei Übergängen dem vorgesehenen Deck folgen.
-Phrasen, Mood, Bank und Track-Dynamik bestimmen Farben und Bewegungsmuster.
+Phrasen, Mood, Bank und Track-Dynamik bestimmen Farben und Laufmuster.
 Protokol zeigt die Art-Net-Werte lokal. Im Hardwarebetrieb gehen die Frames
 über Showtec NET-2 und Ape Labs Connect an die Spots. Diese Ausgabekette lässt
 sich für beide Datenquellen nutzen, sobald sie dieselbe Lichtlogik versorgen.
@@ -29,7 +29,7 @@ sich für beide Datenquellen nutzen, sobald sie dieselbe Lichtlogik versorgen.
 | **Abschnitte und Cues** | Soweit verfügbar liefern rekordbox-Analysedaten Phrasen mit Startbeat und Länge, Mood und detaillierte Waveform. Die Lichtlogik nutzt die Analyse unter anderem für abschnittsabhängige Muster sowie Helligkeit und Sättigung. [DJ-Link-Metadatenanalyse](https://github.com/Deep-Symmetry/dysentery/blob/main/doc/modules/ROOT/pages/track_metadata.adoc) · [Lichtlogik](../../src/domain/lighting.ts) | `segment/type` und `segment/upcomingType` liefern aktuellen und nächsten Abschnitt. Damit ist eine Szene vorwählbar. Aus der Ansage allein ergibt sich kein terminierter Countdown. Phrasendatei, Abschnittsgrenzen und Abschnittslängen sind in der OSC-Referenz offen. [OSC-Referenz](../djay-pro-osc/README.md) · [Gemessene Abschnittswechsel](../../src/infrastructure/recordings/README.md#section-changes) |
 | **Trackwechsel und Bank** | Die Bridge ordnet Daten über `{ id, player, slot }` zu. Die bestehende Cache-Bank setzt exakte Metadaten und den vollständigen Phrasen-Fingerabdruck einer bestätigten Bibliotheksidentität voraus. [Projektstand](../../README.md) · [Eventvertrag](../../src/domain/events.ts) | Ladezustand, Titel, Artist, Dauer und Basis-BPM sind verfügbar. Der lokale Metadaten-Cache stellt die Anzeige bei plausibler Deckposition wieder her. Für die bestehende Bankzuordnung fehlt der über die Quelle bestätigte Phrasen-Fingerabdruck. [OSC-Recorder und Cache](../../src/infrastructure/recordings/README.md#djay-pro-osc) |
 | **Live-Dynamik und Eingriffe** | Waveform-Dynamik ist im XDJ-XZ-Aufbau nutzbar. Kanalpegel, Master-Level-Regler und Beat-FX-Einstellungen liest das Projekt an diesem Gerät bislang nicht aus. [Projektstand](../../README.md) | Live-Meter in dB vor Kanal-Fader und Limiter, Fader, EQ, Filter, Loop, FX und Stem-Mix sind dokumentiert. Im Vite-Log sind der Peak des abgeschlossenen Beats und der aktuelle Crossfader-Stand umgesetzt. Aus dem Vor-Fader-Pegel allein lässt sich der Publikumsmix nicht ablesen. [OSC-Referenz](../djay-pro-osc/README.md) · [OSC-Recorder](../../src/infrastructure/recordings/README.md#djay-pro-osc) |
-| **Aufbau und Abhängigkeiten** | Proprietäres DJ-Netzwerk mit kompatiblen Geräten, beim Projekt über Ethernet und Java/Beat Link angebunden. Für die eigene Art-Net-Ausgabe nutzt ProDJ Beats die im Projekt vorhandene Lichtlogik. [XDJ-XZ](https://www.pioneerdj.com/en/product/all-in-one-dj-systems/xdj-xz-n/) · [Java-Bridge](../../apps/bridge/README.md) | Die DJ-App sendet OSC per UDP. Auf demselben Mac reichen djay und der lokale Empfänger. Andere OSC-Anwendungen können dieselben Daten nutzen, wenn sie djays Adressen verstehen oder umsetzen. Für die Bewertung zählen Zusatzhardware und Integrationsaufwand. Die djay-Lizenz ist separat zu betrachten. [Algoriddim-Handbuch](https://help.algoriddim.com/user-manual/djay-pro-mac/settings/osc) |
+| **Aufbau und Abhängigkeiten** | Proprietäres DJ-Netzwerk mit kompatiblen Geräten, beim Projekt über Ethernet und Java/Beat Link angebunden. Für die eigene Art-Net-Ausgabe nutzt ProDJ Beats die im Projekt vorhandene Lichtlogik. [XDJ-XZ](https://www.pioneerdj.com/en/news/2019/xdj-xz-professional-all-in-one-dj-system/) · [Java-Bridge](../../apps/bridge/README.md) | Die DJ-App sendet OSC per UDP. Auf demselben Mac reichen djay und der lokale Empfänger. Andere OSC-Anwendungen können dieselben Daten nutzen, wenn sie djays Adressen verstehen oder umsetzen. Für die Bewertung zählen Zusatzhardware und Integrationsaufwand. Die djay-Lizenz ist separat zu betrachten. Für beide Varianten ist der vorhandene Art-Net-Ausgang vorgesehen. Abo- und Anschaffungspreise sind in dieser Bewertung offen. [Algoriddim-Handbuch](https://help.algoriddim.com/user-manual/djay-pro-mac/settings/osc) |
 
 ### Was wir gemessen haben
 
@@ -63,7 +63,7 @@ in ProDJ Beats bereits vom Eingang bis zur Ausgabe erprobt ist.
 | Phrasen, Trackidentität und Bank | 20 % | 5 | 3 | Verfügbare Trackanalyse und verifizierte Bankzuordnung. OSC kann den nächsten Abschnitt ankündigen und Track-Metadaten liefern. |
 | Live-Dynamik und Mixsteuerung | 15 % | 2 | 5 | Analysierte Dynamik beim XDJ-XZ. OSC liefert zusätzlich Pegel, Mixregler und Stem-Zustände. |
 | Zusatzhardware und Portabilität | 10 % | 2 | 5 | Gerätegebundenes DJ-Netzwerk. djay-OSC läuft lokal am Mac und lässt sich an andere OSC-Empfänger anbinden. |
-| Durchgängiger Betriebsnachweis | 15 % | 5 | 2 | RGBW-Ausgabe mit Pro DJ Link erprobt. OSC ist im laufenden Recorder belegt und als Quelle für die Lichtlogik noch offen. |
+| Durchgängiger Betriebsnachweis | 15 % | 5 | 2 | RGBW-Ausgabe mit Pro DJ Link erprobt. OSC ist live im Recorder belegt. Der Pilot muss mit den realen Spots noch geprüft werden. |
 | **Gewichteter Nutzwert** | **100 %** | **85/100** | **67/100** | **Pro DJ Link führt im heutigen Showbetrieb.** |
 
 **Gewichtung für einen Softwarepilot.** Wenn Hardwareunabhängigkeit und
@@ -77,10 +77,9 @@ eigenen Betriebsnachweis.
 
 1. **Showbetrieb:** Den XDJ-XZ-Pfad für automatische Deckübergabe und die
    bestehenden rekordbox-Banken einsetzen.
-2. **OSC-Pilot:** Eine OSC-Eingangsquelle an denselben Eventvertrag und dieselbe
-   Session anbinden. Zuerst ein Führungsdeck explizit wählen. Beat und
-   Abschnittswechsel an die vorhandene Lichtlogik weitergeben. Den gemessenen
-   Kanalpegel zunächst als separate optionale Helligkeitsgröße behandeln.
+2. **OSC-Pilot:** Die alternative Quelle mit manuellem Führungsdeck kann Beats
+   und Abschnittswechsel an dieselbe Session und Lichtlogik liefern. Für den
+   gemessenen Kanalpegel kommt später eine separate Helligkeitssteuerung infrage.
 3. **Abnahme vor automatischem Betrieb:** Mit einem und zwei laufenden Decks
    Cue auf Beat 1, Deckwechsel, Pause, Seek, Loop, Trackwechsel und Signalverlust
    prüfen. Aufeinanderfolgend Protokol und die echten Spots kontrollieren.

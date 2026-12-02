@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createSocket } from 'node:dgram';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createBeatLogger, decodePacket, djayOscRecorder, startOscRecorder } from './record-djay-osc.mjs';
+import { LightingMonitor } from '../src/application/lighting-monitor';
+import { ArtNetAdapter } from '../src/infrastructure/art-net';
+import { DjayOscEventSource } from '../src/infrastructure/djay-osc-source';
 
 function oscString(value) {
   const text = Buffer.from(value);
@@ -32,6 +35,46 @@ function oscBundle(...elements) {
     return [length, element];
   })]);
 }
+
+test('one recorder feeds the OSC monitor copy and the Art-Net lighting output', { timeout: 3000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-pilot-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const mirror = createSocket('udp4');
+  const artnet = createSocket('udp4');
+  const sender = createSocket('udp4');
+  t.after(() => { mirror.close(); artnet.close(); sender.close(); });
+  await Promise.all([mirror, artnet].map(async (socket) => {
+    const listening = once(socket, 'listening');
+    socket.bind(0, '127.0.0.1');
+    await listening;
+  }));
+  const source = new DjayOscEventSource(2);
+  const sink = await ArtNetAdapter.open({ address: '127.0.0.1', port: artnet.address().port,
+    localAddress: '127.0.0.1', localPort: 0 });
+  let time = 0;
+  const monitor = new LightingMonitor(source, sink, () => time);
+  t.after(() => monitor.close());
+  let eventTime = 500;
+  const recorder = await startOscRecorder({ root, port: 0, mirrorPort: mirror.address().port,
+    logger: { info() {}, warn: assert.fail, error: assert.fail }, onPacket: (messages) => source.accept(messages, eventTime += 500) });
+  t.after(() => recorder.close());
+
+  const deck = '/djay/turntable2/playback';
+  for (const [beat, seconds] of [[1, 0], [2, 0.5]]) {
+    const packet = oscBundle(floatMessage(`${deck}/playing`, 1), floatMessage(`${deck}/bpm`, 120),
+      floatMessage(`${deck}/bar`, 1), floatMessage(`${deck}/beat`, beat), floatMessage(`${deck}/time`, seconds));
+    const copy = once(mirror, 'message');
+    sender.send(packet, recorder.port, '127.0.0.1');
+    assert.deepEqual((await copy)[0], packet);
+  }
+  time += 42;
+  const frame = once(artnet, 'message');
+  await monitor.tick();
+  const [buffer] = await frame;
+  assert.equal(buffer.subarray(0, 7).toString(), 'Art-Net');
+  assert.equal(buffer.readUInt16LE(14), 0);
+  assert.ok(buffer.subarray(18).some((value) => value > 0));
+});
 
 test('decodes an OSC bundle in message order and keeps the original float value', () => {
   const beat = '/djay/turntable1/playback/beat';

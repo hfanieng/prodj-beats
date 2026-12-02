@@ -25,6 +25,8 @@ export const beatEventSchema = payloadEnvelopeSchema.extend({
     trackBeat: z.number().int().positive().nullable(),
     master: z.boolean().nullable().optional(),
     onAir: z.boolean().nullable().optional(),
+    section: z.string().nullable().optional(),
+    upcomingSection: z.string().nullable().optional(),
     player: z.number().int().positive(),
     tempo: z.number().nullable().optional()
   })

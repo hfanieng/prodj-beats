@@ -61,3 +61,42 @@ Die ersten Werte sind `0` C-Dur, `1` a-Moll, `2` Des-Dur, `3` b-Moll, `4` D-Dur.
 
 Details zu Messaufbau, Abschnittswechseln und lokalem Recorder stehen bei den
 [OSC-Aufzeichnungen](../../src/infrastructure/recordings/README.md#djay-pro-osc).
+
+## OSC-Pilot in ProDJ Beats
+
+In `.env.local` die Eingangsquelle für Vorschau und Art-Net gemeinsam wählen.
+`PUBLIC_PRODJ_DJAY_LEAD_DECK` legt das Führungsdeck fest (`1` bis `4`).
+
+```dotenv
+PUBLIC_PRODJ_LIVE_SOURCE=djay-osc
+PUBLIC_PRODJ_DJAY_LEAD_DECK=1
+PRODJ_DJAY_OSC_MIRROR=true
+```
+
+Im VS-Code-Terminal von `prodj-beats` mit `Ctrl+C` beenden, falls der
+Entwicklungsserver läuft, und danach starten.
+
+```sh
+npm run dev
+```
+
+- **djay:** OSC weiterhin an `127.0.0.1:10000` senden. In der Vorschau zeigt
+  die Karte **djay Pro OSC** das manuell eingestellte Führungsdeck. Andere
+  Decks bleiben sichtbar, wenn sie einen Track melden.
+- **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
+  `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
+  Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben
+  Mac. Das lokale NDJSON bleibt redigiert.
+- **Lighting:** Nur Beats des Führungsdecks schalten Muster weiter. Ein
+  Abschnitt greift auf Beat 1. Für spät gemeldete Abschnittswerte berücksichtigt
+  der Adapter die nächsten 40 ms. Pause hält die Lichtstimmung, und ein Seek
+  setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
+  zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
+- **Quellwechsel:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
+  Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
+  Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig
+  gewählten Live-Quelle.
+
+Absolute Track-Beats und vollständige Trackanalysen bleiben für OSC unbekannt.
+Die Showtec-Ausgabe verwendet weiterhin ihren eigenen Schalter
+`ARTNET_SHOWTEC_ENABLED`. Der Pilot ist eine Entwicklungsfunktion.

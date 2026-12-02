@@ -1,6 +1,22 @@
 import type { LightingResolver } from '../application/cached-event-source';
 import type { EventObserver, EventSource } from '../application/event-source';
 
+export class DjayOscBrowserSource implements EventSource {
+  subscribe(observer: EventObserver): () => void {
+    const stream = new globalThis.EventSource('/api/djay-osc/events');
+    observer.status('connecting');
+    stream.onmessage = ({ data }) => {
+      try {
+        const message = JSON.parse(data);
+        if (message.status === 'live' || message.status === 'offline' || message.status === 'connecting') observer.status(message.status);
+        else if ('event' in message) observer.event(message.event);
+      } catch (error) { observer.error(error); }
+    };
+    stream.onerror = () => observer.status('offline');
+    return () => { stream.onmessage = stream.onerror = null; stream.close(); };
+  }
+}
+
 export class WebSocketEventSource implements EventSource {
   constructor(
     private readonly url = '/events',

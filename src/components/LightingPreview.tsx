@@ -4,7 +4,7 @@ import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { APE_LABS_RGBW_16, apeLabsPreviewRgb, apeLabsSentPreviewRgb, splitDmx16 } from '../domain/fixture-profile';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
-export default function LightingPreview({ lighting, eventMs, timeScale, running, replay = false }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; replay?: boolean }) {
+export default function LightingPreview({ lighting, eventMs, timeScale, running, replay = false, leadDeck = null }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; replay?: boolean; leadDeck?: number | null }) {
   const [time, setTime] = useState(eventMs);
   const [output, setOutput] = useState<LightingOutputStatus | null>(null);
   useEffect(() => observeLightingOutput(setOutput), []);
@@ -19,6 +19,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const rendered = lighting && lightingFrame(lighting, Math.max(eventMs, time));
   const label = lighting?.status === 'synced' ? 'Synced' : lighting?.status === 'paused' ? 'Paused' : 'Waiting for sync';
+  const tempoSource = leadDeck !== null ? `djay OSC · Deck ${leadDeck}`
+    : lighting?.player != null ? `Player ${lighting.player}` : 'No tempo master';
   const outputDevice = output?.device ?? import.meta.env.PUBLIC_LIGHTING_DEVICE?.trim();
   const outputAddress = output?.address ?? import.meta.env.PUBLIC_LIGHTING_ADDRESS?.trim();
   const outputLabel = output ? output.state === 'sending' && (output.lastSentMs == null || Date.now() - output.lastSentMs > 5000)
@@ -36,7 +38,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         </div>
         <span class={`status ${lighting?.status === 'synced' ? 'status--active' : ''}`}>{label}</span>
       </header>
-      <p class="lighting-source">{lighting?.player != null ? `Player ${lighting.player}` : 'No tempo master'} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash' }[lighting?.pattern ?? 'fan']}</p>
+      <p class="lighting-source">{tempoSource} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash' }[lighting?.pattern ?? 'fan']}</p>
       <p class="mixer-note">Ape Labs RGBW · 8 Kanäle / 16 Bit · Bildschirmfarben angenähert.
         {' '}TX16: zuletzt per UDP an Showtec gesendet (0–65535, Live-Ausgabe, SSE bis 30 Hz).
         {' '}Darunter Grob/Fein (je 0–255).

@@ -17,6 +17,8 @@ export interface Beat {
   master: boolean | null;
   onAir: boolean | null;
   phrase: CurrentPhrase | null;
+  section?: string | null;
+  upcomingSection?: string | null;
   player: PlayerId;
   tempo: number | null;
   updatedAt: number;
@@ -114,6 +116,8 @@ export class Deck {
       master: event.payload.master ?? null,
       onAir: event.payload.onAir ?? null,
       phrase: null,
+      ...(event.payload.section !== undefined ? { section: event.payload.section } : {}),
+      ...(event.payload.upcomingSection !== undefined ? { upcomingSection: event.payload.upcomingSection } : {}),
       player: event.payload.player,
       tempo: event.payload.tempo ?? null,
       updatedAt: event.ms

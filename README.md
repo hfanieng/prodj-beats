@@ -416,6 +416,8 @@ Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
 im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
 den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
+Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
+Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
 Für ein Tablet verwende `http://<Adresse-des-Rechners>:4325/` und ersetze den
@@ -812,6 +814,8 @@ is equivalent. Do not run a separate bridge alongside this command.
 Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
 the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
 [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc) for details.
+The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
+the preview and Art-Net using a manually selected lead deck.
 
 The web app uses port **4325**. Open the address printed in the terminal.
 On a tablet, use `http://<computer-address>:4325/`, replacing the placeholder
