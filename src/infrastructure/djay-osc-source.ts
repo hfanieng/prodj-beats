@@ -4,7 +4,7 @@ import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } f
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
 type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
 type Sample = { bar: number; beat: number; seconds: number; ms: number };
-type Downbeat = { sample: Sample; section: string | null; next: string | null; timer: ReturnType<typeof setTimeout> };
+type Downbeat = { sample: Sample; section: string | null; next: string | null; peak?: number; cueOffset?: number; timer: ReturnType<typeof setTimeout> };
 interface Deck {
   id?: number;
   loading?: boolean;
@@ -16,6 +16,8 @@ interface Deck {
   title?: string | null;
   section?: string | null;
   next?: string | null;
+  sectionChangedAt?: number;
+  peak?: number;
   last?: Sample;
   downbeat?: Downbeat;
 }
@@ -23,6 +25,7 @@ interface Deck {
 const cueWindowMs = 40;
 const signalTimeoutMs = 1500;
 const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|duration|bpm))$/;
+const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 /** Adapts the existing OSC recorder's decoded datagrams to event v2. */
 export class DjayOscEventSource implements EventSource {
@@ -41,7 +44,10 @@ export class DjayOscEventSource implements EventSource {
     // Rebuild dependencies first for tabs opened during a performance.
     for (const type of ['device', 'track', 'position', 'master', 'beat']) {
       for (const event of this.retained.values()) {
-        if (event.type === type) observer.event({ ...event, ms: this.lastPacket ?? event.ms });
+        if (event.type !== type) continue;
+        // A newly opened preview restores the scene without replaying a transient cue.
+        const restored = event.type === 'beat' ? { ...event, payload: { ...event.payload, sectionChangeOffsetMs: undefined } } : event;
+        observer.event({ ...restored, ms: this.lastPacket ?? event.ms });
       }
     }
     return () => { this.observers.delete(observer); };
@@ -50,11 +56,18 @@ export class DjayOscEventSource implements EventSource {
   accept(messages: readonly DjayOscMessage[], ms: number): void {
     const updates = new Map<number, Map<string, unknown>>();
     for (const { address: path, args } of messages) {
-      const match = address.exec(path);
+      const match = address.exec(path) ?? meterAddress.exec(path);
       if (!match) continue;
       const player = Number(match[1]);
       const fields = updates.get(player) ?? new Map<string, unknown>();
-      fields.set(match[2]!, args[0]);
+      const field = match[2]!;
+      if (field === 'meter') {
+        const meter = number(args[0]);
+        if (meter === null) continue;
+        fields.set(field, Math.max(number(fields.get(field)) ?? meter, meter));
+      } else {
+        fields.set(field, args[0]);
+      }
       updates.set(player, fields);
     }
     if (!updates.size) return;
@@ -103,22 +116,31 @@ export class DjayOscEventSource implements EventSource {
     const before = deck.last;
     const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
       sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
-    if (seek) {
-      deck.section = deck.next = undefined;
-      this.cancelDownbeat(deck);
-    }
-    if (fields.has('playback/segment/type')) deck.section = label(fields.get('playback/segment/type'));
-    if (fields.has('playback/segment/upcomingType')) deck.next = label(fields.get('playback/segment/upcomingType'));
-    if (deck.downbeat && ms - deck.downbeat.sample.ms <= cueWindowMs) {
-      deck.downbeat.section = deck.section ?? null;
-      deck.downbeat.next = deck.next ?? null;
-    }
-
     const oldPlaying = deck.playing;
     const playing = fields.get('playback/playing');
     if (playing === 0 || playing === 1) deck.playing = playing === 1;
     else if (deck.playing === undefined && before && sample && !seek && sample.seconds > before.seconds) deck.playing = true;
-    if (deck.playing === false) this.cancelDownbeat(deck);
+
+    if (seek) {
+      deck.section = deck.next = undefined;
+    }
+    if (seek || deck.playing === false) {
+      this.cancelDownbeat(deck);
+      deck.sectionChangedAt = deck.peak = undefined;
+    }
+    if (fields.has('playback/segment/type')) {
+      const section = label(fields.get('playback/segment/type'));
+      if (section !== deck.section) {
+        deck.sectionChangedAt = !seek && deck.playing === true && !deck.loading && deck.section && section ? ms : undefined;
+        deck.section = section;
+      }
+    }
+    if (fields.has('playback/segment/upcomingType')) deck.next = label(fields.get('playback/segment/upcomingType'));
+    if (deck.downbeat && ms - deck.downbeat.sample.ms <= cueWindowMs) {
+      deck.downbeat.section = deck.section ?? null;
+      deck.downbeat.next = deck.next ?? null;
+      deck.downbeat.cueOffset = this.cueOffset(deck, deck.downbeat.sample.ms);
+    }
 
     if (fields.has('playback/bpm')) deck.tempo = positive(fields.get('playback/bpm'));
     const metadata = fields.has('song/artist') || fields.has('song/title') || fields.has('song/duration') || fields.has('song/bpm');
@@ -145,16 +167,23 @@ export class DjayOscEventSource implements EventSource {
     if (seek) {
       this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: null, trackBeat: null } });
     }
-    if (!sample || !before || seek || deck.playing !== true ||
-        (sample.bar === before.bar && sample.beat === before.beat)) return;
+    const boundary = sample && before && !seek && (sample.bar !== before.bar || sample.beat !== before.beat);
+    const consecutive = boundary && sample.bar * 4 + sample.beat === before.bar * 4 + before.beat + 1;
+    const previousBeatPeakDb = consecutive ? deck.peak : undefined;
+    if (boundary) deck.peak = undefined;
+    const meter = number(fields.get('meter'));
+    // Samples in the boundary packet belong to the new beat.
+    if (deck.playing === true && deck.last && meter !== null) deck.peak = Math.max(deck.peak ?? meter, meter);
+    if (!boundary || deck.playing !== true) return;
 
     if (sample.beat !== 1) {
       this.finishDownbeat(player, deck);
-      this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null);
+      this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null, previousBeatPeakDb);
       return;
     }
     this.finishDownbeat(player, deck);
-    deck.downbeat = { sample, section: deck.section ?? null, next: deck.next ?? null,
+    deck.downbeat = { sample, section: deck.section ?? null, next: deck.next ?? null, peak: previousBeatPeakDb,
+      cueOffset: this.cueOffset(deck, sample.ms),
       timer: setTimeout(() => this.finishDownbeat(player, deck), cueWindowMs + 1) };
   }
 
@@ -182,10 +211,19 @@ export class DjayOscEventSource implements EventSource {
   private finishDownbeat(player: number, deck: Deck) {
     const downbeat = deck.downbeat;
     this.cancelDownbeat(deck);
-    if (downbeat) this.beat(player, deck, downbeat.sample, downbeat.section, downbeat.next);
+    if (!downbeat) return;
+    if (deck.sectionChangedAt !== undefined && deck.sectionChangedAt <= downbeat.sample.ms + cueWindowMs) deck.sectionChangedAt = undefined;
+    this.beat(player, deck, downbeat.sample, downbeat.section, downbeat.next, downbeat.peak, downbeat.cueOffset);
   }
 
-  private beat(player: number, deck: Deck, sample: Sample, section: string | null, upcomingSection: string | null) {
+  private cueOffset(deck: Deck, beatMs: number) {
+    if (deck.sectionChangedAt === undefined) return undefined;
+    const offset = deck.sectionChangedAt - beatMs;
+    return Math.abs(offset) <= cueWindowMs ? offset : undefined;
+  }
+
+  private beat(player: number, deck: Deck, sample: Sample, section: string | null, upcomingSection: string | null,
+    previousBeatPeakDb?: number, sectionChangeOffsetMs?: number) {
     const ms = sample.ms;
     this.position(player, deck, ms, sample);
     if (player === this.leader) {
@@ -193,7 +231,9 @@ export class DjayOscEventSource implements EventSource {
         tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
     }
     this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: sample.beat, trackBeat: null,
-      tempo: deck.tempo ?? null, section, upcomingSection } });
+      tempo: deck.tempo ?? null, section, upcomingSection,
+      ...(previousBeatPeakDb === undefined ? {} : { previousBeatPeakDb }),
+      ...(sectionChangeOffsetMs === undefined ? {} : { sectionChangeOffsetMs }) } });
   }
 
   private publish(event: Event) {

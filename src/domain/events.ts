@@ -27,6 +27,8 @@ export const beatEventSchema = payloadEnvelopeSchema.extend({
     onAir: z.boolean().nullable().optional(),
     section: z.string().nullable().optional(),
     upcomingSection: z.string().nullable().optional(),
+    sectionChangeOffsetMs: z.number().int().min(-40).max(40).optional(),
+    previousBeatPeakDb: z.number().finite().optional(),
     player: z.number().int().positive(),
     tempo: z.number().nullable().optional()
   })

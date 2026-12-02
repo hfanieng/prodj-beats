@@ -38,7 +38,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         </div>
         <span class={`status ${lighting?.status === 'synced' ? 'status--active' : ''}`}>{label}</span>
       </header>
-      <p class="lighting-source">{tempoSource} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash' }[lighting?.pattern ?? 'fan']}</p>
+      <p class="lighting-source">{tempoSource} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash', buildup: 'Buildup' }[lighting?.pattern ?? 'fan']}</p>
       <p class="mixer-note">Ape Labs RGBW · 8 Kanäle / 16 Bit · Bildschirmfarben angenähert.
         {' '}TX16: zuletzt per UDP an Showtec gesendet (0–65535, Live-Ausgabe, SSE bis 30 Hz).
         {' '}Darunter Grob/Fein (je 0–255).

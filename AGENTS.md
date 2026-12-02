@@ -57,7 +57,7 @@ Regelkopien oder historischen Aufgabenstände in Tool-Anweisungen pflegen.
 
 - Relevante Regressionstests ergänzen. Je nach Änderung `npm test`, `npm run check`, `npm run bridge:test`, `npm run build` und `git diff --check` verwenden.
 - Bestehende npm-Kommandos und gezielte Tests zuerst nutzen. Tests müssen Verhalten und relevante Gegenfälle prüfen; bei Fehlern Ursache gegen Quelle und Vertrag prüfen, Erwartungen nicht bloß für grüne Checks lockern. Reine Dokumentationsänderungen durch Inhalts-, Verweis- und Diff-Prüfung absichern.
-- Browserprüfungen am bestehenden Server mit Chrome durchführen. Nach Änderungen DOM, sichtbare Werte und Konsole prüfen; einen Reload nur bei Bedarf ausführen.
+- Browserprüfungen am bestehenden Server mit Safari durchführen. Nach Änderungen DOM, sichtbare Werte und Konsole prüfen; einen Reload nur bei Bedarf ausführen.
 - Fixture-/Mock-Erfolg ist kein Hardwarebeleg. Ergebnisse und offene Grenzen präzise benennen, fehlende Metadaten nicht durch erfundene Werte ersetzen.
 - Commit und Push übernimmt standardmäßig der Nutzer in VS Code; nur auf ausdrücklichen Auftrag selbst ausführen.
 - Keine fremden Änderungen überschreiben, zurücksetzen, stagen oder mitcommitten. Nur ausdrücklich beauftragten Umfang committen/pushen. Vorher staged Diff prüfen, anschließend Commit und Reststatus verifizieren.

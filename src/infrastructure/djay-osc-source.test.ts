@@ -3,6 +3,9 @@ import test from 'node:test';
 import { observeSession } from '../application/event-source';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { ProDjLinkSession } from '../application/session';
+import { EventParser } from '../domain/events';
+import { lightingFrame } from '../domain/lighting';
+import { encodeMonitorUniverse } from '../domain/lighting-patch';
 import { liveInputConfig } from '../domain/live-input';
 import { DjayOscEventSource } from './djay-osc-source';
 
@@ -111,4 +114,89 @@ test('joining during playback starts at the next observed boundary and seeking c
   beat(source, 3, 2000, 5, 3, 8.5);
   assert.equal(session.snapshot().decks[2]?.beat?.beatWithinBar, 3);
   stop();
+});
+
+test('only actual section changes within the inclusive 40 ms downbeat window emit one cue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const parser = new EventParser();
+  for (const offset of [-41, -40, 0, 40, 41]) {
+    const source = new DjayOscEventSource(1);
+    const events: (number | undefined)[] = [];
+    const stop = source.subscribe({ status() {}, error: assert.fail, event(raw) {
+      const event = parser.parse(raw);
+      if (event.type === 'beat') events.push(event.payload.sectionChangeOffsetMs);
+    } });
+    send(source, 1, 1000, { 'playback/playing': 1, 'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5,
+      'playback/segment/type': 'Buildup', 'playback/segment/upcomingType': 'Drop' });
+    if (offset < 0) send(source, 1, 1500 + offset, { 'playback/segment/type': 'Drop' });
+    beat(source, 1, 1500, 2, 1, 2);
+    if (offset >= 0) send(source, 1, 1500 + offset, { 'playback/segment/type': 'Drop' });
+    t.mock.timers.tick(41);
+    send(source, 1, 1550, { 'playback/segment/type': 'Drop' });
+    beat(source, 1, 2000, 2, 2, 2.5);
+    beat(source, 1, 2500, 2, 3, 3);
+    beat(source, 1, 3000, 2, 4, 3.5);
+    beat(source, 1, 3500, 3, 1, 4);
+    t.mock.timers.tick(41);
+    assert.deepEqual(events, [Math.abs(offset) <= 40 ? offset : undefined, undefined, undefined, undefined, undefined], `offset ${offset}`);
+    stop();
+  }
+});
+
+test('Deck 1 preview and Art-Net share the section, finished-beat peak and finite cue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(1);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  const frames: Uint8Array[] = [];
+  let now = 0;
+  const monitor = new LightingMonitor(source, { async send(_, frame) { frames.push(frame); }, async close() {} }, () => now);
+  const meter = (player: number, ms: number, ...values: number[]) => source.accept(values.map(value => ({
+    address: `/djay/mixer/turntable${player}/meter`, args: [value]
+  })), ms);
+  for (const player of [1, 2]) {
+    send(source, player, 1000, { 'playback/playing': 1, 'playback/bpm': 120,
+      'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5, 'playback/segment/type': 'Build-up' });
+  }
+  beat(source, 1, 1500, 2, 1, 2);
+  t.mock.timers.tick(41);
+  assert.equal(session.snapshot().lighting.pattern, 'buildup');
+  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  assert.equal(session.snapshot().lighting.beatBrightness, undefined);
+  beat(source, 1, 2000, 2, 2, 2.5);
+  assert.equal(session.snapshot().lighting.spots.filter(spot => spot.intensity > 0).length, 4);
+  beat(source, 1, 2500, 2, 3, 3);
+  beat(source, 1, 3000, 2, 4, 3.5);
+  meter(1, 3100, -48, -27, -39);
+  meter(2, 3110, 12);
+  send(source, 1, 3480, { 'playback/segment/type': 'Drop' });
+  source.accept([
+    { address: '/djay/turntable1/playback/bar', args: [3] },
+    { address: '/djay/turntable1/playback/beat', args: [1] },
+    { address: '/djay/turntable1/playback/time', args: [4] },
+    { address: '/djay/mixer/turntable1/meter', args: [-6] }
+  ], 3500);
+  t.mock.timers.tick(41);
+  const cue = session.snapshot().lighting;
+  assert.equal(cue.player, 1);
+  assert.equal(cue.pattern, 'all');
+  assert.ok(Math.abs(cue.beatBrightness! - 0.6) < 1e-9);
+  assert.ok(cue.cuePalette);
+  assert.ok(lightingFrame(cue, 3500).spots.every(spot => spot.intensity === cue.beatBrightness));
+  assert.deepEqual(lightingFrame(cue, 3750).spots, lightingFrame({ ...cue, cuePalette: undefined }, 3750).spots);
+  now += 80;
+  await monitor.tick();
+  assert.deepEqual(frames.at(-1), encodeMonitorUniverse(lightingFrame(cue, 3580)));
+
+  const joined = new ProDjLinkSession();
+  const disconnect = observeSession(source, joined, () => {}, () => {});
+  assert.equal(joined.snapshot().lighting.cuePalette, undefined);
+  disconnect();
+  beat(source, 1, 4000, 3, 2, 4.5);
+  assert.equal(session.snapshot().lighting.beatBrightness, 0.8);
+  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  beat(source, 1, 4500, 3, 3, 5);
+  assert.equal(session.snapshot().lighting.beatBrightness, undefined);
+  stop();
+  await monitor.close();
 });
