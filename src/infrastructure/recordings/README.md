@@ -32,8 +32,19 @@ to the measurement and separate from event-v2 replay.
 `127.0.0.1:10000`. The VS Code terminal shows one short `[djay OSC]` line per
 observed beat change per deck. It shows artist and title before the bar and
 beat, then track position, BPM and the latest current and upcoming section when
-available. If djay has not sent track metadata since startup, the terminal shows
-`Trackdaten —`. Reload a track in djay to receive its metadata again. If djay has
+available. `Peak` is the maximum reported deck meter value during the preceding
+beat, in the original OSC scale. `XF` shows the latest crossfader value as a
+percentage. `STOP` is logged once per deck on each transition to `playing=0`.
+Once djay confirms a track is loaded and supplies both artist and title, the
+terminal shows one `GELADEN` line for the deck, even while playback is stopped.
+On a clean dev-server shutdown the recorder saves the known artist, title and
+latest position for each loaded deck in `.local/djay-osc-tracks.json`. This file
+is gitignored and excluded from HTTP serving. After a restart, a position
+consistent with the saved sample (at most two minutes old) restores names
+marked `CACHE` in the terminal. OSC does not report a stable track ID, so a
+position match is provisional. Fresh track metadata takes precedence. If no
+safe restoration is available, the terminal shows `Trackdaten —` until djay
+sends metadata. If djay has
 not reported BPM, `≈` marks an estimate from consecutive received beats. A section
 change enriches the beat-1 line only when its `type` confirmation arrives within
 ±40 ms of the downbeat. The line includes the measured OSC timing offset and the

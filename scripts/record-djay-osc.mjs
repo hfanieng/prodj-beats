@@ -1,6 +1,6 @@
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const bundleHeader = Buffer.from('#bundle\0');
@@ -63,13 +63,17 @@ export function decodePacket(packet, depth = 0) {
 }
 
 const cueWindowMs = 40;
+const trackCacheMaxAgeMs = 120_000;
 const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title)))$/;
+const meterField = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 // Keep control characters escaped without the enclosing JSON quotes.
 const terminalLabel = (value) => JSON.stringify(value).slice(1, -1);
 
-export function createBeatLogger(logger) {
+export function createBeatLogger(logger, initialTracks = []) {
   const decks = new Map();
+  const cachedTracks = new Map(initialTracks.map((track) => [track.player, track]));
+  let crossfader;
 
   function flush(deck) {
     const pending = deck.downbeat;
@@ -93,10 +97,14 @@ export function createBeatLogger(logger) {
     flush(deck);
   }
 
-  function observe(messages, at) {
+  function observe(messages, at, wallTime = Date.now()) {
     const updates = new Map();
     for (const { address, args: [value] } of messages) {
-      const match = beatFields.exec(address);
+      if (address === '/djay/mixer/crossfader') {
+        if (Number.isFinite(value) && value >= 0 && value <= 1) crossfader = value;
+        continue;
+      }
+      const match = beatFields.exec(address) ?? meterField.exec(address);
       if (!match) continue;
       const [, player, playbackField, songField] = match;
       const update = updates.get(player) ?? {};
@@ -107,23 +115,56 @@ export function createBeatLogger(logger) {
     for (const [player, update] of updates) {
       const deck = decks.get(player) ?? {};
       decks.set(player, deck);
-      if (update['song/loaded'] === 0) {
+      const stopped = update.playing === 0 && deck.playing !== 0;
+      if (Object.hasOwn(update, 'playing')) deck.playing = update.playing;
+      if (stopped) {
         resetCue(deck);
-        decks.delete(player);
+        if (deck.lastBeat) deck.lastBeat = { location: deck.lastBeat.location };
+        logger.info(`[djay OSC] D${player} STOP`);
+      }
+      if (update['song/loaded'] === 0) {
+        cachedTracks.delete(player);
+        resetCue(deck);
+        if (deck.playing === 0) decks.set(player, { playing: 0 });
+        else decks.delete(player);
         continue;
       }
-      if (Object.hasOwn(update, 'playing')) deck.playing = update.playing;
       if (Object.hasOwn(update, 'bpm')) deck.bpm = update.bpm;
+      const newTrackInfo = Object.hasOwn(update, 'song/artist') || Object.hasOwn(update, 'song/title') || update['song/loaded'] === 1;
+      if (newTrackInfo) {
+        cachedTracks.delete(player);
+        if (deck.restored) {
+          deck.artist = deck.title = undefined;
+          deck.restored = deck.trackReported = false;
+        }
+      }
       if (Object.hasOwn(update, 'song/artist')) deck.artist = update['song/artist'];
       if (Object.hasOwn(update, 'song/title')) deck.title = update['song/title'];
+      if (update['song/loaded'] === 1) deck.loaded = true;
+      if (deck.loaded && !deck.trackReported && hasTrackLabel(deck.artist) && hasTrackLabel(deck.title)) {
+        deck.trackReported = true;
+        logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · GELADEN`);
+      }
       const position = update.time;
+      const { bar, beat } = update;
+      const hasBeat = Number.isInteger(bar) && bar >= 1 && Number.isInteger(beat) && beat >= 1 && beat <= 4;
+      if (Number.isFinite(position) && Number.isInteger(bar) && Number.isInteger(beat)) {
+        const cached = cachedTracks.get(player);
+        if (cached) cachedTracks.delete(player);
+        if (cached && hasBeat && matchesTrackCache(cached, position, bar, beat, wallTime)) {
+          deck.artist = cached.artist;
+          deck.title = cached.title;
+          deck.loaded = deck.trackReported = deck.restored = true;
+          logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · CACHE`);
+        }
+        deck.trackSample = hasBeat ? { position, bar, beat, observedAt: wallTime } : undefined;
+      }
       const previous = deck.position;
       const jumped = Number.isFinite(position) && previous && (position < previous.value - 0.02 ||
         position - previous.value > Math.max(0.25, 2 * (at - previous.at) / 1000));
       if (Number.isFinite(position)) deck.position = { value: position, at };
-      if (deck.playing === 0 || jumped) resetCue(deck);
-      if (update.playing === 0 && deck.lastBeat) deck.lastBeat = { location: deck.lastBeat.location };
       if (jumped) {
+        resetCue(deck);
         deck.lastBeat = undefined;
         deck.current = undefined;
       }
@@ -151,28 +192,38 @@ export function createBeatLogger(logger) {
       }
 
       // Use both coordinates from one datagram to avoid a second beat at a bar change.
-      const { bar, beat } = update;
-      if (!Number.isInteger(bar) || bar < 1 || !Number.isInteger(beat) || beat < 1 || beat > 4) continue;
       const previousBeat = deck.lastBeat;
+      if (!hasBeat) {
+        collectPeak(previousBeat, update.meter);
+        continue;
+      }
       const location = `${bar}.${beat}`;
       if (deck.playing === 0) {
         deck.lastBeat = { location };
         continue;
       }
-      if (previousBeat?.location === location) continue;
+      if (previousBeat?.location === location) {
+        collectPeak(previousBeat, update.meter);
+        continue;
+      }
       const ordinal = bar * 4 + beat;
-      deck.lastBeat = { location, ordinal, at };
+      const consecutive = previousBeat?.ordinal === ordinal - 1;
+      // A meter sample in the boundary packet belongs to the new beat.
+      deck.lastBeat = { location, ordinal, at, peak: consecutive ? null : undefined };
+      collectPeak(deck.lastBeat, update.meter);
       if (!previousBeat && deck.playing !== 1) continue;
 
       flush(deck);
       const interval = at - previousBeat?.at;
-      const measured = previousBeat?.ordinal === ordinal - 1 && interval >= 200 && interval <= 2000;
+      const measured = consecutive && interval >= 200 && interval <= 2000;
       const tempo = Number.isFinite(deck.bpm) && deck.bpm > 0 ? ` · ${deck.bpm.toFixed(2)} BPM`
         : measured ? ` · ≈${Math.round(60000 / interval)} BPM` : '';
-      const track = [deck.artist, deck.title].filter((value) => typeof value === 'string' && value.trim())
-        .map(terminalLabel).join(' · ');
+      const track = formatTrack(deck);
+      const trackLabel = deck.restored ? `${track} [Cache]` : track;
       const time = Number.isFinite(position) ? ` · ${position.toFixed(2)} s` : '';
-      const line = `[djay OSC] D${player} · ${track || 'Trackdaten —'} · ${location}${time}${tempo}`;
+      const peak = consecutive && Number.isFinite(previousBeat.peak) ? ` · Peak ${previousBeat.peak.toFixed(1)}` : '';
+      const xf = crossfader === undefined ? '' : ` · XF ${Math.round(crossfader * 100)} %`;
+      const line = `[djay OSC] D${player} · ${trackLabel || 'Trackdaten —'} · ${location}${time}${tempo}${peak}${xf}`;
       if (beat !== 1) {
         logger.info(line + formatSections(deck));
         continue;
@@ -182,7 +233,53 @@ export function createBeatLogger(logger) {
     }
   }
 
-  return { observe, close() { for (const deck of decks.values()) flush(deck); } };
+  return {
+    observe,
+    trackCache() {
+      const tracks = [];
+      for (const [player, { artist, title, loaded, playing, trackSample }] of decks) {
+        if (loaded && trackSample && hasTrackLabel(artist) && hasTrackLabel(title)) {
+          tracks.push({ player, artist, title, ...trackSample, stopped: playing === 0 });
+        }
+      }
+      return tracks;
+    },
+    close() { for (const deck of decks.values()) flush(deck); }
+  };
+}
+
+function matchesTrackCache(track, position, bar, beat, wallTime) {
+  const gap = wallTime - track.observedAt;
+  if (gap < 0 || gap > trackCacheMaxAgeMs) return false;
+  const advance = position - track.position;
+  if (bar === track.bar && beat === track.beat && Math.abs(advance) <= 0.1) return true;
+  return !track.stopped && advance > 0 && advance <= 0.1 + 2 * gap / 1000 && bar * 4 + beat >= track.bar * 4 + track.beat;
+}
+
+function readTrackCache(path, logger) {
+  try {
+    const text = readFileSync(path, 'utf8');
+    const tracks = JSON.parse(text);
+    if (!Array.isArray(tracks)) throw new Error('Invalid track cache');
+    return { text, tracks: tracks.filter((track) => track && typeof track.player === 'string' && /^[1-4]$/.test(track.player) &&
+      hasTrackLabel(track.artist) && hasTrackLabel(track.title) && Number.isFinite(track.observedAt) &&
+      Number.isFinite(track.position) && Number.isInteger(track.bar) && Number.isInteger(track.beat)) };
+  } catch (error) {
+    if (error.code !== 'ENOENT') logger.warn('[djay OSC] Track cache could not be read');
+    return { text: '[]\n', tracks: [] };
+  }
+}
+
+function hasTrackLabel(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function formatTrack({ artist, title }) {
+  return [artist, title].filter(hasTrackLabel).map(terminalLabel).join(' · ');
+}
+
+function collectPeak(beat, meter) {
+  if (beat?.peak !== undefined && Number.isFinite(meter)) beat.peak = Math.max(beat.peak ?? -Infinity, meter);
 }
 
 function formatSections(deck) {
@@ -202,17 +299,28 @@ function formatCue({ from, type, at, lead }, beatAt) {
 export async function startOscRecorder({ root, logger, port = 10000 }) {
   const directory = resolve(root, '.local');
   const output = resolve(directory, 'djay-osc.ndjson');
+  const cachePath = resolve(directory, 'djay-osc-tracks.json');
   const address = '127.0.0.1';
   const socket = createSocket('udp4');
   let file;
+  let beats;
+  let cache;
   let warned = false;
   let stopping;
-  const beats = createBeatLogger(logger);
 
   function close() {
     stopping ??= new Promise((done) => socket.close(done)).then(() => {
       if (file !== undefined) closeSync(file);
-      beats.close();
+      beats?.close();
+      if (!cache) return;
+      const text = `${JSON.stringify(beats.trackCache())}\n`;
+      if (text === cache.text) return;
+      try {
+        writeFileSync(`${cachePath}.tmp`, text, { mode: 0o600 });
+        renameSync(`${cachePath}.tmp`, cachePath);
+      } catch {
+        logger.warn('[djay OSC] Track cache could not be saved');
+      }
     });
     return stopping;
   }
@@ -222,6 +330,8 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
     socket.bind(port, address);
     await listening;
     mkdirSync(directory, { recursive: true });
+    cache = readTrackCache(cachePath, logger);
+    beats = createBeatLogger(logger, cache.tracks);
     file = openSync(output, 'a', 0o600);
   } catch (error) {
     await close();
@@ -236,7 +346,8 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
 
   socket.on('error', fail);
   socket.on('message', (packet) => {
-    const receivedAt = new Date().toISOString();
+    const wallTime = Date.now();
+    const receivedAt = new Date(wallTime).toISOString();
     const elapsedMs = performance.now() - startedAt;
     let messages;
     try {
@@ -252,7 +363,7 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
         ? { ...message, args: message.args.map((value) => typeof value === 'string' ? '[redacted]' : value) }
         : message);
       writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages: recordedMessages })}\n`);
-      beats.observe(messages, elapsedMs);
+      beats.observe(messages, elapsedMs, wallTime);
     } catch (error) {
       fail(error);
     }
@@ -263,21 +374,28 @@ export async function startOscRecorder({ root, logger, port = 10000 }) {
   return { close, port: boundPort };
 }
 
-export function djayOscRecorder() {
-  let recorder;
+export function djayOscRecorder({ port = 10000 } = {}) {
+  let closeRecorder;
   return {
     name: 'prodj-djay-osc-recorder',
     apply: 'serve',
-    async configureServer(server) {
-      const { root, logger } = server.config;
-      try {
-        recorder = await startOscRecorder({ root, logger });
-      } catch (error) {
-        logger.error(`[djay OSC] Cannot start on 127.0.0.1:10000: ${error.message}`);
-      }
+    configureServer({ httpServer, config: { root, logger } }) {
+      if (!httpServer) return;
+      let recorder;
+      const start = () => {
+        recorder = startOscRecorder({ root, logger, port }).catch((error) => {
+          logger.error(`[djay OSC] Cannot start on 127.0.0.1:${port}: ${error.message}`);
+        });
+      };
+      // Vite configures the replacement server before closing its predecessor.
+      httpServer.once('listening', start);
+      closeRecorder = async () => {
+        httpServer.off('listening', start);
+        await (await recorder)?.close();
+      };
     },
     async closeBundle() {
-      await recorder?.close();
+      await closeRecorder?.();
     }
   };
 }

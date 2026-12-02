@@ -9,6 +9,7 @@ apps/bridge/build/
 apps/bridge/lib/*.jar
 apps/bridge/logs/
 /.local/djay-osc.ndjson
+/.local/djay-osc-tracks.json*
 *.pyc
 __pycache__/
 .DS_Store

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createSocket } from 'node:dgram';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createBeatLogger, decodePacket, startOscRecorder } from './record-djay-osc.mjs';
+import { createBeatLogger, decodePacket, djayOscRecorder, startOscRecorder } from './record-djay-osc.mjs';
 
 function oscString(value) {
   const text = Buffer.from(value);
@@ -57,13 +58,13 @@ test('logs once per beat change, skips paused decks and records every packet', {
   const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const seen = [];
-  let receivedBoth;
-  const received = new Promise((resolve) => { receivedBoth = resolve; });
+  let receivedAll;
+  const received = new Promise((resolve) => { receivedAll = resolve; });
   const logger = {
     info(line) {
       if (!line.startsWith('[djay OSC] D')) return;
       seen.push(line);
-      if (seen.length === 2) receivedBoth();
+      if (seen.length === 3) receivedAll();
     },
     warn: assert.fail,
     error: assert.fail
@@ -95,9 +96,9 @@ test('logs once per beat change, skips paused decks and records every packet', {
   }
   await received;
 
-  assert.equal(seen.length, 2);
   assert.deepEqual(seen, [
     '[djay OSC] D1 · Test artist · Test title · 12.1 · Abschnitt Chorus',
+    '[djay OSC] D1 STOP',
     '[djay OSC] D1 · Test artist · Test title · 12.3 · Abschnitt Chorus'
   ]);
   const entries = readFileSync(join(root, '.local/djay-osc.ndjson'), 'utf8').trimEnd().split('\n').map(JSON.parse);
@@ -112,9 +113,13 @@ function beatLogFixture(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const seen = [];
   const log = createBeatLogger({ info: (line) => seen.push(line) });
-  const send = (at, fields, deck = 1) => log.observe(Object.entries(fields).map(([field, value]) => ({
-    address: `/djay/turntable${deck}/${field.startsWith('song/') ? field : `playback/${field}`}`, args: [value]
-  })), at);
+  const send = (at, fields, deck = 1) => {
+    const mixer = { meter: `mixer/turntable${deck}/meter`, crossfader: 'mixer/crossfader' };
+    log.observe(Object.entries(fields).map(([field, value]) => ({
+      address: `/djay/${mixer[field] ?? `turntable${deck}/${field.startsWith('song/') ? field : `playback/${field}`}`}`,
+      args: [value]
+    })), at);
+  };
   return { seen, send, tick: (ms) => t.mock.timers.tick(ms) };
 }
 
@@ -159,6 +164,95 @@ test('keeps names per deck and clears the old track on unload', (t) => {
   ]);
 });
 
+test('reports new track metadata once while a deck is stopped', (t) => {
+  const { seen, send } = beatLogFixture(t);
+  send(0, { playing: 0 }, 2);
+  send(20, { 'song/loaded': 0 }, 2);
+  send(50, { 'song/artist': 'Artist 2', 'song/title': 'Track 2' }, 2);
+  assert.deepEqual(seen, ['[djay OSC] D2 STOP']);
+  send(2000, { 'song/loaded': 1 }, 2);
+  send(2010, { 'song/loaded': 1, 'song/title': 'Track 2' }, 2);
+  send(2500, { bar: 2, beat: 1 }, 2);
+
+  send(3000, { 'song/loaded': 0 }, 2);
+  send(4000, { 'song/loaded': 1, 'song/title': 'New track' }, 2);
+  assert.equal(seen.length, 2);
+  send(4010, { 'song/artist': 'New artist' }, 2);
+
+  assert.deepEqual(seen, [
+    '[djay OSC] D2 STOP',
+    '[djay OSC] D2 · Artist 2 · Track 2 · GELADEN',
+    '[djay OSC] D2 · New artist · New track · GELADEN'
+  ]);
+});
+
+test('restores a stopped deck after recorder restart without putting track text in NDJSON', { timeout: 2000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-cache-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const sender = createSocket('udp4');
+  t.after(() => sender.close());
+  let notify;
+  const logger = { info: (line) => notify?.(line), warn: assert.fail, error: assert.fail };
+  const first = await startOscRecorder({ root, logger, port: 0 });
+  t.after(() => first.close());
+  const send = (packet, port, suffix) => new Promise((resolve) => {
+    notify = (line) => { if (line.endsWith(suffix)) resolve(line); };
+    sender.send(packet, port, '127.0.0.1');
+  });
+  const sample = [floatMessage('/djay/turntable2/playback/time', 38.5),
+    floatMessage('/djay/turntable2/playback/bar', 20), floatMessage('/djay/turntable2/playback/beat', 1)];
+  const loaded = oscBundle(...sample, floatMessage('/djay/turntable2/playback/playing', 0),
+    floatMessage('/djay/turntable2/song/loaded', 1), message('/djay/turntable2/song/artist', ',s', oscString('Saved artist')),
+    message('/djay/turntable2/song/title', ',s', oscString('Saved title')));
+  await send(loaded, first.port, 'GELADEN');
+  await first.close();
+  assert.equal(statSync(join(root, '.local/djay-osc-tracks.json')).mode & 0o777, 0o600);
+
+  const second = await startOscRecorder({ root, logger, port: 0 });
+  t.after(() => second.close());
+  assert.equal(await send(oscBundle(...sample), second.port, ' · CACHE'), '[djay OSC] D2 · Saved artist · Saved title · CACHE');
+  const rawLog = readFileSync(join(root, '.local/djay-osc.ndjson'), 'utf8');
+  assert.doesNotMatch(rawLog, /Saved artist|Saved title/);
+  assert.match(rawLog, /\[redacted\]/);
+  await second.close();
+});
+
+test('waits for the replacement Vite HTTP listener before rebinding OSC', { timeout: 2000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-vite-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  let listening;
+  const started = new Promise((resolve) => { listening = resolve; });
+  const logger = { info: listening, warn: assert.fail, error: assert.fail };
+  const previous = await startOscRecorder({ root, logger: { ...logger, info() {} }, port: 0 });
+  t.after(() => previous.close());
+  const plugin = djayOscRecorder({ port: previous.port });
+  t.after(() => plugin.closeBundle());
+  const httpServer = new EventEmitter();
+  plugin.configureServer({ httpServer, config: { root, logger } });
+  await previous.close();
+  httpServer.emit('listening');
+  assert.match(await started, new RegExp(`Listening on 127\\.0\\.0\\.1:${previous.port}`));
+});
+
+test('rejects mismatched and expired cached deck positions', () => {
+  const seen = [];
+  const tracks = ['1', '2'].map((player) => ({ player, artist: 'Old artist', title: 'Old title',
+    position: 100, bar: 50, beat: 1, observedAt: player === '1' ? 1000 : 0, stopped: true }));
+  const logger = createBeatLogger({ info: (line) => seen.push(line) }, tracks);
+  function sample(player, position, bar, beat, at, wallTime) {
+    const values = { time: position, bar, beat };
+    logger.observe(Object.entries(values).map(([field, value]) => ({
+      address: `/djay/turntable${player}/playback/${field}`, args: [value]
+    })), at, wallTime);
+  }
+  sample(1, 25, 10, 1, 0, 2000);
+  sample(2, 100, 50, 1, 0, 120001);
+  sample(1, 25.5, 10, 2, 500, 2500);
+  sample(2, 100.5, 50, 2, 500, 120501);
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every((line) => line.includes('Trackdaten —')));
+});
+
 test('keeps late and other-deck confirmations out of a downbeat cue and clears the lead on pause', (t) => {
   const { seen, send, tick } = beatLogFixture(t);
   send(0, { bar: 1, beat: 4, 'segment/type': 'Intro', 'segment/upcomingType': 'Verse' });
@@ -174,8 +268,48 @@ test('keeps late and other-deck confirmations out of a downbeat cue and clears t
 
   assert.deepEqual(seen, [
     '[djay OSC] D1 · Trackdaten — · 2.1 · ≈60 BPM · Abschnitt Verse · Danach Outro',
+    '[djay OSC] D1 STOP',
     '[djay OSC] D1 · Trackdaten — · 3.1 · Abschnitt Outro · CUE Verse → Outro · Vorlauf — · Δ 0 ms'
   ]);
+});
+
+test('logs the preceding beat peak per deck and captures the crossfader at the boundary', (t) => {
+  const { seen, send, tick } = beatLogFixture(t);
+  send(0, { bar: 4, beat: 3, meter: 4, crossfader: 0.25 });
+  send(0, { bar: 9, beat: 2, meter: 2 }, 2);
+  send(500, { bar: 4, beat: 4, meter: -12 });
+  send(600, { meter: -7.4, crossfader: 0.72 });
+  send(650, { bar: 9, beat: 3, meter: -20 }, 2);
+  send(900, { meter: -3 }, 2);
+  send(1000, { bar: 5, beat: 1, meter: -1 });
+  send(1020, { crossfader: 0.30 });
+  tick(41);
+  send(1300, { bar: 9, beat: 4, meter: -20 }, 2);
+  send(1500, { bar: 5, beat: 2, meter: -30 });
+  send(2000, { bar: 5, beat: 4, meter: -20 });
+
+  assert.deepEqual(seen, [
+    '[djay OSC] D1 · Trackdaten — · 4.4 · ≈120 BPM · XF 25 %',
+    '[djay OSC] D2 · Trackdaten — · 9.3 · ≈92 BPM · XF 72 %',
+    '[djay OSC] D1 · Trackdaten — · 5.1 · ≈120 BPM · Peak -7.4 · XF 72 %',
+    '[djay OSC] D2 · Trackdaten — · 9.4 · ≈92 BPM · Peak -3.0 · XF 30 %',
+    '[djay OSC] D1 · Trackdaten — · 5.2 · ≈120 BPM · Peak -1.0 · XF 30 %',
+    '[djay OSC] D1 · Trackdaten — · 5.4 · XF 30 %'
+  ]);
+});
+
+test('logs STOP once per deck until playback resumes, including across unload', (t) => {
+  const { seen, send } = beatLogFixture(t);
+  send(0, { playing: 1 });
+  send(500, { playing: 0 });
+  send(501, { playing: 0 });
+  send(502, { 'song/loaded': 0 });
+  send(503, { playing: 0 });
+  send(510, { playing: 0 }, 2);
+  send(511, { playing: 0 }, 2);
+  send(600, { playing: 1 });
+  send(700, { playing: 0 });
+  assert.deepEqual(seen, ['[djay OSC] D1 STOP', '[djay OSC] D2 STOP', '[djay OSC] D1 STOP']);
 });
 
 test('shows track position and estimated tempo on cold start until djay reports BPM', (t) => {
