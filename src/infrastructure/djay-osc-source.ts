@@ -1,5 +1,6 @@
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
+import type { DjayLightingInput } from '../domain/lighting-output-status';
 import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
@@ -23,6 +24,7 @@ interface Deck {
   sectionChangedAt?: number;
   peak?: number;
   last?: Sample;
+  lastTransportMs?: number;
   downbeat?: Downbeat;
 }
 
@@ -36,6 +38,8 @@ export class DjayOscEventSource implements EventSource {
   private readonly decks = new Map<number, Deck>();
   private readonly observers = new Set<EventObserver>();
   private readonly retained = new Map<string, Event>();
+  private readonly levels = new Map<number, { db: number; ms: number }>();
+  private crossfader: number | null = null;
   private lastPacket: number | undefined;
   private nextId = 0;
   private status: SourceStatus = 'connecting';
@@ -59,7 +63,13 @@ export class DjayOscEventSource implements EventSource {
 
   accept(messages: readonly DjayOscMessage[], ms: number, restoredTracks?: readonly RestoredTrack[]): void {
     const updates = new Map<number, Map<string, unknown>>();
+    let crossfader: number | undefined;
     for (const { address: path, args } of messages) {
+      if (path === '/djay/mixer/crossfader') {
+        const value = number(args[0]);
+        if (value !== null && value >= 0 && value <= 1) crossfader = value;
+        continue;
+      }
       const match = address.exec(path) ?? meterAddress.exec(path);
       if (!match) continue;
       const player = Number(match[1]);
@@ -74,11 +84,29 @@ export class DjayOscEventSource implements EventSource {
       }
       updates.set(player, fields);
     }
-    if (!updates.size) return;
+    if (!updates.size && crossfader === undefined) return;
     this.expire(ms);
+    if (crossfader !== undefined) this.crossfader = crossfader;
     this.lastPacket = ms;
     this.setStatus('live');
-    for (const [player, fields] of updates) this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
+    for (const [player, fields] of updates) {
+      const meter = number(fields.get('meter'));
+      if (meter !== null) this.levels.set(player, { db: meter, ms });
+      this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
+    }
+  }
+
+  lightingInput(now: number): DjayLightingInput {
+    const deck = this.decks.get(1);
+    const deck1 = deck?.lastTransportMs !== undefined && now - deck.lastTransportMs < signalTimeoutMs ? deck : undefined;
+    return {
+      deckLevelsDb: [1, 2, 3, 4].map(player => {
+        const level = this.levels.get(player);
+        return level && now - level.ms < signalTimeoutMs ? level.db : null;
+      }),
+      crossfader: this.crossfader,
+      deck1: { section: deck1?.section ?? null, nextSection: deck1?.next ?? null }
+    };
   }
 
   expire(now: number): void {
@@ -97,6 +125,8 @@ export class DjayOscEventSource implements EventSource {
     for (const deck of this.decks.values()) clearTimeout(deck.downbeat?.timer);
     this.decks.clear();
     this.retained.clear();
+    this.levels.clear();
+    this.crossfader = null;
     this.lastPacket = undefined;
     this.setStatus('offline');
   }
@@ -116,6 +146,7 @@ export class DjayOscEventSource implements EventSource {
     }
     this.decks.set(player, deck);
     if (loaded === 0) return;
+    if (fields.size > (fields.has('meter') ? 1 : 0)) deck.lastTransportMs = ms;
 
     const bar = number(fields.get('playback/bar'));
     const beat = number(fields.get('playback/beat'));

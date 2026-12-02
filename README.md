@@ -420,9 +420,12 @@ Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann diese
 Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
-Für ein Tablet verwende `http://<Adresse-des-Rechners>:4325/` und ersetze den
-Platzhalter durch die erreichbare LAN-Adresse. Ergänze `?source=replay` für die
-Demo mit Fixtures. Bei Verwendung eines eigenen Hostnamens prüfe die
+Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
+`http://<LAN-Adresse>:4325/`. Der Tab **Lighting** führt zur Vorschau mit
+Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`.
+Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
+Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
+Bei Verwendung eines eigenen Hostnamens prüfe die
 `allowedHosts`-Einstellung in `astro.config.mjs`.
 
 Die Bridge bleibt auf den lokalen Rechner beschränkt und nutzt Port **8787**.
@@ -818,9 +821,12 @@ The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed b
 the preview and Art-Net using a manually selected lead deck.
 
 The web app uses port **4325**. Open the address printed in the terminal.
-On a tablet, use `http://<computer-address>:4325/`, replacing the placeholder
-with the computer's reachable LAN address. Add `?source=replay` for fixture
-playback. If using a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
+for the live decks. The **Lighting** tab opens the preview and Art-Net output
+status at `http://<LAN-address>:4325/lighting/`. Both views work when djay sends
+OSC locally to the development server and support `?source=replay` for fixture
+playback. If using
+a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
 The bridge is restricted to the local computer on port **8787**. The browser
 connects through `/events`, which the development server proxies to the bridge

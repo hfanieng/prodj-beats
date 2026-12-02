@@ -62,6 +62,28 @@ test('requires a manual lead deck when enabling OSC', () => {
   assert.throws(() => liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc' }), /deck from 1 to 4/);
 });
 
+test('lighting readout reports live deck levels, the mixer and Deck 1 sections independently of beats', () => {
+  const source = new DjayOscEventSource(2);
+  source.accept([
+    { address: '/djay/mixer/turntable1/meter', args: [-8.5] },
+    { address: '/djay/mixer/turntable2/meter', args: [-300] },
+    { address: '/djay/mixer/crossfader', args: [0] }
+  ], 1000);
+  send(source, 1, 1010, { 'playback/playing': 0, 'playback/segment/type': 'Verse', 'playback/segment/upcomingType': 'Chorus' });
+  send(source, 2, 1010, { 'playback/segment/type': 'Drop' });
+  assert.deepEqual(source.lightingInput(1010), {
+    deckLevelsDb: [-8.5, -300, null, null], crossfader: 0, deck1: { section: 'Verse', nextSection: 'Chorus' }
+  });
+  source.accept([{ address: '/djay/mixer/crossfader', args: [0.75] }], 2000);
+  source.accept([{ address: '/djay/mixer/crossfader', args: [2] }], 2001);
+  send(source, 1, 2400, { 'song/loaded': 0 });
+  assert.deepEqual(source.lightingInput(2500), {
+    deckLevelsDb: [null, null, null, null], crossfader: 0.75, deck1: { section: null, nextSection: null }
+  });
+  source.expire(3900);
+  assert.equal(source.lightingInput(3900).crossfader, null);
+});
+
 test('only the configured OSC deck advances lighting and its confirmed section shapes Art-Net frames', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const source = new DjayOscEventSource(2);

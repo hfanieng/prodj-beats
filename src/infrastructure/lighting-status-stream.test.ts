@@ -65,6 +65,11 @@ test('browser SSE validates frames, clears disconnected data, resumes and closes
   const deliver = (data: string) => message.call(source as EventSource, { data } as MessageEvent);
   deliver(JSON.stringify(status));
   assert.equal(updates.at(-1)!.sentFrames, 1);
+  const djayInput = { deckLevelsDb: [-9, -300, null, null], crossfader: 0.75, deck1: { section: 'Verse', nextSection: 'Chorus' } };
+  deliver(JSON.stringify({ ...status, djayInput }));
+  assert.deepEqual(updates.at(-1)?.djayInput, djayInput);
+  deliver(JSON.stringify({ ...status, djayInput: { ...djayInput, crossfader: -1 } }));
+  assert.equal(updates.at(-1), null);
   deliver('{broken'); assert.equal(updates.at(-1), null);
   deliver(JSON.stringify({ ...status, lastFrame: [{ id: 'L1', startAddress: 1, values: [65536, 0, 0, 0] }] }));
   assert.equal(updates.at(-1), null);

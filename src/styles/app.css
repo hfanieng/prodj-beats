@@ -63,6 +63,38 @@ h3 {
   padding: 16px 0 32px;
 }
 
+.monitor-nav {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.monitor-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-panel);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.monitor-nav a:hover {
+  color: var(--color-text);
+}
+
+.monitor-nav a[aria-current='page'] {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+
+.monitor-nav a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .deck-card {
   border: 1px solid var(--color-border);
   background: var(--color-surface-panel);
@@ -130,13 +162,6 @@ h2 {
   grid-template-columns: minmax(0, 2fr) minmax(220px, 0.65fr);
   gap: 16px;
   margin-top: 0;
-}
-
-.players-column {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-  align-content: start;
 }
 
 .deck-card.lighting-panel { min-height: 140px; }
@@ -382,6 +407,36 @@ h2 {
 
 .lighting-panel { gap: 16px; }
 .lighting-source { margin: 0; color: var(--color-text-muted); font-size: 0.85rem; }
+.lighting-input {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px 24px;
+  padding: 12px 0;
+  border-block: 1px solid var(--color-border);
+  font-size: 0.82rem;
+}
+.lighting-input h3 { margin-bottom: 8px; font-size: 0.88rem; }
+.lighting-levels, .lighting-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+}
+.lighting-input dt, .lighting-crossfader { color: var(--color-text-muted); }
+.lighting-input dd { margin: 0; overflow-wrap: anywhere; }
+.lighting-levels dd { display: grid; font-variant-numeric: tabular-nums; }
+.lighting-levels meter { width: 100%; }
+.lighting-crossfader { display: flex; align-items: center; gap: 10px; }
+.lighting-crossfader > div { position: relative; flex: 1; height: 4px; background: var(--color-border); }
+.lighting-crossfader > div > span {
+  position: absolute;
+  top: 50%;
+  height: 12px;
+  width: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: var(--color-accent);
+}
 .lighting-rig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 .lighting-bank { min-width: 0; }
 .lighting-bank h3 { margin: 0 0 12px; font-size: 0.85rem; }

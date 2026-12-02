@@ -155,6 +155,8 @@ npm run dev
   hält die Lichtstimmung, und ein Seek
   setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
+  Auf `/lighting/` stehen zusätzlich der Live-Pegel vor dem Fader je Deck,
+  die Crossfader-Position und der aktuelle und nächste Abschnitt von Deck 1.
 - **Quellwechsel:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig

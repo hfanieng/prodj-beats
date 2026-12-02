@@ -31,7 +31,7 @@ Regelkopien oder historischen Aufgabenstände in Tool-Anweisungen pflegen.
 - Eventvertrag v2 beibehalten: `beatWithinBar` = 1–4, `trackBeat` = absolute 1-basierte Position; unbekannte Werte bleiben `null`. Die Werte niemals austauschen oder schätzen.
 - Tracks über `{ id, player, slot }` zuordnen. Trackwechsel, Entladen und Verbindungsverlust müssen abhängige Daten bereinigen; verspätete fremde Assets dürfen den Zustand nicht überschreiben.
 - Gerätenamen und IP-Adressen aus Geräteankündigungen übernehmen. Logische Player desselben Geräts in der Verbindungsübersicht nach IP zusammenfassen.
-- Web-App: Port 4325, LAN-Zugriff über `http://macstudio.local:4325/`. Replay: `?source=replay`. WebSocket `/events` läuft über den Dev-Proxy zur lokalen Bridge `127.0.0.1:8787`.
+- Web-App: Port 4325, LAN-Zugriff über `http://<LAN-Adresse>:4325/`. Eigenständige Lighting-Ansicht unter `/lighting/`. Replay: `?source=replay`. WebSocket `/events` läuft über den Dev-Proxy zur lokalen Bridge `127.0.0.1:8787`.
 - Ethernet und WLAN können dasselbe Subnetz bedienen und doppelte Pro-DJ-Link-Pakete verursachen. Beobachtungen benennen; keine Netzwerkumstellung daraus ableiten.
 
 ## Coding und UI/UX
@@ -41,7 +41,7 @@ Regelkopien oder historischen Aufgabenstände in Tool-Anweisungen pflegen.
 - Neue reine Node-Skripte als `.mjs` anlegen; `.ts` für Skripte verwenden, die bewusst TypeScript-Daten oder Typprüfung nutzen. Skripte klein und mit klaren Verantwortlichkeiten halten.
 - Generierte Dateien nur schreiben, wenn sich ihr Inhalt tatsächlich geändert hat. Kommentare zur Orientierung in nicht trivialer Logik verwenden.
 - Bestehende Astro-, Preact- und CSS-Struktur respektieren. Wiederverwendbare Komponenten und vorhandene Styles bevorzugen; keine lokalen Parallelkomponenten oder dekorativen Effekte ohne konkreten Nutzen.
-- Betroffene Ansichten auf Desktop und Tablet prüfen; weitere Zielgrößen am konkreten Anwendungsfall ausrichten. Tastaturbedienung, sichtbaren Fokus, ARIA-Semantik und ausreichende Touch-Ziele erhalten. Entscheidende Aktionen und Hinweise nicht ausschließlich per Hover anbieten.
+- Betroffene Ansichten auf Desktop und Tablet prüfen. Smartphones sind derzeit außerhalb des Prüfumfangs. Tastaturbedienung, sichtbaren Fokus, ARIA-Semantik und ausreichende Touch-Ziele erhalten. Entscheidende Aktionen und Hinweise nicht ausschließlich per Hover anbieten.
 - Icon-Aktionen mit eindeutigen ARIA-Labels und Tooltips per `title` versehen; bei datensatzbezogenen Aktionen den Datensatzbezug im Label nennen. Rückmeldungen müssen zum tatsächlichen Ergebnis passen.
 - Entwicklerdiagnosen gehören ins Log, verständliche Handlungsinformationen in die GUI. Keine Zugangsdaten oder vertraulichen Inhalte loggen.
 

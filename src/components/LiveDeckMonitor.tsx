@@ -13,10 +13,11 @@ import { fixtureEvents } from '../infrastructure/fixtures';
 import { liveInputConfig } from '../domain/live-input';
 import { djayKeyLabel } from '../domain/djay-key';
 
-export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
+export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>('connecting');
+  const [query, setQuery] = useState('');
 
   const replay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay';
   const leader = import.meta.env.DEV && !source && !replay ? liveInputConfig(import.meta.env).leader : null;
@@ -27,6 +28,26 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
     return observeSession(new CachedEventSource(selected, resolveLightingBank), session, setSnapshot, setStatus);
   }, [session, selected]);
 
+  // The static HTML has no query string. Update the link targets after hydration.
+  useEffect(() => setQuery(replay ? '?source=replay' : ''), [replay]);
+  const navigation = (
+    <nav class="monitor-nav" aria-label="Monitor-Ansichten">
+      <a href={`/${query}`} aria-current={view === 'decks' ? 'page' : undefined}>Decks</a>
+      <a href={`/lighting/${query}`} aria-current={view === 'lighting' ? 'page' : undefined}>Lighting</a>
+    </nav>
+  );
+  if (view === 'lighting') {
+    return (
+      <>
+        <h1 class="sr-only">ProDJ Beats Lighting</h1>
+        {navigation}
+        <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
+          timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
+          replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
+      </>
+    );
+  }
+
   // HMR can retain a snapshot created before the mixer field was added.
   const mixers = snapshot.mixers ?? [];
   const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.player === leader || deck.device?.active));
@@ -34,13 +55,11 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
   return (
     <>
       <h1 class="sr-only">ProDJ Beats Monitor</h1>
+      {navigation}
 
       <section class="deck-grid" aria-label="Player">
-        <div class="players-column">
-          <div class="players-grid">
-            {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={leader !== null} />)}
-          </div>
-          <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0} timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'} replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
+        <div class="players-grid">
+          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={leader !== null} />)}
         </div>
         <aside class="mixer-column" aria-label="Mixer">
           <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />

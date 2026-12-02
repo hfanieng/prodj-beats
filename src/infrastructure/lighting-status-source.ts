@@ -7,7 +7,12 @@ const statusSchema = z.object({
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().finite().nullable(), error: z.string().nullable(),
   lastFrame: z.array(z.object({ id: z.string(), startAddress: z.number().int().min(1).max(505),
-    values: z.tuple([value16, value16, value16, value16]) })).length(8).nullable()
+    values: z.tuple([value16, value16, value16, value16]) })).length(8).nullable(),
+  djayInput: z.object({
+    deckLevelsDb: z.array(z.number().finite().nullable()).length(4),
+    crossfader: z.number().min(0).max(1).nullable(),
+    deck1: z.object({ section: z.string().nullable(), nextSection: z.string().nullable() })
+  }).optional()
 });
 
 /** Browser EventSource owns reconnection. No new session or hardware control path. */

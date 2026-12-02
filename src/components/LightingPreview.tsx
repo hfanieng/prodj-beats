@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { lightingFrame, type LightingSnapshot } from '../domain/lighting';
-import type { LightingOutputStatus } from '../domain/lighting-output-status';
+import type { DjayLightingInput, LightingOutputStatus } from '../domain/lighting-output-status';
 import { APE_LABS_RGBW_16, apeLabsPreviewRgb, apeLabsSentPreviewRgb, splitDmx16 } from '../domain/fixture-profile';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
@@ -39,6 +39,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         <span class={`status ${lighting?.status === 'synced' ? 'status--active' : ''}`}>{label}</span>
       </header>
       <p class="lighting-source">{tempoSource} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash', buildup: 'Buildup' }[lighting?.pattern ?? 'fan']}</p>
+      {leadDeck !== null && !replay && <DjayLightingReadout input={output?.djayInput} />}
       <p class="mixer-note">Ape Labs RGBW · 8 Kanäle / 16 Bit · Bildschirmfarben angenähert.
         {' '}TX16: zuletzt per UDP an Showtec gesendet (0–65535, Live-Ausgabe, SSE bis 30 Hz).
         {' '}Darunter Grob/Fein (je 0–255).
@@ -78,5 +79,45 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         ))}
       </div>
     </section>
+  );
+}
+
+function DjayLightingReadout({ input }: { input?: DjayLightingInput }) {
+  const crossfader = input?.crossfader;
+  const percent = crossfader == null ? null : Math.round(crossfader * 100);
+  return (
+    <div class="lighting-input">
+      <div>
+        <h3>Live-Pegel vor dem Fader</h3>
+        <dl class="lighting-levels">
+          {[1, 2, 3, 4].map(deck => {
+            const level = input?.deckLevelsDb[deck - 1];
+            return <div key={deck}>
+              <dt>Deck {deck}</dt>
+              <dd>{level == null ? '–' : <>
+                <meter aria-hidden="true" min={-60} max={24} low={-30} high={0} optimum={-15} value={Math.max(-60, Math.min(24, level))} />
+                <span>{level.toFixed(1)} dB</span>
+              </>}</dd>
+            </div>;
+          })}
+        </dl>
+      </div>
+      <div>
+        <h3>Crossfader</h3>
+        <p>{percent == null ? '–' : `${percent} %`}</p>
+        <div class="lighting-crossfader" aria-hidden="true">
+          <span>L</span>
+          <div>{percent !== null && <span style={{ left: `${percent}%` }} />}</div>
+          <span>R</span>
+        </div>
+      </div>
+      <div>
+        <h3>Abschnitte · Deck 1</h3>
+        <dl class="lighting-sections">
+          <div><dt>Aktuell</dt><dd>{input?.deck1.section ?? '–'}</dd></div>
+          <div><dt>Danach</dt><dd>{input?.deck1.nextSection ?? '–'}</dd></div>
+        </dl>
+      </div>
+    </div>
   );
 }
