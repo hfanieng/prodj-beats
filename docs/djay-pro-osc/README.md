@@ -138,6 +138,13 @@ npm run dev
 - **djay:** OSC weiterhin an `127.0.0.1:10000` senden. In der Vorschau zeigt
   die Karte **djay Pro OSC** das manuell eingestellte Führungsdeck. Andere
   Decks bleiben sichtbar, wenn sie einen Track melden.
+- **Deck-Karten:** Basis- und Live-BPM erscheinen getrennt. Die Restzeit
+  ergibt sich aus Position und Dauer. `Current key` zeigt die von djay
+  gemeldete Wiedergabetonart in numerischer Notation (zum Beispiel `8A`).
+  Nach einem sauberen Neustart gleicht der Recorder die Position mit dem
+  lokalen Cache ab. Bei passender Position erscheinen Artist, Titel und
+  vorhandene Zusatzwerte wieder. Fehlende Werte bleiben offen, bis djay
+  sie sendet. [Cache und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
 - **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
   `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
   Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben

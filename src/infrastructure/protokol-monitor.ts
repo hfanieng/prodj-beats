@@ -10,7 +10,7 @@ import { LightingMonitor } from '../application/lighting-monitor';
 import { LightingOutput } from './lighting-output';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
-import { DjayOscEventSource, type DjayOscMessage } from './djay-osc-source';
+import { DjayOscEventSource } from './djay-osc-source';
 import { liveInputConfig } from '../domain/live-input';
 import { djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -104,7 +104,7 @@ export function protokolMonitor(): Plugin[] {
     }
   };
   return [monitorPlugin, djayOscRecorder({
-    onPacket: (messages: readonly DjayOscMessage[], ms: number) => osc?.accept(messages, ms),
+    onPacket: (messages, ms, restoredTracks) => osc?.accept(messages, ms, restoredTracks),
     mirrorPort: () => env.PRODJ_DJAY_OSC_MIRROR === 'true' ? 10001 : undefined
   }) as Plugin];
 }

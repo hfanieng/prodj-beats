@@ -4,6 +4,8 @@ import { observeSession } from '../application/event-source';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { ProDjLinkSession } from '../application/session';
 import { EventParser } from '../domain/events';
+import { djayKeyLabel } from '../domain/djay-key';
+import { playbackTime } from '../domain/playback-time';
 import { lightingFrame } from '../domain/lighting';
 import { encodeMonitorUniverse } from '../domain/lighting-patch';
 import { liveInputConfig } from '../domain/live-input';
@@ -18,6 +20,41 @@ function send(source: DjayOscEventSource, player: number, ms: number, fields: Re
 function beat(source: DjayOscEventSource, player: number, ms: number, bar: number, count: number, time: number) {
   send(source, player, ms, { 'playback/bar': bar, 'playback/beat': count, 'playback/time': time });
 }
+
+test('restores both deck cards from matched cache entries and replaces stale metadata on track change', () => {
+  const source = new DjayOscEventSource(1);
+  const snapshot = new ProDjLinkSession();
+  const stop = observeSession(source, snapshot, () => {}, () => {});
+  const tracks = [
+    { player: 1, title: 'First', artist: 'First artist', duration: 240, baseBpm: 133, liveBpm: 132, key: 1 },
+    { player: 2, title: 'Second', artist: 'Second artist', duration: 200, baseBpm: 142, liveBpm: 133, key: 23 }
+  ];
+  source.accept(tracks.flatMap(({ player }) => Object.entries({ bar: 2, beat: 4, time: 20, playing: 0 })
+    .map(([field, value]) => ({ address: `/djay/turntable${player}/playback/${field}`, args: [value] }))), 1000, tracks);
+  const [first, second] = snapshot.snapshot().decks;
+  assert.deepEqual([first, second].map(deck => [deck?.track?.artist, deck?.track?.title, deck?.track?.tempo,
+    deck?.liveBpm, djayKeyLabel(deck?.playbackKey), playbackTime(deck!).remainingMs]), [
+    ['First artist', 'First', 133, 132, '8A', 220000], ['Second artist', 'Second', 142, 133, '1A', 180000]
+  ]);
+  send(source, 2, 1020, { 'playback/key': 0, 'playback/bpm': 140, 'playback/time': 30 });
+  assert.equal(snapshot.snapshot().decks[1]?.liveBpm, 140);
+  assert.equal(djayKeyLabel(snapshot.snapshot().decks[1]?.playbackKey), '8B');
+  assert.equal(playbackTime(snapshot.snapshot().decks[1]!).remainingMs, 170000);
+  const joined = new ProDjLinkSession();
+  const leave = observeSession(source, joined, () => {}, () => {});
+  assert.equal(joined.snapshot().decks[1]?.playbackKey, 0);
+  leave();
+  send(source, 2, 1030, { 'song/title': 'Replacement', 'song/loaded': 1 });
+  const replaced = snapshot.snapshot().decks[1]!;
+  assert.equal(replaced.track?.title, 'Replacement');
+  assert.equal(replaced.track?.artist, null);
+  assert.equal(replaced.track?.tempo, null);
+  assert.equal(replaced.liveBpm, undefined);
+  assert.equal(replaced.playbackKey, undefined);
+  assert.equal(playbackTime(replaced).remainingMs, null);
+  assert.equal(snapshot.snapshot().decks[0]?.track?.title, 'First');
+  stop();
+});
 
 test('requires a manual lead deck when enabling OSC', () => {
   assert.deepEqual(liveInputConfig({}), { source: 'prodj-link', leader: null });

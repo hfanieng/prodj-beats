@@ -67,6 +67,8 @@ export interface DeckState {
   waveform?: WaveformEnvelope | null;
   positionUpdatedAt?: number;
   positionMs: number | null;
+  liveBpm?: number | null;
+  playbackKey?: number | null;
   playbackStatus: NonNullable<PositionEvent['payload']['playbackStatus']>;
 }
 
@@ -176,6 +178,10 @@ export class Deck {
     this.state.positionMs = event.payload.positionMs;
     this.state.positionUpdatedAt = event.ms;
     this.state.playbackStatus = event.payload.playbackStatus ?? 'unknown';
+    if (event.payload.liveBpm === undefined) delete this.state.liveBpm;
+    else this.state.liveBpm = event.payload.liveBpm;
+    if (event.payload.playbackKey === undefined) delete this.state.playbackKey;
+    else this.state.playbackKey = event.payload.playbackKey;
   }
 
   updateWaveform(event: WaveformDataEvent): void {
@@ -209,6 +215,8 @@ export class Deck {
     this.state.waveform = null;
     this.state.positionUpdatedAt = 0;
     this.state.positionMs = null;
+    delete this.state.liveBpm;
+    delete this.state.playbackKey;
     this.state.playbackStatus = 'unknown';
     this.state.track = null;
     this.state.beat = null;

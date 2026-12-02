@@ -37,12 +37,14 @@ beat, in the original OSC scale. `XF` shows the latest crossfader value as a
 percentage. `STOP` is logged once per deck on each transition to `playing=0`.
 Once djay confirms a track is loaded and supplies both artist and title, the
 terminal shows one `GELADEN` line for the deck, even while playback is stopped.
-On a clean dev-server shutdown the recorder saves the known artist, title and
-latest position for each loaded deck in `.local/djay-osc-tracks.json`. This file
-is gitignored and excluded from HTTP serving. After a restart, a position
-consistent with the saved sample (at most two minutes old) restores names
-marked `CACHE` in the terminal. OSC does not report a stable track ID, so a
-position match is provisional. Fresh track metadata takes precedence. If no
+On a clean dev-server shutdown the recorder saves the known artist, title,
+latest position, and available duration, base BPM, live BPM and playback key
+for each loaded deck in `.local/djay-osc-tracks.json`. This file is gitignored
+and excluded from HTTP serving. After a restart, a position consistent with
+the saved sample (at most two minutes old) restores names and available values
+in the web deck cards. The terminal marks restored names with `CACHE`. Older
+cache files can still restore names. OSC does not report a stable track ID, so
+a position match is provisional. Fresh track metadata takes precedence. If no
 safe restoration is available, the terminal shows `Trackdaten —` until djay
 sends metadata. If djay has
 not reported BPM, `≈` marks an estimate from consecutive received beats. A section

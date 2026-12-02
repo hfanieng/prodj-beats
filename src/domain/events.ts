@@ -123,6 +123,8 @@ export const positionEventSchema = payloadEnvelopeSchema.extend({
     player: z.number().int().positive(),
     source: sourceSchema,
     positionMs: z.number().int().nonnegative().nullable(),
+    liveBpm: z.number().finite().positive().nullable().optional(),
+    playbackKey: z.number().int().min(0).max(23).nullable().optional(),
     playbackStatus: z.enum(['playing', 'paused', 'cued', 'ended', 'stopped', 'unknown']).optional()
   })
 });

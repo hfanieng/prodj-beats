@@ -1,5 +1,6 @@
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
+import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
 type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
@@ -9,13 +10,16 @@ interface Deck {
   id?: number;
   loading?: boolean;
   playing?: boolean;
+  restored?: boolean;
   tempo?: number | null;
+  key?: number | null;
   bpm?: number | null;
   duration?: number | null;
   artist?: string | null;
   title?: string | null;
   section?: string | null;
   next?: string | null;
+  positionSeconds?: number;
   sectionChangedAt?: number;
   peak?: number;
   last?: Sample;
@@ -24,7 +28,7 @@ interface Deck {
 
 const cueWindowMs = 40;
 const signalTimeoutMs = 1500;
-const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|duration|bpm))$/;
+const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|duration|bpm))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 /** Adapts the existing OSC recorder's decoded datagrams to event v2. */
@@ -53,7 +57,7 @@ export class DjayOscEventSource implements EventSource {
     return () => { this.observers.delete(observer); };
   }
 
-  accept(messages: readonly DjayOscMessage[], ms: number): void {
+  accept(messages: readonly DjayOscMessage[], ms: number, restoredTracks?: readonly RestoredTrack[]): void {
     const updates = new Map<number, Map<string, unknown>>();
     for (const { address: path, args } of messages) {
       const match = address.exec(path) ?? meterAddress.exec(path);
@@ -74,7 +78,7 @@ export class DjayOscEventSource implements EventSource {
     this.expire(ms);
     this.lastPacket = ms;
     this.setStatus('live');
-    for (const [player, fields] of updates) this.update(player, fields, ms);
+    for (const [player, fields] of updates) this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
   }
 
   expire(now: number): void {
@@ -97,16 +101,21 @@ export class DjayOscEventSource implements EventSource {
     this.setStatus('offline');
   }
 
-  private update(player: number, fields: Map<string, unknown>, ms: number) {
+  private update(player: number, fields: Map<string, unknown>, ms: number, restored?: RestoredTrack) {
     let deck = this.decks.get(player) ?? {};
     const loaded = fields.get('song/loaded');
-    if (loaded === 0) {
+    const newIdentity = deck.restored && (loaded === 1 ||
+      (fields.has('song/title') && label(fields.get('song/title')) !== deck.title) ||
+      (fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist));
+    if (loaded === 0 || newIdentity) {
       this.clearTrack(player, deck, ms);
-      deck = { loading: true };
-    } else if (loaded === 1) {
+      deck = { loading: loaded === 0 };
+    }
+    if (loaded === 1) {
       deck.loading = false;
     }
     this.decks.set(player, deck);
+    if (loaded === 0) return;
 
     const bar = number(fields.get('playback/bar'));
     const beat = number(fields.get('playback/beat'));
@@ -114,9 +123,22 @@ export class DjayOscEventSource implements EventSource {
     const sample = bar !== null && Number.isInteger(bar) && bar >= 1 && beat !== null && Number.isInteger(beat) &&
       beat >= 1 && beat <= 4 && seconds !== null && seconds >= 0 ? { bar, beat, seconds, ms } : undefined;
     const before = deck.last;
+    const oldPosition = deck.positionSeconds;
+    if (seconds !== null && seconds >= 0) deck.positionSeconds = seconds;
     const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
       sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
     const oldPlaying = deck.playing;
+    const oldTempo = deck.tempo;
+    const oldKey = deck.key;
+    if (restored && !deck.loading && !newIdentity) {
+      deck.restored = true;
+      deck.artist = label(restored.artist);
+      deck.title = label(restored.title);
+      deck.bpm ??= restored.baseBpm;
+      if (deck.tempo === undefined) deck.tempo = restored.liveBpm;
+      if (deck.key === undefined) deck.key = restored.key;
+      if (restored.duration !== undefined) deck.duration ??= Math.round(restored.duration * 1000);
+    }
     const playing = fields.get('playback/playing');
     if (playing === 0 || playing === 1) deck.playing = playing === 1;
     else if (deck.playing === undefined && before && sample && !seek && sample.seconds > before.seconds) deck.playing = true;
@@ -143,7 +165,11 @@ export class DjayOscEventSource implements EventSource {
     }
 
     if (fields.has('playback/bpm')) deck.tempo = positive(fields.get('playback/bpm'));
-    const metadata = fields.has('song/artist') || fields.has('song/title') || fields.has('song/duration') || fields.has('song/bpm');
+    if (fields.has('playback/key')) {
+      const key = number(fields.get('playback/key'));
+      deck.key = key !== null && Number.isInteger(key) && key >= 0 && key <= 23 ? key : null;
+    }
+    const metadata = restored || fields.has('song/artist') || fields.has('song/title') || fields.has('song/duration') || fields.has('song/bpm');
     if (fields.has('song/artist')) deck.artist = label(fields.get('song/artist'));
     if (fields.has('song/title')) deck.title = label(fields.get('song/title'));
     if (fields.has('song/bpm')) deck.bpm = positive(fields.get('song/bpm'));
@@ -163,7 +189,10 @@ export class DjayOscEventSource implements EventSource {
         artist: deck.artist ?? null, title: deck.title ?? null, duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
     }
     if (sample) deck.last = sample;
-    if (newTrack || seek || oldPlaying !== deck.playing) this.position(player, deck, ms, deck.last);
+    if (newTrack || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
+        (!sample && deck.positionSeconds !== undefined && Math.floor(deck.positionSeconds) !== Math.floor(oldPosition ?? -1))) {
+      this.position(player, deck, ms, deck.positionSeconds);
+    }
     if (seek) {
       this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: null, trackBeat: null } });
     }
@@ -197,10 +226,12 @@ export class DjayOscEventSource implements EventSource {
     this.publish({ type: 'device', version: 2, ms, payload: { player, name: 'djay Pro', active: false } });
   }
 
-  private position(player: number, deck: Deck, ms: number, sample?: Sample) {
+  private position(player: number, deck: Deck, ms: number, seconds?: number) {
     this.publish({ type: 'position', version: 2, ms, payload: { player, source: this.source(player, deck),
-      positionMs: sample ? Math.round(sample.seconds * 1000) : null,
-      playbackStatus: deck.playing === true ? 'playing' : deck.playing === false ? 'paused' : 'unknown' } });
+      positionMs: seconds === undefined ? null : Math.round(seconds * 1000),
+      playbackStatus: deck.playing === true ? 'playing' : deck.playing === false ? 'paused' : 'unknown',
+      ...(deck.tempo === undefined ? {} : { liveBpm: deck.tempo }),
+      ...(deck.key === undefined ? {} : { playbackKey: deck.key }) } });
   }
 
   private cancelDownbeat(deck: Deck) {
@@ -225,7 +256,7 @@ export class DjayOscEventSource implements EventSource {
   private beat(player: number, deck: Deck, sample: Sample, section: string | null, upcomingSection: string | null,
     previousBeatPeakDb?: number, sectionChangeOffsetMs?: number) {
     const ms = sample.ms;
-    this.position(player, deck, ms, sample);
+    this.position(player, deck, ms, sample.seconds);
     if (player === this.leader) {
       this.publish({ type: 'master', version: 2, ms, payload: { player, beatWithinBar: sample.beat,
         tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
@@ -238,7 +269,8 @@ export class DjayOscEventSource implements EventSource {
 
   private publish(event: Event) {
     const player = event.type === 'master' ? 0 : event.payload.player;
-    this.retained.set(`${event.type}:${player}`, event);
+    const key = `${event.type}:${player}`;
+    if (event.ms >= (this.retained.get(key)?.ms ?? 0)) this.retained.set(key, event);
     for (const observer of this.observers) observer.event(event);
   }
 

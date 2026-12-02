@@ -11,6 +11,7 @@ import { observeSession, type EventSource, type SourceStatus } from '../applicat
 import { DjayOscBrowserSource, WebSocketEventSource, ReplayEventSource, resolveLightingBank } from '../infrastructure/event-sources';
 import { fixtureEvents } from '../infrastructure/fixtures';
 import { liveInputConfig } from '../domain/live-input';
+import { djayKeyLabel } from '../domain/djay-key';
 
 export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
@@ -37,7 +38,7 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
       <section class="deck-grid" aria-label="Player">
         <div class="players-column">
           <div class="players-grid">
-            {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} />)}
+            {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={leader !== null} />)}
           </div>
           <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0} timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'} replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
         </div>
@@ -128,7 +129,7 @@ function MixerCard({ event, device }: { event: MixerEvent; device: DeckState['de
   );
 }
 
-function DeckCardView({ deck }: { deck: DeckState }) {
+function DeckCardView({ deck, osc }: { deck: DeckState; osc: boolean }) {
   const time = playbackTime(deck);
   const phraseTotal = deck.structure?.phrases.reduce((sum, phrase) => sum + phrase.beats, 0) ?? 0;
 
@@ -137,7 +138,7 @@ function DeckCardView({ deck }: { deck: DeckState }) {
       <header class="deck-card__header">
         <div>
           <p class="eyebrow">Player {deck.player}</p>
-          <h2>{deck.track?.title ?? 'No track loaded'}</h2>
+          <h2>{deck.track?.title ?? (osc && deck.track ? 'Waiting for track metadata' : 'No track loaded')}</h2>
         </div>
         <div class="deck-statuses">
           <span class={`status ${deck.device?.active ? 'status--active' : ''}`}>
@@ -165,7 +166,11 @@ function DeckCardView({ deck }: { deck: DeckState }) {
         <dl class="facts">
           <Fact label="Artist" value={deck.track?.artist ?? '-'} />
           <Fact label="Album" value={deck.track?.album ?? '-'} />
-          <Fact label="BPM" value={deck.beat?.tempo?.toFixed(2) ?? deck.track?.tempo?.toFixed(2) ?? '-'} />
+          {osc ? <>
+            <Fact label="Base BPM" value={deck.track?.tempo?.toFixed(2) ?? '-'} />
+            <Fact label="Live BPM" value={deck.liveBpm?.toFixed(2) ?? '-'} />
+            <Fact label="Current key" value={djayKeyLabel(deck.playbackKey) ?? '-'} />
+          </> : <Fact label="BPM" value={deck.beat?.tempo?.toFixed(2) ?? deck.track?.tempo?.toFixed(2) ?? '-'} />}
           <Fact label="Track beat" value={deck.beat?.trackBeat ?? '-'} />
           <Fact label="Beat in bar" value={deck.beat?.beatWithinBar ?? '-'} />
           <Fact label="Progress" value={phraseProgress(deck)} />

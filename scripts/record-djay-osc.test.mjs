@@ -246,14 +246,18 @@ test('restores a stopped deck after recorder restart without putting track text 
     floatMessage('/djay/turntable2/playback/bar', 20), floatMessage('/djay/turntable2/playback/beat', 1)];
   const loaded = oscBundle(...sample, floatMessage('/djay/turntable2/playback/playing', 0),
     floatMessage('/djay/turntable2/song/loaded', 1), message('/djay/turntable2/song/artist', ',s', oscString('Saved artist')),
-    message('/djay/turntable2/song/title', ',s', oscString('Saved title')));
+    message('/djay/turntable2/song/title', ',s', oscString('Saved title')),
+    floatMessage('/djay/turntable2/song/duration', 200), floatMessage('/djay/turntable2/song/bpm', 128),
+    floatMessage('/djay/turntable2/playback/bpm', 130), floatMessage('/djay/turntable2/playback/key', 1));
   await send(loaded, first.port, 'GELADEN');
   await first.close();
   assert.equal(statSync(join(root, '.local/djay-osc-tracks.json')).mode & 0o777, 0o600);
 
-  const second = await startOscRecorder({ root, logger, port: 0 });
+  let restored;
+  const second = await startOscRecorder({ root, logger, port: 0, onPacket(messages, ms, tracks) { restored = tracks; } });
   t.after(() => second.close());
   assert.equal(await send(oscBundle(...sample), second.port, ' · CACHE'), '[djay OSC] D2 · Saved artist · Saved title · CACHE');
+  assert.deepEqual(restored, [{ player: 2, artist: 'Saved artist', title: 'Saved title', duration: 200, baseBpm: 128, liveBpm: 130, key: 1 }]);
   const rawLog = readFileSync(join(root, '.local/djay-osc.ndjson'), 'utf8');
   assert.doesNotMatch(rawLog, /Saved artist|Saved title/);
   assert.match(rawLog, /\[redacted\]/);

@@ -64,7 +64,7 @@ export function decodePacket(packet, depth = 0) {
 
 const cueWindowMs = 40;
 const trackCacheMaxAgeMs = 120_000;
-const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title)))$/;
+const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|key|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title|duration|bpm)))$/;
 const meterField = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 // Keep control characters escaped without the enclosing JSON quotes.
@@ -99,6 +99,7 @@ export function createBeatLogger(logger, initialTracks = []) {
 
   function observe(messages, at, wallTime = Date.now()) {
     const updates = new Map();
+    let restoredTracks;
     for (const { address, args: [value] } of messages) {
       if (address === '/djay/mixer/crossfader') {
         if (Number.isFinite(value) && value >= 0 && value <= 1) crossfader = value;
@@ -129,17 +130,21 @@ export function createBeatLogger(logger, initialTracks = []) {
         else decks.delete(player);
         continue;
       }
-      if (Object.hasOwn(update, 'bpm')) deck.bpm = update.bpm;
       const newTrackInfo = Object.hasOwn(update, 'song/artist') || Object.hasOwn(update, 'song/title') || update['song/loaded'] === 1;
       if (newTrackInfo) {
         cachedTracks.delete(player);
         if (deck.restored) {
           deck.artist = deck.title = undefined;
+          deck.duration = deck.baseBpm = deck.bpm = deck.key = undefined;
           deck.restored = deck.trackReported = false;
         }
       }
       if (Object.hasOwn(update, 'song/artist')) deck.artist = update['song/artist'];
       if (Object.hasOwn(update, 'song/title')) deck.title = update['song/title'];
+      if (Object.hasOwn(update, 'song/duration')) deck.duration = positive(update['song/duration']);
+      if (Object.hasOwn(update, 'song/bpm')) deck.baseBpm = positive(update['song/bpm']);
+      if (Object.hasOwn(update, 'bpm')) deck.bpm = positive(update.bpm);
+      if (Object.hasOwn(update, 'key')) deck.key = validKey(update.key);
       if (update['song/loaded'] === 1) deck.loaded = true;
       if (deck.loaded && !deck.trackReported && hasTrackLabel(deck.artist) && hasTrackLabel(deck.title)) {
         deck.trackReported = true;
@@ -154,6 +159,12 @@ export function createBeatLogger(logger, initialTracks = []) {
         if (cached && hasBeat && matchesTrackCache(cached, position, bar, beat, wallTime)) {
           deck.artist = cached.artist;
           deck.title = cached.title;
+          deck.duration ??= positive(cached.duration);
+          deck.baseBpm ??= positive(cached.baseBpm);
+          deck.bpm ??= positive(cached.liveBpm);
+          deck.key ??= validKey(cached.key);
+          (restoredTracks ??= []).push({ player: Number(player), artist: deck.artist, title: deck.title,
+            duration: deck.duration, baseBpm: deck.baseBpm, liveBpm: deck.bpm, key: deck.key });
           deck.loaded = deck.trackReported = deck.restored = true;
           logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · CACHE`);
         }
@@ -231,15 +242,16 @@ export function createBeatLogger(logger, initialTracks = []) {
       deck.downbeat = { at, line, timer: setTimeout(() => flush(deck), cueWindowMs + 1) };
       matchCue(deck);
     }
+    return restoredTracks;
   }
 
   return {
     observe,
     trackCache() {
       const tracks = [];
-      for (const [player, { artist, title, loaded, playing, trackSample }] of decks) {
+      for (const [player, { artist, title, loaded, playing, trackSample, duration, baseBpm, bpm, key }] of decks) {
         if (loaded && trackSample && hasTrackLabel(artist) && hasTrackLabel(title)) {
-          tracks.push({ player, artist, title, ...trackSample, stopped: playing === 0 });
+          tracks.push({ player, artist, title, ...trackSample, duration, baseBpm, liveBpm: bpm, key, stopped: playing === 0 });
         }
       }
       return tracks;
@@ -274,6 +286,9 @@ function hasTrackLabel(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+const positive = (value) => Number.isFinite(value) && value > 0 ? value : undefined;
+const validKey = (value) => Number.isInteger(value) && value >= 0 && value <= 23 ? value : undefined;
+
 function formatTrack({ artist, title }) {
   return [artist, title].filter(hasTrackLabel).map(terminalLabel).join(' · ');
 }
@@ -296,7 +311,9 @@ function formatCue({ from, type, at, lead }, beatAt) {
   return ` · CUE ${terminalLabel(from)} → ${terminalLabel(type)} · Vorlauf ${advance} · Δ ${timing} ms`;
 }
 
-/** @param {{ root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: (messages: readonly {address: string, args: readonly unknown[]}[], ms: number) => void, mirrorPort?: number }} options */
+/** @typedef {{player: number, artist: string, title: string, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
+/** @typedef {(messages: readonly {address: string, args: readonly unknown[]}[], ms: number, restoredTracks?: readonly RestoredTrack[]) => void} PacketHandler */
+/** @param {{ root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, mirrorPort?: number }} options */
 export async function startOscRecorder({ root, logger, port = 10000, onPacket, mirrorPort }) {
   const directory = resolve(root, '.local');
   const output = resolve(directory, 'djay-osc.ndjson');
@@ -373,8 +390,8 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, m
         ? { ...message, args: message.args.map((value) => typeof value === 'string' ? '[redacted]' : value) }
         : message);
       writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages: recordedMessages })}\n`);
-      beats.observe(messages, elapsedMs, wallTime);
-      onPacket?.(messages, wallTime);
+      const restoredTracks = beats.observe(messages, elapsedMs, wallTime);
+      onPacket?.(messages, wallTime, restoredTracks);
     } catch (error) {
       fail(error);
     }
@@ -385,7 +402,7 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, m
   return { close, port: boundPort };
 }
 
-/** @param {{ port?: number, onPacket?: (messages: readonly {address: string, args: readonly unknown[]}[], ms: number) => void, mirrorPort?: () => number | undefined }} options */
+/** @param {{ port?: number, onPacket?: PacketHandler, mirrorPort?: () => number | undefined }} options */
 export function djayOscRecorder({ port = 10000, onPacket, mirrorPort } = {}) {
   let closeRecorder;
   return {
