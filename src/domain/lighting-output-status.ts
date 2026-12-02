@@ -10,6 +10,22 @@ export interface DjayLightingInput {
   deckLevelsDb: (number | null)[];
   crossfader: number | null;
   deck1: { section: string | null; nextSection: string | null };
+  decks?: DjayDeckReadout[];
+}
+
+export interface DjayDeckReadout {
+  bar: number | null;
+  beat: number | null;
+  section: string | null;
+  nextSection: string | null;
+  lineFader: number | null;
+  observedSections?: ObservedSongSection[];
+}
+
+export interface ObservedSongSection {
+  startMs: number;
+  endMs: number;
+  kind: string;
 }
 
 export interface LightingOutputStatus {

@@ -27,11 +27,13 @@ test('restores both deck cards from matched cache entries and replaces stale met
   const stop = observeSession(source, snapshot, () => {}, () => {});
   const tracks = [
     { player: 1, title: 'First', artist: 'First artist', duration: 240, baseBpm: 133, liveBpm: 132, key: 1 },
-    { player: 2, title: 'Second', artist: 'Second artist', duration: 200, baseBpm: 142, liveBpm: 133, key: 23 }
+    { player: 2, title: 'Second', artist: 'Second artist', album: 'Saved album', duration: 200, baseBpm: 142, liveBpm: 133, key: 23 }
   ];
   source.accept(tracks.flatMap(({ player }) => Object.entries({ bar: 2, beat: 4, time: 20, playing: 0 })
     .map(([field, value]) => ({ address: `/djay/turntable${player}/playback/${field}`, args: [value] }))), 1000, tracks);
   const [first, second] = snapshot.snapshot().decks;
+  assert.equal(first?.track?.album, null);
+  assert.equal(second?.track?.album, 'Saved album');
   assert.deepEqual([first, second].map(deck => [deck?.track?.artist, deck?.track?.title, deck?.track?.tempo,
     deck?.liveBpm, djayKeyLabel(deck?.playbackKey), playbackTime(deck!).remainingMs]), [
     ['First artist', 'First', 133, 132, '8A', 220000], ['Second artist', 'Second', 142, 133, '1A', 180000]
@@ -48,11 +50,17 @@ test('restores both deck cards from matched cache entries and replaces stale met
   const replaced = snapshot.snapshot().decks[1]!;
   assert.equal(replaced.track?.title, 'Replacement');
   assert.equal(replaced.track?.artist, null);
+  assert.equal(replaced.track?.album, null);
   assert.equal(replaced.track?.tempo, null);
   assert.equal(replaced.liveBpm, undefined);
   assert.equal(replaced.playbackKey, undefined);
   assert.equal(playbackTime(replaced).remainingMs, null);
   assert.equal(snapshot.snapshot().decks[0]?.track?.title, 'First');
+  send(source, 2, 1031, { 'song/album': '  New album  ' });
+  assert.equal(snapshot.snapshot().decks[1]?.track?.album, 'New album');
+  assert.deepEqual(snapshot.snapshot().decks[1]?.track?.source, replaced.track?.source);
+  send(source, 2, 1032, { 'song/album': '' });
+  assert.equal(snapshot.snapshot().decks[1]?.track?.album, null);
   stop();
 });
 
@@ -67,21 +75,45 @@ test('lighting readout reports live deck levels, the mixer and Deck 1 sections i
   source.accept([
     { address: '/djay/mixer/turntable1/meter', args: [-8.5] },
     { address: '/djay/mixer/turntable2/meter', args: [-300] },
-    { address: '/djay/mixer/crossfader', args: [0] }
+    { address: '/djay/mixer/crossfader', args: [0] },
+    { address: '/djay/mixer/turntable2/lineFader', args: [0.4] }
   ], 1000);
   send(source, 1, 1010, { 'playback/playing': 0, 'playback/segment/type': 'Verse', 'playback/segment/upcomingType': 'Chorus' });
-  send(source, 2, 1010, { 'playback/segment/type': 'Drop' });
-  assert.deepEqual(source.lightingInput(1010), {
+  send(source, 2, 1010, { 'playback/segment/type': 'Drop', 'playback/bar': 5, 'playback/beat': 2, 'playback/time': 9 });
+  const { decks, ...lighting } = source.lightingInput(1010);
+  assert.deepEqual(lighting, {
     deckLevelsDb: [-8.5, -300, null, null], crossfader: 0, deck1: { section: 'Verse', nextSection: 'Chorus' }
   });
+  assert.deepEqual(decks?.[1], { bar: 5, beat: 2, section: 'Drop', nextSection: null, lineFader: 0.4 });
   source.accept([{ address: '/djay/mixer/crossfader', args: [0.75] }], 2000);
   source.accept([{ address: '/djay/mixer/crossfader', args: [2] }], 2001);
   send(source, 1, 2400, { 'song/loaded': 0 });
-  assert.deepEqual(source.lightingInput(2500), {
-    deckLevelsDb: [null, null, null, null], crossfader: 0.75, deck1: { section: null, nextSection: null }
-  });
+  assert.deepEqual(source.lightingInput(2500).deckLevelsDb, [null, null, null, null]);
+  assert.deepEqual(source.lightingInput(2500).deck1, { section: null, nextSection: null });
+  assert.equal(source.lightingInput(2500).crossfader, 0.75);
   source.expire(3900);
   assert.equal(source.lightingInput(3900).crossfader, null);
+  assert.equal(source.lightingInput(3900).decks?.[1]?.lineFader, null);
+});
+
+test('song structure covers observed playback and leaves seeks and unobserved positions open', () => {
+  const source = new DjayOscEventSource(1);
+  send(source, 1, 1000, { 'playback/playing': 1, 'playback/segment/type': 'Verse', 'playback/bar': 1, 'playback/beat': 2, 'playback/time': 1 });
+  beat(source, 1, 1100, 1, 2, 1.1);
+  send(source, 1, 1200, { 'playback/segment/type': 'Chorus', 'playback/bar': 1, 'playback/beat': 2, 'playback/time': 1.2 });
+  beat(source, 1, 1300, 1, 2, 1.3);
+  send(source, 1, 1400, { 'playback/segment/type': 'Drop', 'playback/bar': 20, 'playback/beat': 2, 'playback/time': 30 });
+  beat(source, 1, 1500, 20, 2, 30.1);
+  send(source, 1, 1600, { 'playback/segment/type': 'Intro', 'playback/bar': 1, 'playback/beat': 1, 'playback/time': 0.9 });
+  beat(source, 1, 1800, 1, 1, 1.05);
+  assert.deepEqual(source.lightingInput(1800).decks?.[0]?.observedSections, [
+    { startMs: 900, endMs: 1050, kind: 'Intro' },
+    { startMs: 1050, endMs: 1200, kind: 'Verse' },
+    { startMs: 1200, endMs: 1300, kind: 'Chorus' },
+    { startMs: 30000, endMs: 30100, kind: 'Drop' }
+  ]);
+  send(source, 1, 1810, { 'song/loaded': 0 });
+  assert.equal(source.lightingInput(1810).decks?.[0]?.observedSections, undefined);
 });
 
 test('only the configured OSC deck advances lighting and its confirmed section shapes Art-Net frames', async (t) => {

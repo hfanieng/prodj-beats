@@ -64,7 +64,8 @@ export function decodePacket(packet, depth = 0) {
 
 const cueWindowMs = 40;
 const trackCacheMaxAgeMs = 120_000;
-const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|key|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title|duration|bpm)))$/;
+const trackCacheSaveIntervalMs = 5_000;
+const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|key|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title|album|duration|bpm)))$/;
 const meterField = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 // Keep control characters escaped without the enclosing JSON quotes.
@@ -133,14 +134,17 @@ export function createBeatLogger(logger, initialTracks = []) {
       const newTrackInfo = Object.hasOwn(update, 'song/artist') || Object.hasOwn(update, 'song/title') || update['song/loaded'] === 1;
       if (newTrackInfo) {
         cachedTracks.delete(player);
+        if ((hasTrackLabel(deck.title) && Object.hasOwn(update, 'song/title') && deck.title !== update['song/title']) ||
+            (hasTrackLabel(deck.artist) && Object.hasOwn(update, 'song/artist') && deck.artist !== update['song/artist'])) deck.album = undefined;
         if (deck.restored) {
-          deck.artist = deck.title = undefined;
+          deck.artist = deck.title = deck.album = undefined;
           deck.duration = deck.baseBpm = deck.bpm = deck.key = undefined;
           deck.restored = deck.trackReported = false;
         }
       }
       if (Object.hasOwn(update, 'song/artist')) deck.artist = update['song/artist'];
       if (Object.hasOwn(update, 'song/title')) deck.title = update['song/title'];
+      if (Object.hasOwn(update, 'song/album')) deck.album = hasTrackLabel(update['song/album']) ? update['song/album'] : null;
       if (Object.hasOwn(update, 'song/duration')) deck.duration = positive(update['song/duration']);
       if (Object.hasOwn(update, 'song/bpm')) deck.baseBpm = positive(update['song/bpm']);
       if (Object.hasOwn(update, 'bpm')) deck.bpm = positive(update.bpm);
@@ -159,11 +163,13 @@ export function createBeatLogger(logger, initialTracks = []) {
         if (cached && hasBeat && matchesTrackCache(cached, position, bar, beat, wallTime)) {
           deck.artist = cached.artist;
           deck.title = cached.title;
+          if (deck.album === undefined && hasTrackLabel(cached.album)) deck.album = cached.album;
           deck.duration ??= positive(cached.duration);
           deck.baseBpm ??= positive(cached.baseBpm);
           deck.bpm ??= positive(cached.liveBpm);
           deck.key ??= validKey(cached.key);
           (restoredTracks ??= []).push({ player: Number(player), artist: deck.artist, title: deck.title,
+            ...(deck.album !== undefined ? { album: deck.album } : {}),
             duration: deck.duration, baseBpm: deck.baseBpm, liveBpm: deck.bpm, key: deck.key });
           deck.loaded = deck.trackReported = deck.restored = true;
           logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · CACHE`);
@@ -247,11 +253,12 @@ export function createBeatLogger(logger, initialTracks = []) {
 
   return {
     observe,
-    trackCache() {
-      const tracks = [];
-      for (const [player, { artist, title, loaded, playing, trackSample, duration, baseBpm, bpm, key }] of decks) {
+    trackCache(now = Date.now()) {
+      // Keep startup candidates until we see their decks or they become too old.
+      const tracks = [...cachedTracks.values()].filter(track => now >= track.observedAt && now - track.observedAt <= trackCacheMaxAgeMs);
+      for (const [player, { artist, title, album, loaded, playing, trackSample, duration, baseBpm, bpm, key }] of decks) {
         if (loaded && trackSample && hasTrackLabel(artist) && hasTrackLabel(title)) {
-          tracks.push({ player, artist, title, ...trackSample, duration, baseBpm, liveBpm: bpm, key, stopped: playing === 0 });
+          tracks.push({ player, artist, title, album, ...trackSample, duration, baseBpm, liveBpm: bpm, key, stopped: playing === 0 });
         }
       }
       return tracks;
@@ -311,7 +318,7 @@ function formatCue({ from, type, at, lead }, beatAt) {
   return ` · CUE ${terminalLabel(from)} → ${terminalLabel(type)} · Vorlauf ${advance} · Δ ${timing} ms`;
 }
 
-/** @typedef {{player: number, artist: string, title: string, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
+/** @typedef {{player: number, artist: string, title: string, album?: string | null, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
 /** @typedef {(messages: readonly {address: string, args: readonly unknown[]}[], ms: number, restoredTracks?: readonly RestoredTrack[]) => void} PacketHandler */
 /** @param {{ root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, mirrorPort?: number }} options */
 export async function startOscRecorder({ root, logger, port = 10000, onPacket, mirrorPort }) {
@@ -322,24 +329,31 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, m
   const socket = createSocket('udp4');
   let file;
   let beats;
-  let cache;
+  let savedCacheText;
+  let cacheTimer;
   let warned = false;
   let mirrorFailed = false;
   let stopping;
 
+  function saveTrackCache() {
+    if (!beats) return;
+    const text = `${JSON.stringify(beats.trackCache())}\n`;
+    if (text === savedCacheText) return;
+    try {
+      writeFileSync(`${cachePath}.tmp`, text, { mode: 0o600 });
+      renameSync(`${cachePath}.tmp`, cachePath);
+      savedCacheText = text;
+    } catch {
+      logger.warn('[djay OSC] Track cache could not be saved');
+    }
+  }
+
   function close() {
+    clearInterval(cacheTimer);
     stopping ??= new Promise((done) => socket.close(done)).then(() => {
       if (file !== undefined) closeSync(file);
       beats?.close();
-      if (!cache) return;
-      const text = `${JSON.stringify(beats.trackCache())}\n`;
-      if (text === cache.text) return;
-      try {
-        writeFileSync(`${cachePath}.tmp`, text, { mode: 0o600 });
-        renameSync(`${cachePath}.tmp`, cachePath);
-      } catch {
-        logger.warn('[djay OSC] Track cache could not be saved');
-      }
+      saveTrackCache();
     });
     return stopping;
   }
@@ -349,9 +363,12 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, m
     socket.bind(port, address);
     await listening;
     mkdirSync(directory, { recursive: true });
-    cache = readTrackCache(cachePath, logger);
+    const cache = readTrackCache(cachePath, logger);
+    savedCacheText = cache.text;
     beats = createBeatLogger(logger, cache.tracks);
     file = openSync(output, 'a', 0o600);
+    cacheTimer = setInterval(saveTrackCache, trackCacheSaveIntervalMs);
+    cacheTimer.unref();
   } catch (error) {
     await close();
     throw error;

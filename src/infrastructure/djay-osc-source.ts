@@ -1,6 +1,6 @@
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
-import type { DjayLightingInput } from '../domain/lighting-output-status';
+import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
 import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
@@ -18,6 +18,7 @@ interface Deck {
   duration?: number | null;
   artist?: string | null;
   title?: string | null;
+  album?: string | null;
   section?: string | null;
   next?: string | null;
   positionSeconds?: number;
@@ -25,13 +26,15 @@ interface Deck {
   peak?: number;
   last?: Sample;
   lastTransportMs?: number;
+  observedSections?: ObservedSongSection[];
   downbeat?: Downbeat;
 }
 
 const cueWindowMs = 40;
 const signalTimeoutMs = 1500;
-const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|duration|bpm))$/;
+const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
+const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
 
 /** Adapts the existing OSC recorder's decoded datagrams to event v2. */
 export class DjayOscEventSource implements EventSource {
@@ -39,6 +42,7 @@ export class DjayOscEventSource implements EventSource {
   private readonly observers = new Set<EventObserver>();
   private readonly retained = new Map<string, Event>();
   private readonly levels = new Map<number, { db: number; ms: number }>();
+  private readonly lineFaders = new Map<number, number>();
   private crossfader: number | null = null;
   private lastPacket: number | undefined;
   private nextId = 0;
@@ -64,10 +68,17 @@ export class DjayOscEventSource implements EventSource {
   accept(messages: readonly DjayOscMessage[], ms: number, restoredTracks?: readonly RestoredTrack[]): void {
     const updates = new Map<number, Map<string, unknown>>();
     let crossfader: number | undefined;
+    const lineFaders = new Map<number, number>();
     for (const { address: path, args } of messages) {
       if (path === '/djay/mixer/crossfader') {
         const value = number(args[0]);
         if (value !== null && value >= 0 && value <= 1) crossfader = value;
+        continue;
+      }
+      const lineFader = lineFaderAddress.exec(path);
+      if (lineFader) {
+        const value = number(args[0]);
+        if (value !== null && value >= 0 && value <= 1) lineFaders.set(Number(lineFader[1]), value);
         continue;
       }
       const match = address.exec(path) ?? meterAddress.exec(path);
@@ -84,9 +95,10 @@ export class DjayOscEventSource implements EventSource {
       }
       updates.set(player, fields);
     }
-    if (!updates.size && crossfader === undefined) return;
+    if (!updates.size && crossfader === undefined && !lineFaders.size) return;
     this.expire(ms);
     if (crossfader !== undefined) this.crossfader = crossfader;
+    for (const [player, value] of lineFaders) this.lineFaders.set(player, value);
     this.lastPacket = ms;
     this.setStatus('live');
     for (const [player, fields] of updates) {
@@ -97,15 +109,24 @@ export class DjayOscEventSource implements EventSource {
   }
 
   lightingInput(now: number): DjayLightingInput {
-    const deck = this.decks.get(1);
-    const deck1 = deck?.lastTransportMs !== undefined && now - deck.lastTransportMs < signalTimeoutMs ? deck : undefined;
+    const players = [1, 2, 3, 4];
+    const decks = players.map(player => {
+      const deck = this.decks.get(player);
+      const transport = deck?.lastTransportMs !== undefined && now - deck.lastTransportMs < signalTimeoutMs ? deck : undefined;
+      const position = transport?.last;
+      const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
+      return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,
+        nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player) ?? null,
+        ...(transport?.observedSections ? { observedSections: transport.observedSections.map(section => ({ ...section })) } : {}) };
+    });
     return {
-      deckLevelsDb: [1, 2, 3, 4].map(player => {
+      deckLevelsDb: players.map(player => {
         const level = this.levels.get(player);
         return level && now - level.ms < signalTimeoutMs ? level.db : null;
       }),
       crossfader: this.crossfader,
-      deck1: { section: deck1?.section ?? null, nextSection: deck1?.next ?? null }
+      deck1: { section: decks[0]!.section, nextSection: decks[0]!.nextSection },
+      decks
     };
   }
 
@@ -126,6 +147,7 @@ export class DjayOscEventSource implements EventSource {
     this.decks.clear();
     this.retained.clear();
     this.levels.clear();
+    this.lineFaders.clear();
     this.crossfader = null;
     this.lastPacket = undefined;
     this.setStatus('offline');
@@ -134,9 +156,10 @@ export class DjayOscEventSource implements EventSource {
   private update(player: number, fields: Map<string, unknown>, ms: number, restored?: RestoredTrack) {
     let deck = this.decks.get(player) ?? {};
     const loaded = fields.get('song/loaded');
-    const newIdentity = deck.restored && (loaded === 1 ||
-      (fields.has('song/title') && label(fields.get('song/title')) !== deck.title) ||
-      (fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist));
+    const changedTitle = fields.has('song/title') && label(fields.get('song/title')) !== deck.title;
+    const changedArtist = fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist;
+    const newIdentity = deck.restored && (loaded === 1 || changedTitle || changedArtist);
+    if ((deck.title && changedTitle) || (deck.artist && changedArtist)) deck.album = undefined;
     if (loaded === 0 || newIdentity) {
       this.clearTrack(player, deck, ms);
       deck = { loading: loaded === 0 };
@@ -159,12 +182,14 @@ export class DjayOscEventSource implements EventSource {
     const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
       sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
     const oldPlaying = deck.playing;
+    const previousSection = deck.section;
     const oldTempo = deck.tempo;
     const oldKey = deck.key;
     if (restored && !deck.loading && !newIdentity) {
       deck.restored = true;
       deck.artist = label(restored.artist);
       deck.title = label(restored.title);
+      if (deck.album === undefined && restored.album !== undefined) deck.album = label(restored.album);
       deck.bpm ??= restored.baseBpm;
       if (deck.tempo === undefined) deck.tempo = restored.liveBpm;
       if (deck.key === undefined) deck.key = restored.key;
@@ -200,15 +225,21 @@ export class DjayOscEventSource implements EventSource {
       const key = number(fields.get('playback/key'));
       deck.key = key !== null && Number.isInteger(key) && key >= 0 && key <= 23 ? key : null;
     }
-    const metadata = restored || fields.has('song/artist') || fields.has('song/title') || fields.has('song/duration') || fields.has('song/bpm');
+    const metadata = restored || fields.has('song/artist') || fields.has('song/title') || fields.has('song/album') ||
+      fields.has('song/duration') || fields.has('song/bpm');
     if (fields.has('song/artist')) deck.artist = label(fields.get('song/artist'));
     if (fields.has('song/title')) deck.title = label(fields.get('song/title'));
+    if (fields.has('song/album')) deck.album = label(fields.get('song/album'));
     if (fields.has('song/bpm')) deck.bpm = positive(fields.get('song/bpm'));
     if (fields.has('song/duration')) {
       const duration = positive(fields.get('song/duration'));
       deck.duration = duration === null ? null : Math.round(duration * 1000);
     }
     if (deck.loading || (!deck.id && !sample && loaded !== 1)) return;
+
+    if (before && sample && !seek && sample.ms - before.ms <= 250 && oldPlaying === true && deck.playing === true && previousSection) {
+      observeSongSection(deck, Math.round(before.seconds * 1000), Math.round(sample.seconds * 1000), previousSection);
+    }
 
     const newTrack = !deck.id;
     if (newTrack) {
@@ -217,7 +248,8 @@ export class DjayOscEventSource implements EventSource {
     }
     if (newTrack || metadata) {
       this.publish({ type: 'track', version: 2, ms, payload: { player, source: this.source(player, deck), cues: [],
-        artist: deck.artist ?? null, title: deck.title ?? null, duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
+        artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
+        duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
     }
     if (sample) deck.last = sample;
     if (newTrack || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
@@ -315,3 +347,36 @@ export class DjayOscEventSource implements EventSource {
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const positive = (value: unknown) => (number(value) ?? 0) > 0 ? value as number : null;
 const label = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
+
+function observeSongSection(deck: Deck, startMs: number, endMs: number, kind: string) {
+  if (endMs <= startMs) return;
+  const sections = deck.observedSections ??= [];
+  const last = sections.at(-1);
+  if (last && last.endMs === startMs && last.kind === kind) {
+    last.endMs = endMs;
+    return;
+  }
+  const reported = { startMs, endMs, kind };
+  if (!last || startMs >= last.endMs) {
+    sections.push(reported);
+  } else {
+    // On a second pass keep the covered ranges and replace only the newly observed part.
+    const ranges = sections.flatMap(section => {
+      if (section.endMs <= startMs || section.startMs >= endMs) return [section];
+      const remainder = [];
+      if (section.startMs < startMs) remainder.push({ ...section, endMs: startMs });
+      if (section.endMs > endMs) remainder.push({ ...section, startMs: endMs });
+      return remainder;
+    });
+    ranges.push(reported);
+    ranges.sort((a, b) => a.startMs - b.startMs);
+    deck.observedSections = ranges.reduce<ObservedSongSection[]>((merged, section) => {
+      const previous = merged.at(-1);
+      if (previous?.kind === section.kind && previous.endMs === section.startMs) previous.endMs = section.endMs;
+      else merged.push(section);
+      return merged;
+    }, []);
+  }
+  const observed = deck.observedSections;
+  if (observed.length > 128) observed.splice(0, observed.length - 128);
+}

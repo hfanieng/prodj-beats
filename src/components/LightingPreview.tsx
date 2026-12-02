@@ -94,10 +94,7 @@ function DjayLightingReadout({ input }: { input?: DjayLightingInput }) {
             const level = input?.deckLevelsDb[deck - 1];
             return <div key={deck}>
               <dt>Deck {deck}</dt>
-              <dd>{level == null ? '–' : <>
-                <meter aria-hidden="true" min={-60} max={24} low={-30} high={0} optimum={-15} value={Math.max(-60, Math.min(24, level))} />
-                <span>{level.toFixed(1)} dB</span>
-              </>}</dd>
+              <dd><DjayDeckLevel level={level} /></dd>
             </div>;
           })}
         </dl>
@@ -120,4 +117,11 @@ function DjayLightingReadout({ input }: { input?: DjayLightingInput }) {
       </div>
     </div>
   );
+}
+
+export function DjayDeckLevel({ level }: { level: number | null | undefined }) {
+  return level == null ? '–' : <span class="djay-deck-level">
+    <meter aria-hidden="true" min={-60} max={24} low={-30} high={0} optimum={-15} value={Math.max(-60, Math.min(24, level))} />
+    <span>{level.toFixed(1)} dB</span>
+  </span>;
 }

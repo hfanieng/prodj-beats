@@ -1,4 +1,6 @@
-import LightingPreview from './LightingPreview';
+import LightingPreview, { DjayDeckLevel } from './LightingPreview';
+import DeckJogwheel from './DeckJogwheel';
+import DeckSongStructure from './DeckSongStructure';
 import { CachedEventSource } from '../application/cached-event-source';
 import ConnectionDiagnostics from './ConnectionDiagnostics';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -12,12 +14,15 @@ import { DjayOscBrowserSource, WebSocketEventSource, ReplayEventSource, resolveL
 import { fixtureEvents } from '../infrastructure/fixtures';
 import { liveInputConfig } from '../domain/live-input';
 import { djayKeyLabel } from '../domain/djay-key';
+import type { DjayDeckReadout, DjayLightingInput } from '../domain/lighting-output-status';
+import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
 export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>('connecting');
   const [query, setQuery] = useState('');
+  const [djayInput, setDjayInput] = useState<DjayLightingInput>();
 
   const replay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay';
   const leader = import.meta.env.DEV && !source && !replay ? liveInputConfig(import.meta.env).leader : null;
@@ -27,6 +32,9 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   useEffect(() => {
     return observeSession(new CachedEventSource(selected, resolveLightingBank), session, setSnapshot, setStatus);
   }, [session, selected]);
+  useEffect(() => {
+    if (view === 'decks' && leader !== null) return observeLightingOutput(output => setDjayInput(output?.djayInput));
+  }, [view, leader]);
 
   // The static HTML has no query string. Update the link targets after hydration.
   useEffect(() => setQuery(replay ? '?source=replay' : ''), [replay]);
@@ -59,7 +67,8 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
 
       <section class="deck-grid" aria-label="Player">
         <div class="players-grid">
-          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={leader !== null} />)}
+          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
+            readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
         </div>
         <aside class="mixer-column" aria-label="Mixer">
           <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
@@ -105,9 +114,7 @@ function OnAirCard({ channels, snapshot, status, leader }: { channels: number[] 
         <Fact label={leader === null ? 'Tempo source' : 'Lead deck (manual)'} value={leader !== null ? `Deck ${leader}` : master ? `Player ${master.player}` : '-'} fullWidth />
         <div class="fact--wide">
           <dt>Beat in bar</dt>
-          <dd class="master-beats" aria-label={master?.beatWithinBar ? `Beat ${master.beatWithinBar} of 4` : 'Beat unknown'}>
-            {[1, 2, 3, 4].map(beat => <span key={beat} class={master?.beatWithinBar === beat ? 'master-beat master-beat--active' : 'master-beat'}>{beat}</span>)}
-          </dd>
+          <BeatDisplay current={master?.beatWithinBar} />
         </div>
         <Fact label="Base BPM" value={master?.bpm?.toFixed(2) ?? '-'} />
         {leader === null && <>
@@ -148,18 +155,25 @@ function MixerCard({ event, device }: { event: MixerEvent; device: DeckState['de
   );
 }
 
-function DeckCardView({ deck, osc }: { deck: DeckState; osc: boolean }) {
+function DeckCardView({ deck, leader, readout, level }: { deck: DeckState; leader: number | null; readout?: DjayDeckReadout; level?: number | null }) {
+  const osc = leader !== null;
   const time = playbackTime(deck);
-  const phraseTotal = deck.structure?.phrases.reduce((sum, phrase) => sum + phrase.beats, 0) ?? 0;
+  const duration = deck.track?.duration;
+  const progress = time.playingMs !== null && duration != null && duration > 0 ? Math.min(1, time.playingMs / duration) : null;
+  const phrase = deck.beat?.phrase;
+  const section = readout ? readout.section : deck.beat?.section;
+  const nextSection = readout ? readout.nextSection : deck.beat?.upcomingSection;
+  const beat = readout ? readout.beat : deck.beat?.beatWithinBar;
 
   return (
-    <article class="deck-card" data-player={deck.player}>
+    <article class="deck-card deck-card--song" data-player={deck.player} data-input={osc ? 'djay' : undefined}>
       <header class="deck-card__header">
         <div>
           <p class="eyebrow">Player {deck.player}</p>
           <h2>{deck.track?.title ?? (osc && deck.track ? 'Waiting for track metadata' : 'No track loaded')}</h2>
         </div>
         <div class="deck-statuses">
+          {deck.player === leader && <span class="status status--active">Lighting Lead</span>}
           <span class={`status ${deck.device?.active ? 'status--active' : ''}`}>
             {deck.device?.active ? 'online' : 'idle'}
           </span>
@@ -171,48 +185,56 @@ function DeckCardView({ deck, osc }: { deck: DeckState; osc: boolean }) {
         </div>
       </header>
 
-      <div class="deck-card__body">
-        <div class="artwork" aria-hidden="true">
-          {deck.artworkDataUri ? (
-            <img src={deck.artworkDataUri} alt="" />
-          ) : (
-            <div class="artwork__fallback">
-              <span>{deck.track?.artist?.slice(0, 2).toUpperCase() ?? 'PB'}</span>
-            </div>
-          )}
+      <div class="deck-song">
+        <div class="deck-song-position">
+          <DeckJogwheel key={deck.track?.source.id} positionMs={time.playingMs} progress={progress}
+            playing={deck.playbackStatus === 'playing'} />
+          <DeckSongStructure deck={deck} osc={osc} observed={readout?.observedSections} section={section} />
+          <dl class="facts deck-structure-facts" aria-label="Musical structure">
+            <div class="fact--wide"><dt>Beat</dt><BeatDisplay current={beat} /></div>
+            <Fact label="Bar" value={readout?.bar ?? '–'} />
+            {!osc && <Fact label="Phrase" value={phrase?.kind ?? '–'} />}
+            <div class="deck-current-section"><dt>Section</dt><dd>{section ?? '–'}</dd></div>
+            <Fact label="Next section" value={nextSection ?? '–'} />
+            {!osc && <Fact label="Phrase progress" value={phraseProgress(deck)} />}
+          </dl>
         </div>
 
-        <dl class="facts">
-          <Fact label="Artist" value={deck.track?.artist ?? '-'} />
-          <Fact label="Album" value={deck.track?.album ?? '-'} />
-          {osc ? <>
-            <Fact label="Base BPM" value={deck.track?.tempo?.toFixed(2) ?? '-'} />
-            <Fact label="Live BPM" value={deck.liveBpm?.toFixed(2) ?? '-'} />
-            <Fact label="Current key" value={djayKeyLabel(deck.playbackKey) ?? '-'} />
-          </> : <Fact label="BPM" value={deck.beat?.tempo?.toFixed(2) ?? deck.track?.tempo?.toFixed(2) ?? '-'} />}
-          <Fact label="Track beat" value={deck.beat?.trackBeat ?? '-'} />
-          <Fact label="Beat in bar" value={deck.beat?.beatWithinBar ?? '-'} />
-          <Fact label="Progress" value={phraseProgress(deck)} />
-          <Fact label="Playing time" value={formatTime(time.playingMs)} timing />
-          <Fact label="Remaining time" value={formatTime(time.remainingMs)} timing warning={time.ending} />
-          <Fact label="Mood" value={deck.structure?.mood ?? '-'} />
-          <Fact label="Phrase" value={deck.beat?.phrase?.kind ?? deck.beat?.section ?? '-'} />
-          {deck.beat?.upcomingSection && <Fact label="Next section" value={deck.beat.upcomingSection} fullWidth />}
-          <Fact label="Bank" value={deck.structure ? `${deck.structure.bank || '-'} · ${deck.structure.bankOrigin === 'sqlite' ? `SQLite cache (Player: ${deck.structure.playerBank})` : 'Player / ProDJ Link'}` : '-'} fullWidth />
-        </dl>
-      </div>
-
-      <div class="phrase-map" aria-label={`Structure for player ${deck.player}`}>
-        {deck.structure?.phrases.map((phrase) => (
-          <span
-            class={`phrase phrase--${phrase.kind.replaceAll('_', '-').replaceAll('/', '-')}`}
-            style={`--weight: ${phraseTotal > 0 ? phrase.beats / phraseTotal : 0}`}
-            title={`${phrase.kind}: ${phrase.beats} beats`}
-          />
-        ))}
+        <section class="deck-song-details" aria-label="Song">
+          <h3>Song</h3>
+          <dl class="facts">
+            <Fact label="Artist" value={deck.track?.artist ?? '-'} />
+            {(!osc || deck.track?.album) && <Fact label="Album" value={deck.track?.album ?? '-'} />}
+            {osc ? <>
+              <Fact label="Base BPM" value={deck.track?.tempo?.toFixed(2) ?? '-'} />
+              <Fact label="Live BPM" value={deck.liveBpm?.toFixed(2) ?? '-'} />
+              <Fact label="Current key" value={djayKeyLabel(deck.playbackKey) ?? '-'} />
+              <div class="fact--wide deck-track-progress"><dt>Track progress</dt><dd>{progress === null ? '–' : <>
+                <progress max={1} value={progress} aria-hidden="true" /><span>{Math.floor(progress * 100)} %</span>
+              </>}</dd></div>
+              <div><dt>Pre-fader level</dt><dd><DjayDeckLevel level={level} /></dd></div>
+              <Fact label="Channel fader" value={readout?.lineFader == null ? '–' : `${Math.round(readout.lineFader * 100)} %`} />
+            </> : <>
+              <Fact label="BPM" value={deck.beat?.tempo?.toFixed(2) ?? deck.track?.tempo?.toFixed(2) ?? '-'} />
+              <Fact label="Track beat" value={deck.beat?.trackBeat ?? '-'} />
+            </>}
+            <Fact label="Playing time" value={formatTime(time.playingMs)} timing />
+            <Fact label="Remaining time" value={formatTime(time.remainingMs)} timing warning={time.ending} />
+            {!osc && <>
+              <Fact label="Mood" value={deck.structure?.mood ?? '-'} />
+              <Fact label="Bank" value={deck.structure ? `${deck.structure.bank || '-'} · ${deck.structure.bankOrigin === 'sqlite' ? `SQLite cache (Player: ${deck.structure.playerBank})` : 'Player / ProDJ Link'}` : '-'} fullWidth />
+            </>}
+          </dl>
+        </section>
       </div>
     </article>
   );
+}
+
+function BeatDisplay({ current }: { current?: number | null }) {
+  return <dd class="master-beats" aria-label={current ? `Beat ${current} of 4` : 'Beat unknown'}>
+    {[1, 2, 3, 4].map(beat => <span key={beat} class={current === beat ? 'master-beat master-beat--active' : 'master-beat'}>{beat}</span>)}
+  </dd>;
 }
 
 function Fact({ label, value, timing = false, fullWidth = false, warning = false }: { label: string; value: string | number; timing?: boolean; fullWidth?: boolean; warning?: boolean }) {

@@ -11,7 +11,14 @@ const statusSchema = z.object({
   djayInput: z.object({
     deckLevelsDb: z.array(z.number().finite().nullable()).length(4),
     crossfader: z.number().min(0).max(1).nullable(),
-    deck1: z.object({ section: z.string().nullable(), nextSection: z.string().nullable() })
+    deck1: z.object({ section: z.string().nullable(), nextSection: z.string().nullable() }),
+    decks: z.array(z.object({
+      bar: z.number().int().positive().nullable(), beat: z.number().int().min(1).max(4).nullable(),
+      section: z.string().nullable(), nextSection: z.string().nullable(), lineFader: z.number().min(0).max(1).nullable(),
+      observedSections: z.array(z.object({
+        startMs: z.number().int().nonnegative(), endMs: z.number().int().positive(), kind: z.string()
+      }).refine(section => section.endMs > section.startMs)).max(128).optional()
+    })).length(4).optional()
   }).optional()
 });
 

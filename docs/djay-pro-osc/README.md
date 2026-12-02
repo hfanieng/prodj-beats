@@ -141,7 +141,18 @@ npm run dev
 - **Deck-Karten:** Basis- und Live-BPM erscheinen getrennt. Die Restzeit
   ergibt sich aus Position und Dauer. `Current key` zeigt die von djay
   gemeldete Wiedergabetonart in numerischer Notation (zum Beispiel `8A`).
-  Nach einem sauberen Neustart gleicht der Recorder die Position mit dem
+  Album erscheint, sobald djay einen Wert liefert. Die OSC-Ansicht zeigt
+  `Section` und `Next Section`. `Phrase` ist in der Pro-DJ-Link-Ansicht verfügbar.
+  Die Karten markieren das Führungsdeck und zeigen aktuelle und nächste
+  Abschnitte, Takt, Beat, Track-Fortschritt und den Live-Pegel vor dem Fader.
+  Das Jogwheel zeigt die gemeldete Abspielposition mit Zeit und Fortschrittsring.
+  Darunter markiert die Songstruktur-Leiste die Abspielposition und färbt die
+  bereits beobachteten Abschnittsbereiche. Bereiche vor dem Empfang und über
+  einen Seek hinweg bleiben offen. djay liefert keine separate Phrase-Position
+  und keine vollständige Abschnitts-Timeline.
+  Die Kanalfader-Stellung erscheint, sobald djay `lineFader` meldet.
+  Der Recorder sichert den Track-Cache alle fünf Sekunden bei Änderungen.
+  Nach einem Neustart gleicht er die Position mit dem
   lokalen Cache ab. Bei passender Position erscheinen Artist, Titel und
   vorhandene Zusatzwerte wieder. Fehlende Werte bleiben offen, bis djay
   sie sendet. [Cache und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
