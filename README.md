@@ -907,6 +907,14 @@ Fixture replay → shared parser and session → Astro / Preact UI
 | `src/components/`, `src/styles/` | Oberfläche / User interface |
 | `scripts/` | Entwicklungs-, Build- und Testbefehle / Development, build and test commands |
 
+Astro rendert die Seiten, Preact die interaktiven Live-Ansichten. Bei Bedarf
+nutzen wir gemeinsame Komponenten aus `@hfanieng/ui` im Heiko-Repository.
+Starlight ist für einen späteren eigenen Dokumentationsbereich vorgesehen.
+
+Astro renders the pages and Preact powers the interactive live views. We reuse
+`@hfanieng/ui` components from the Heiko repository where useful. We plan to
+use Starlight when we add a dedicated documentation section.
+
 ## Besonderer Dank / Special Thanks
 
 Dieses Projekt profitiert von offenen Bibliotheken, öffentlich dokumentierten
