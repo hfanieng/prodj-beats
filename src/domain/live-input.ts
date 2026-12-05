@@ -1,4 +1,18 @@
-export function liveInputConfig(env: Record<string, string | undefined>) {
+export const liveSources = ['prodj-link', 'djay-osc'] as const;
+export type LiveSource = typeof liveSources[number];
+export type ViewSource = LiveSource | 'replay';
+export const sourceNames = { 'prodj-link': 'Pro DJ Link', 'djay-osc': 'djay Pro OSC', replay: 'Replay' };
+
+export function viewSource(search: string, fallback: LiveSource): ViewSource {
+  const source = new URLSearchParams(search).get('source');
+  return source === 'prodj-link' || source === 'djay-osc' || source === 'replay' ? source : fallback;
+}
+
+export function viewUrl(view: 'decks' | 'lighting', source: ViewSource) {
+  return `/${view}/?source=${source}`;
+}
+
+export function liveInputConfig(env: Record<string, string | undefined>): { source: LiveSource; leader: number | null } {
   const source = env.PUBLIC_PRODJ_LIVE_SOURCE?.trim() || 'prodj-link';
   if (source !== 'prodj-link' && source !== 'djay-osc') {
     throw new Error('PUBLIC_PRODJ_LIVE_SOURCE must be prodj-link or djay-osc');
@@ -7,5 +21,5 @@ export function liveInputConfig(env: Record<string, string | undefined>) {
   if (source === 'djay-osc' && (!value || !/^[1-4]$/.test(value))) {
     throw new Error('Set PUBLIC_PRODJ_DJAY_LEAD_DECK to a djay deck from 1 to 4');
   }
-  return { source, leader: source === 'djay-osc' ? Number(value) : null };
+  return { source, leader: value && /^[1-4]$/.test(value) ? Number(value) : null };
 }

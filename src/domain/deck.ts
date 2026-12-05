@@ -12,6 +12,7 @@ export interface Device {
 }
 
 export interface Beat {
+  restored?: true;
   beatWithinBar: number | null;
   trackBeat: number | null;
   master: boolean | null;
@@ -113,6 +114,7 @@ export class Deck {
     if (!this.accept(event)) return;
     this.touchDevice(event.payload.player, event.ms);
     this.state.beat = {
+      ...(event.restored ? { restored: true as const } : {}),
       beatWithinBar: event.payload.beatWithinBar,
       trackBeat: event.payload.trackBeat,
       master: event.payload.master ?? null,

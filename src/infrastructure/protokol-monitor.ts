@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { phraseSchema } from '../domain/events';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
+import { assessInput, ObservedInput, type InputOverview } from '../application/input-status';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { LightingOutput } from './lighting-output';
 import { WebSocketEventSource } from './event-sources';
@@ -20,6 +21,9 @@ export function protokolMonitor(): Plugin[] {
   let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
   const stream = new LightingStatusStream();
+  const inputs = new LightingStatusStream<InputOverview>();
+  let passive: ObservedInput | undefined;
+  let listening = false;
   let osc: DjayOscEventSource | undefined;
   const oscClients = new Set<() => void>();
   const monitorPlugin: Plugin = {
@@ -28,22 +32,20 @@ export function protokolMonitor(): Plugin[] {
     configResolved(config) { env = { ...loadEnv(config.mode, config.envDir, ''), ...process.env }; },
     async configureServer(server) {
       const input = liveInputConfig(env);
-      if (input.source === 'djay-osc') {
-        const source = osc = new DjayOscEventSource(input.leader!);
-        server.config.logger.info(`[Lighting] djay OSC · lead deck ${source.leader}`);
-        server.middlewares.use('/api/djay-osc/events', (request, response) => {
-          if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
-          response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
-          response.flushHeaders();
-          const send = (payload: object) => {
-            if (!response.writableEnded && !response.write(`data: ${JSON.stringify(payload)}\n\n`)) response.end();
-          };
-          const unsubscribe = source.subscribe({ event: event => send({ event }), status: status => send({ status }), error: () => response.end() });
-          const close = () => { unsubscribe(); oscClients.delete(close); response.end(); };
-          oscClients.add(close);
-          response.once('close', close);
-        });
-      }
+      const source = osc = new DjayOscEventSource(input.leader);
+      server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'unset'}`);
+      server.middlewares.use('/api/djay-osc/events', (request, response) => {
+        if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+        response.flushHeaders();
+        const send = (payload: object) => {
+          if (!response.writableEnded && !response.write(`data: ${JSON.stringify(payload)}\n\n`)) response.end();
+        };
+        const unsubscribe = source.subscribe({ event: event => send({ event }), status: status => send({ status }), error: () => response.end() });
+        const close = () => { unsubscribe(); oscClients.delete(close); response.end(); };
+        oscClients.add(close);
+        response.once('close', close);
+      });
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
       let cache: LightingDatabase | undefined;
       try { if (existsSync(cachePath)) cache = new LightingDatabase(cachePath, true); }
@@ -69,7 +71,7 @@ export function protokolMonitor(): Plugin[] {
       });
       server.httpServer?.once('close', () => cache?.close());
       const sink = await LightingOutput.open(env);
-      const lightingStatus = (now = Date.now()) => ({ ...sink.status(), ...(osc ? { djayInput: osc.lightingInput(now) } : {}) });
+      const lightingStatus = (now = Date.now()) => ({ ...sink.status(), djayInput: source.lightingInput(now) });
       server.middlewares.use('/api/lighting-output', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         if (request.url?.split('?')[0] === '/events') { stream.connect(response, lightingStatus()); return; }
@@ -77,11 +79,34 @@ export function protokolMonitor(): Plugin[] {
         response.setHeader('Cache-Control', 'no-store');
         response.end(JSON.stringify(lightingStatus()));
       });
-      monitor = new LightingMonitor(osc ?? new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null), sink);
+      const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
+      const sendOsc = input.source === 'djay-osc';
+      monitor = new LightingMonitor(sendOsc ? source : bridge, sink);
+      passive = new ObservedInput(sendOsc ? bridge : source);
+      const linkInput = sendOsc ? passive : monitor.input;
+      const oscInput = sendOsc ? monitor.input : passive;
+      const overview = (now: number): InputOverview => ({
+        sender: input.source, output: sink.status().state, leader: input.leader,
+        inputs: {
+          'prodj-link': assessInput(linkInput, now),
+          'djay-osc': assessInput(oscInput, now, {
+            leader: input.leader, listening, hasTransport: player => source.hasTransport(player, now)
+          })
+        }
+      });
+      server.middlewares.use('/api/inputs/events', (request, response) => {
+        if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
+        inputs.connect(response, overview(Date.now()));
+      });
+      let nextOverview = 0;
       const reported = new Set<string>();
       timer = setInterval(() => {
         const now = Date.now();
         osc?.expire(now);
+        if (now >= nextOverview) {
+          inputs.publish(overview(now));
+          nextOverview = now + 250;
+        }
         stream.publish(lightingStatus(now));
         void monitor?.tick().catch(error => {
           const errors = error instanceof AggregateError ? error.errors : [error];
@@ -101,11 +126,14 @@ export function protokolMonitor(): Plugin[] {
       clearInterval(timer);
       for (const close of oscClients) close();
       osc?.disconnect();
+      passive?.close();
+      inputs.close();
       stream.close();
       await monitor?.close();
     }
   };
   return [monitorPlugin, djayOscRecorder({
+    onListening: active => { listening = active; if (!active) osc?.disconnect(); },
     onPacket: (messages, ms, restoredTracks) => osc?.accept(messages, ms, restoredTracks),
     mirrorPort: () => env.PRODJ_DJAY_OSC_MIRROR === 'true' ? 10001 : undefined
   }) as Plugin];

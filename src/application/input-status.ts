@@ -1,0 +1,63 @@
+import { observeSession, type EventSource, type SourceStatus } from './event-source';
+import { ProDjLinkSession, type SessionSnapshot } from './session';
+import type { LiveSource } from '../domain/live-input';
+import type { LightingOutputStatus } from '../domain/lighting-output-status';
+
+/** Keep one current snapshot per server input, even with no browser connected. */
+export class ObservedInput {
+  snapshot: SessionSnapshot;
+  status: SourceStatus = 'connecting';
+  readonly close: () => void;
+
+  constructor(source: EventSource, onUpdate?: (snapshot: SessionSnapshot) => void) {
+    const session = new ProDjLinkSession();
+    this.snapshot = session.snapshot();
+    this.close = observeSession(source, session, snapshot => {
+      this.snapshot = snapshot;
+      onUpdate?.(snapshot);
+    }, status => { this.status = status; });
+  }
+}
+
+export interface InputOverview {
+  sender: LiveSource;
+  output: LightingOutputStatus['state'];
+  leader: number | null;
+  inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
+}
+
+// Bridge diagnostics refresh every five seconds. Allow one interval plus jitter.
+const statusWindow = 7000;
+const beatWindow = 2000;
+
+export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, now: number,
+  osc?: { leader: number | null; listening: boolean; hasTransport: (player: number) => boolean }) {
+  const { snapshot, status } = input;
+  const fresh = (ms: number | null | undefined, window: number) => ms != null && ms <= now && now - ms < window;
+  const leader = osc ? osc.leader : snapshot.master?.payload.player ?? null;
+  const decks = snapshot.decks.filter(deck => deck.player >= 1 && deck.player <= (osc ? 4 : 6)).flatMap(deck => {
+    const reception = snapshot.connection.devices[deck.player];
+    if (!deck.device?.active && !reception?.active) return [];
+    const beat = deck.beat;
+    const recentBeat = !!beat && !beat.restored && fresh(beat.updatedAt, beatWindow);
+    const current = osc ? osc.hasTransport(deck.player) : recentBeat || fresh(reception?.status, statusWindow);
+    return [{
+      player: deck.player, title: deck.track?.title ?? null, current,
+      paused: current && deck.playbackStatus === 'paused',
+      beat: current && recentBeat && beat.beatWithinBar !== null,
+      stale: !!beat && !beat.restored && !recentBeat || (!current && reception?.status != null)
+    }];
+  });
+  const lead = decks.find(deck => deck.player === leader);
+  const connected = osc ? osc.listening : status === 'live';
+  const receiving = connected && (osc ? status === 'live' : decks.some(deck => deck.current)
+    || snapshot.mixers.some(event => !event.restored && fresh(event.ms, statusWindow)));
+  const stale = connected && !receiving && (osc ? status === 'offline' : decks.some(deck => deck.stale));
+  const ready = receiving && decks.some(deck => deck.current);
+  let lighting: 'ready' | 'no-leader' | 'waiting' | 'paused' | 'stale' = 'waiting';
+  if (leader === null) lighting = 'no-leader';
+  else if (receiving && lead?.paused) lighting = 'paused';
+  else if (receiving && lead?.beat && snapshot.lighting.player === leader && snapshot.lighting.status === 'synced') lighting = 'ready';
+  else if (stale || lead?.stale) lighting = 'stale';
+  return { connected, receiving, stale, ready, lighting, leader, decks };
+}

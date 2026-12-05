@@ -65,9 +65,13 @@ h3 {
 
 .monitor-nav {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 16px;
 }
+
+.monitor-nav > span { margin-left: auto; color: var(--color-text-subtle); }
 
 .monitor-nav a {
   display: inline-flex;

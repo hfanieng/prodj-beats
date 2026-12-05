@@ -437,12 +437,16 @@ den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
-Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
-Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
-`http://<LAN-Adresse>:4325/`. Der Tab **Lighting** führt zur Vorschau mit
-Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`.
-Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
-Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
+Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
+Die Startseite zeigt für Pro DJ Link und djay Pro OSC getrennt, ob Daten
+ankommen und ob der Master bzw. das Führungsdeck aktuelle Beats liefert.
+Auch bei fehlenden Daten kannst du **Decks** (`/decks/`) oder **Lighting**
+(`/lighting/`) öffnen. Die URL hält die Auswahl je Tab fest
+(`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`).
+Der bisherige Link `/?source=replay` öffnet die Deck-Demo.
+Die Art-Net-Quelle bleibt serverseitig konfiguriert. In Lighting gehören die
+TX16-Werte immer zum angezeigten Sender, auch bei einer anderen Vorschau.
+
 Bei Verwendung eines eigenen Hostnamens prüfe die
 `allowedHosts`-Einstellung in `astro.config.mjs`.
 
@@ -855,13 +859,14 @@ the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. 
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net using a manually selected lead deck.
 
-The web app uses port **4325**. Open the address printed in the terminal.
-On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
-for the live decks. The **Lighting** tab opens the preview and Art-Net output
-status at `http://<LAN-address>:4325/lighting/`. Both views work when djay sends
-OSC locally to the development server and support `?source=replay` for fixture
-playback. If using
-a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
+The landing page shows reception and readiness for Pro DJ Link and djay Pro
+OSC independently. Open **Decks** (`/decks/`) or **Lighting** (`/lighting/`)
+even while waiting for data. Each tab keeps its selection in the URL using
+`?source=prodj-link`, `?source=djay-osc` or `?source=replay`. The original
+`/?source=replay` link opens the deck demo. Art-Net follows the server setting.
+TX16 values always belong to the indicated sender, even when previewing
+another source. For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
 The bridge is restricted to the local computer on port **8787**. The browser
 connects through `/events`, which the development server proxies to the bridge

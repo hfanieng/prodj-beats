@@ -5,6 +5,7 @@ const ipAddressSchema = z.union([z.ipv4(), z.ipv6()]);
 export const payloadEnvelopeSchema = z.object({
   type: z.string(),
   version: z.literal(2),
+  restored: z.literal(true).optional(),
   ms: z.number().int().nonnegative(),
   payload: z.unknown()
 });

@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { assessInput, ObservedInput } from './input-status';
+import type { EventObserver } from './event-source';
+import { liveInputConfig, viewSource, viewUrl } from '../domain/live-input';
+import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
+
+function bridge() {
+  let observer!: EventObserver;
+  const input = new ObservedInput({ subscribe(value) {
+    observer = value;
+    return () => {};
+  } });
+  const emit = (type: string, ms: number, payload: unknown, restored = false) =>
+    observer.event({ type, version: 2, ms, payload, ...(restored ? { restored: true } : {}) });
+  observer.status('live');
+  return { input, emit, observer };
+}
+
+const master = { player: 1, tempo: 120, bpm: 120, pitchPercent: 0, beatWithinBar: 1,
+  synced: false, bpmOnlySynced: false, handoff: null };
+const beat = { player: 1, beatWithinBar: 1, trackBeat: null, tempo: 120 };
+const source = { id: 1, player: 1, slot: 'USB_SLOT' };
+
+test('connection, announcement and restored beats wait for live data; loss and reconnect clear readiness', () => {
+  const { input, emit, observer } = bridge();
+  assert.equal(assessInput(input, 100).receiving, false);
+  emit('device', 100, { player: 1, active: true, name: 'Player' });
+  emit('track', 100, { player: 1, source, title: 'Track' }, true);
+  emit('master', 100, master, true);
+  emit('beat', 100, beat, true);
+  assert.equal(assessInput(input, 101).decks.length, 1);
+  assert.equal(assessInput(input, 101).ready, false);
+  assert.equal(assessInput(input, 101).lighting, 'waiting');
+  emit('beat', 110, { ...beat, beatWithinBar: 2 });
+  assert.equal(assessInput(input, 111).lighting, 'ready');
+  assert.equal(assessInput(input, 2200).lighting, 'stale');
+  emit('device', 2300, { player: 1, active: false, name: 'Player' });
+  assert.deepEqual(assessInput(input, 2300).decks, []);
+  observer.status('offline');
+  assert.equal(assessInput(input, 2400).connected, false);
+  observer.status('live');
+  assert.equal(assessInput(input, 2500).receiving, false);
+  emit('beat', 2600, beat);
+  assert.equal(assessInput(input, 2600).ready, true);
+  assert.equal(assessInput(input, 2600).lighting, 'no-leader');
+  input.close();
+});
+
+test('deck status survives a pause, requires a fresh master beat for lighting and expires independently', () => {
+  const { input, emit } = bridge();
+  emit('track', 1, { player: 1, source });
+  emit('master', 2, master);
+  emit('diagnostics', 3, { running: true, address: null, interfaceName: null, interfaceLabel: null,
+    player: 3, sendingStatus: false, interfaces: [], statuses: [{ player: 1, receivedAt: 3 }] });
+  emit('position', 4, { player: 1, source, positionMs: 0, playbackStatus: 'paused' });
+  assert.equal(assessInput(input, 5).ready, true);
+  assert.equal(assessInput(input, 5).lighting, 'paused');
+  emit('position', 6, { player: 1, source, positionMs: 0, playbackStatus: 'playing' });
+  emit('beat', 7, { ...beat, player: 2 });
+  assert.equal(assessInput(input, 8).lighting, 'waiting');
+  emit('beat', 9, { ...beat, beatWithinBar: null });
+  assert.equal(assessInput(input, 10).lighting, 'waiting');
+  emit('beat', 11, beat);
+  assert.equal(assessInput(input, 12).lighting, 'ready');
+  assert.equal(assessInput(input, 3000).ready, true);
+  assert.equal(assessInput(input, 3000).lighting, 'stale');
+  assert.equal(assessInput(input, 8000).ready, false);
+  input.close();
+});
+
+test('both sources can receive independently on deck 1 and OSC expiry leaves the bridge intact', () => {
+  const link = bridge();
+  const osc = new DjayOscEventSource(1);
+  const input = new ObservedInput(osc);
+  const status = (now: number) => assessInput(input, now, {
+    leader: osc.leader, listening: true, hasTransport: player => osc.hasTransport(player, now)
+  });
+  const both = (now: number) => [assessInput(link.input, now).receiving, status(now).receiving];
+  assert.deepEqual(both(1), [false, false]);
+  osc.accept([{ address: '/djay/mixer/crossfader', args: [0] }], 2);
+  assert.deepEqual(both(2), [false, true]);
+  assert.equal(status(2).ready, false);
+  link.emit('track', 3, { player: 1, source, title: 'Link' });
+  link.emit('beat', 4, beat);
+  const sample = (ms: number, count: number) => osc.accept(Object.entries({
+    'song/title': 'OSC', 'playback/playing': 1, 'playback/time': count / 2, 'playback/bar': 1, 'playback/beat': count
+  }).map(([key, value]) => ({ address: '/djay/turntable1/' + key, args: [value] })), ms);
+  sample(10, 1);
+  sample(510, 2);
+  assert.deepEqual(both(510), [true, true]);
+  assert.equal(status(510).lighting, 'ready');
+  assert.equal(status(510).decks[0]?.title, 'OSC');
+  assert.equal(assessInput(link.input, 510).decks[0]?.title, 'Link');
+  link.emit('beat', 1900, { ...beat, beatWithinBar: 2 });
+  osc.expire(2011);
+  assert.deepEqual(both(2011), [true, false]);
+  assert.equal(status(2011).stale, true);
+  assert.deepEqual(status(2011).decks, []);
+  sample(2100, 3);
+  assert.equal(status(2100).lighting, 'waiting');
+  input.close();
+  link.input.close();
+});
+
+test('OSC decks work without a lead deck; view URLs round-trip independently of the sender', () => {
+  const osc = new DjayOscEventSource(null);
+  const input = new ObservedInput(osc);
+  osc.accept([{ address: '/djay/turntable1/song/loaded', args: [1] }], 10);
+  const status = assessInput(input, 10, { leader: null, listening: true, hasTransport: player => osc.hasTransport(player, 10) });
+  assert.equal(status.ready, true);
+  assert.equal(status.lighting, 'no-leader');
+  const config = liveInputConfig({ PUBLIC_PRODJ_DJAY_LEAD_DECK: '3' });
+  assert.deepEqual(config, { source: 'prodj-link', leader: 3 });
+  for (const source of ['prodj-link', 'djay-osc', 'replay'] as const) {
+    for (const view of ['decks', 'lighting'] as const) {
+      const url = new URL(viewUrl(view, source), 'http://localhost:4325');
+      assert.equal(url.pathname, '/' + view + '/');
+      assert.equal(viewSource(url.search, config.source), source);
+    }
+  }
+  assert.equal(viewSource('?source=invalid', 'djay-osc'), 'djay-osc');
+  assert.equal(viewSource('', config.source), 'prodj-link');
+  input.close();
+});

@@ -36,12 +36,12 @@ final class EventBroadcaster implements AutoCloseable {
             for (Map<String, CanonicalEvent> deck : latest.values()) {
                 for (String type : List.of("device", "track", "structure", "waveformData", "art", "beat", "position", "mixer")) {
                     CanonicalEvent event = deck.get(type);
-                    if (event != null) sink.send(new CanonicalEvent(type, 2, now, event.payload()).toJson());
+                    if (event != null) sink.send(event.snapshotJson(now));
                 }
             }
-            if (diagnostics != null) sink.send(new CanonicalEvent("diagnostics", 2, now, diagnostics.payload()).toJson());
-            if (master != null) sink.send(new CanonicalEvent("master", 2, now, master.payload()).toJson());
-            if (onAir != null) sink.send(new CanonicalEvent("onAir", 2, now, onAir.payload()).toJson());
+            if (diagnostics != null) sink.send(diagnostics.snapshotJson(now));
+            if (master != null) sink.send(master.snapshotJson(now));
+            if (onAir != null) sink.send(onAir.snapshotJson(now));
             sinks.add(sink);
         } catch (IOException ex) {
             sink.close();

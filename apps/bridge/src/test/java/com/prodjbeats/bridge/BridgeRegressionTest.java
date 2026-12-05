@@ -93,6 +93,11 @@ public final class BridgeRegressionTest {
             check(sink.messages.getLast().contains("\"address\":\"192.168.178.47\""), "device LAN address emitted");
             invoke(adapter, "handleBeat", new FakeBeat());
             check(sink.messages.getLast().contains("\"beatWithinBar\":3"), "beat in bar");
+            check(!sink.messages.getLast().contains("\"restored\":true"), "live beat is fresh");
+            var returning = new RecordingSink();
+            broadcaster.add(returning);
+            check(returning.messages.stream().anyMatch(message -> message.contains("\"type\":\"beat\"") &&
+                    message.contains("\"restored\":true")), "reconnected beat is marked as restored");
             check(sink.messages.getLast().contains("\"trackBeat\":null"), "no invented absolute beat without status");
             invoke(adapter, "handleTrackMetadata", new MetadataUpdate(new Metadata(10)));
             check(sink.messages.getLast().contains("\"id\":10"), "track source retained");

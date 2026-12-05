@@ -1,10 +1,14 @@
 ---
-import LiveDeckMonitor from '../components/LiveDeckMonitor';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SourceOverview from '../components/SourceOverview';
+import '../styles/sources.css';
 ---
 
-<BaseLayout title="ProDJ Beats | ProDJ Link Monitor">
-  <div class="app-shell">
-    <LiveDeckMonitor client:load />
-  </div>
+<BaseLayout title="ProDJ Beats" description="Empfang von Pro DJ Link und djay Pro OSC prüfen und Decks oder Lighting öffnen.">
+  <script is:inline>
+    if (new URLSearchParams(location.search).get('source') === 'replay') {
+      location.replace('/decks/' + location.search + location.hash);
+    }
+  </script>
+  <SourceOverview client:load />
 </BaseLayout>

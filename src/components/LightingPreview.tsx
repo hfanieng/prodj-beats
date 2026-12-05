@@ -2,9 +2,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { lightingFrame, type LightingSnapshot } from '../domain/lighting';
 import type { DjayLightingInput, LightingOutputStatus } from '../domain/lighting-output-status';
 import { APE_LABS_RGBW_16, apeLabsPreviewRgb, apeLabsSentPreviewRgb, splitDmx16 } from '../domain/fixture-profile';
+import type { InputOverview } from '../application/input-status';
+import { sourceNames, type ViewSource } from '../domain/live-input';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
-export default function LightingPreview({ lighting, eventMs, timeScale, running, replay = false, leadDeck = null }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; replay?: boolean; leadDeck?: number | null }) {
+export default function LightingPreview({ lighting, eventMs, timeScale, running, selection, overview, leadDeck = null }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource; overview: InputOverview | null; leadDeck?: number | null }) {
   const [time, setTime] = useState(eventMs);
   const [output, setOutput] = useState<LightingOutputStatus | null>(null);
   useEffect(() => observeLightingOutput(setOutput), []);
@@ -18,8 +20,12 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     return () => cancelAnimationFrame(frame);
   }, [eventMs, timeScale, running]);
   const rendered = lighting && lightingFrame(lighting, Math.max(eventMs, time));
-  const label = lighting?.status === 'synced' ? 'Synced' : lighting?.status === 'paused' ? 'Paused' : 'Waiting for sync';
-  const tempoSource = leadDeck !== null ? `djay OSC · Deck ${leadDeck}`
+  const sender = overview?.sender;
+  const senderName = sender ? sourceNames[sender] : 'unbekannt';
+  const readiness = selection === 'replay' ? null : overview?.inputs[selection];
+  const synced = lighting?.status === 'synced' && (selection === 'replay' || readiness?.lighting === 'ready');
+  const label = synced ? 'Synced' : lighting?.status === 'paused' ? 'Paused' : 'Waiting for sync';
+  const tempoSource = selection === 'djay-osc' ? (leadDeck === null ? 'Kein Führungsdeck konfiguriert' : `djay OSC · Deck ${leadDeck}`)
     : lighting?.player != null ? `Player ${lighting.player}` : 'No tempo master';
   const outputDevice = output?.device ?? import.meta.env.PUBLIC_LIGHTING_DEVICE?.trim();
   const outputAddress = output?.address ?? import.meta.env.PUBLIC_LIGHTING_ADDRESS?.trim();
@@ -33,15 +39,17 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
           <p class="mixer-note">Software Analyse | Hardware-Output: {outputDevice || 'Kein Gerät konfiguriert'}{outputAddress ? ` · ${outputAddress}` : ''}</p>
           {outputDevice && <p class="mixer-note">Port 1: Output · Universe {output?.universe ?? 1} | Port 2: Input</p>}
           <p class="mixer-note"><span role="status">{outputLabel}</span>{output?.sentFrames ? ` · ${output.sentFrames} Frames` : ''}</p>
-          {output?.error && <p class="mixer-note">{output.error}</p>}
-          {replay && <p class="mixer-note">Replay-Vorschau · Hardware-Sender verwendet ausschließlich Live-Daten</p>}
+          {output?.error && <p class="mixer-note">{output.error.includes('EADDRNOTAVAIL')
+            ? 'Die lokale Art-Net-Adresse ist nicht verfügbar. Bitte die konfigurierte Ethernet-Adresse prüfen und den Dev-Server neu starten.'
+            : 'Bitte die Art-Net-Konfiguration und das Serverprotokoll prüfen.'}</p>}
+          <p class="mixer-note">Vorschau · {sourceNames[selection]} | Art-Net-Quelle · {senderName}</p>
         </div>
-        <span class={`status ${lighting?.status === 'synced' ? 'status--active' : ''}`}>{label}</span>
+        <span class={`status ${synced ? 'status--active' : ''}`}>{label}</span>
       </header>
       <p class="lighting-source">{tempoSource} · {lighting?.tempo == null ? 'BPM unknown' : `${lighting.tempo.toFixed(2)} BPM`} · {lighting?.phrase ?? 'Default palette'} · {{ fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash', buildup: 'Buildup' }[lighting?.pattern ?? 'fan']}</p>
-      {leadDeck !== null && !replay && <DjayLightingReadout input={output?.djayInput} />}
+      {selection === 'djay-osc' && <DjayLightingReadout input={output?.djayInput} />}
       <p class="mixer-note">Ape Labs RGBW · 8 Kanäle / 16 Bit · Bildschirmfarben angenähert.
-        {' '}TX16: zuletzt per UDP an Showtec gesendet (0–65535, Live-Ausgabe, SSE bis 30 Hz).
+        {' '}TX16: zuletzt per UDP an Showtec gesendet (0–65535, Quelle {senderName}, SSE bis 30 Hz).
         {' '}Darunter Grob/Fein (je 0–255).
         {output?.lastFrame ? ` Stand ${new Date(output.lastSentMs!).toLocaleTimeString()}.`
           : output && output.lastFrame === undefined ? ' Kanaldiagnose benötigt Sender-Neustart.' : ' Noch keine Kanalwerte verfügbar.'}
@@ -52,14 +60,14 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <h3>{side === 'left' ? 'Left' : 'Right'}</h3>
             <div class="lighting-spots">{rendered?.spots.filter(spot => spot.side === side).map(spot => {
               const sent = output?.lastFrame?.find(fixture => fixture.id === spot.id);
-              const showSent = !replay && sent != null;
+              const showSent = selection === sender && sent != null;
               const color = showSent ? apeLabsSentPreviewRgb(sent.values) : apeLabsPreviewRgb(spot);
               const lit = showSent ? sent.values.some(value => value > 0) : spot.intensity > 0;
               return (
               <div class="lighting-spot" key={spot.id} data-spot={spot.id} data-lit={lit ? 'true' : 'false'}>
                 <span class="lighting-lens" style={{ '--spot-color': `rgb(${color.join(',')})` }} aria-hidden="true" />
                 <span>{spot.id}</span>
-                <dl class="lighting-values" aria-label={`${spot.id}: zuletzt gesendete 16-Bit-Werte`}>
+                <dl class="lighting-values" aria-label={`${spot.id}: zuletzt gesendete 16-Bit-Werte · ${senderName}`}>
                   {(['R', 'G', 'B', 'W'] as const).map((channel, index) => {
                     const [coarse, fine] = APE_LABS_RGBW_16.channels[index]!;
                     const value = sent?.values[index];
