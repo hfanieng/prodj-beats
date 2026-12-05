@@ -169,3 +169,22 @@ test('default live source uses the page origin through the development proxy', (
   assert.equal(live.snapshot().master, null);
   stop();
 });
+
+test('demo replay traverses consecutive beats and prepares three phrase transitions', () => {
+  const session = new ProDjLinkSession();
+  const beats: Array<{ track: number | null; level: number; phrase: string | null }> = [];
+  observeSession(new ReplayEventSource(fixtureEvents, 0), session, snapshot => {
+    if (snapshot.lastEvent?.type === 'beat') beats.push({
+      track: snapshot.lastEvent.payload.trackBeat,
+      level: snapshot.lighting.phraseLevel,
+      phrase: snapshot.lighting.phrase
+    });
+  }, () => {});
+  assert.deepEqual(beats.map(beat => beat.track), Array.from({ length: 32 }, (_, index) => index + 1));
+  for (const start of [9, 17, 25]) {
+    assert.equal(beats[start - 2]?.level, 0.7);
+    assert.equal(beats[start - 1]?.level, 1);
+  }
+  assert.deepEqual([beats[0]?.phrase, beats[8]?.phrase, beats[16]?.phrase, beats[24]?.phrase],
+    ['intro', 'verse_1', 'break', 'chorus']);
+});

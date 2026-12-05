@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lightingFrame, lightingProfile } from './lighting';
+import { barAccent, lightingFrame, lightingProfile } from './lighting';
 import { ProDjLinkSession } from '../application/session';
 
 const source = { id: 10, player: 1, slot: 'USB_SLOT' };
@@ -70,9 +70,9 @@ test('phrase palettes use known track structure and clear with loss/reset', () =
     { startBeat: 1, beats: 4, kind: 'intro' }, { startBeat: 5, beats: 4, kind: 'chorus' }
   ] });
   beat(1, 1);
-  assert.deepEqual(session.snapshot().lighting.spots[0]!.color, [75 / 255, 166 / 255, 245 / 255, 0]);
+  assert.deepEqual(session.snapshot().lighting.spots[0]!.color, [0, 30 / 255, 1, 0]);
   beat(1, 5);
-  assert.deepEqual(session.snapshot().lighting.spots[2]!.color, [250 / 255, 190 / 255, 100 / 255, 0]);
+  assert.deepEqual(session.snapshot().lighting.spots[2]!.color, [1, 220 / 255, 20 / 255, 0]);
   session.applyRaw({ type: 'beat', version: 2, ms: 1, payload: { player: 1, tempo: 126, beatWithinBar: 3, trackBeat: 3 } });
   assert.equal(lit(session).length, 8);
   emit('device', { player: 1, active: false, name: 'Controller A' });
@@ -264,4 +264,27 @@ test('slow steps keep their fade timeline across beats while each real beat retr
     assert.ok(frame.spots.every(spot => spot.intensity >= 0 && spot.intensity <= 1));
   }
   assert.ok(lightingFrame(third, third.animation.at + 5000).spots.every(spot => spot.intensity === 0));
+});
+
+
+test('known contiguous phrase endings prepare the next phrase and seeks reset the level', () => {
+  const { session, emit, beat } = setup();
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 8, kind: 'verse' }, { startBeat: 9, beats: 8, kind: 'chorus' }
+  ] });
+  beat(1, 5); assert.equal(session.snapshot().lighting.phraseLevel, 1);
+  beat(2, 6); assert.ok(Math.abs(session.snapshot().lighting.phraseLevel - 0.9) < 1e-9);
+  beat(4, 8); assert.equal(session.snapshot().lighting.phraseLevel, 0.7);
+  beat(1, 9); assert.equal(session.snapshot().lighting.phraseLevel, 1);
+  beat(4, 16); assert.equal(session.snapshot().lighting.phraseLevel, 1);
+  beat(null, null); assert.equal(session.snapshot().lighting.status, 'waiting');
+});
+
+
+test('bar accents vary gently by phrase and use a neutral fallback', () => {
+  assert.deepEqual([1, 2, 3, 4].map(beat => barAccent('break', beat)), [1, 0.94, 0.97, 0.94]);
+  assert.deepEqual([1, 2, 3, 4].map(beat => barAccent('verse_1', beat)), [1, 0.85, 0.93, 0.85]);
+  assert.deepEqual([1, 2, 3, 4].map(beat => barAccent('chorus', beat)), [1, 0.82, 0.95, 0.82]);
+  assert.equal(barAccent(null, 3), 0.8);
+  assert.equal(barAccent('chorus', null), 1);
 });

@@ -1,5 +1,8 @@
 import type { ProDjLinkEvent } from '../domain/events';
 
+const beatStart = 1725728558100;
+const beatDuration = 60000 / 129.92;
+
 export const fixtureEvents: ProDjLinkEvent[] = [
   // Synthetic configuration for the demo; documentation addresses, no local network data.
   { type: 'diagnostics', version: 2, ms: 1725728557000, payload: {
@@ -67,54 +70,21 @@ export const fixtureEvents: ProDjLinkEvent[] = [
       mood: 'mid',
       player: 1,
       phrases: [
-        { startBeat: 1, beats: 10, kind: 'intro' },
-        { startBeat: 11, beats: 8, kind: 'verse_1' },
-        { startBeat: 19, beats: 20, kind: 'verse_2' },
-        { startBeat: 39, beats: 28, kind: 'verse_2' },
-        { startBeat: 67, beats: 20, kind: 'verse_3' },
-        { startBeat: 87, beats: 12, kind: 'break' },
-        { startBeat: 99, beats: 64, kind: 'chorus' }
+        { startBeat: 1, beats: 8, kind: 'intro' },
+        { startBeat: 9, beats: 8, kind: 'verse_1' },
+        { startBeat: 17, beats: 8, kind: 'break' },
+        { startBeat: 25, beats: 8, kind: 'chorus' }
       ]
     }
   },
   {
-    type: 'beat',
-    version: 2,
-    ms: 1725728634353,
-    payload: {
-      beatWithinBar: 3,
-      trackBeat: 263,
-      master: true,
-      onAir: true,
-      player: 1,
-      tempo: 129.92
-    }
+    type: 'position', version: 2, ms: beatStart - 1,
+    payload: { player: 1, source: { id: 7216, player: 1, slot: 'SD_SLOT' }, positionMs: 0, playbackStatus: 'playing' }
   },
-  {
-    type: 'master', version: 2, ms: 1725728634353,
-    payload: { player: 1, tempo: 129.92, bpm: 128, pitchPercent: 1.5,
-      beatWithinBar: 3, synced: true, bpmOnlySynced: false, handoff: null }
-  },
-  {
-    type: 'device',
-    version: 2,
-    ms: 1725728640000,
-    payload: {
-      active: true,
-      name: 'CDJ-3000',
-      player: 2
-    }
-  },
-  {
-    type: 'position',
-    version: 2,
-    ms: 1725728641000,
-    // A seek near the end demonstrates the remaining-time warning in replay.
-    payload: {
-      player: 1,
-      source: { id: 7216, player: 1, slot: 'SD_SLOT' },
-      positionMs: 295000,
-      playbackStatus: 'playing'
-    }
-  }
+  // Consecutive, synthetic beats make three phrase transitions observable in real time.
+  ...Array.from({ length: 32 }, (_, index): ProDjLinkEvent => ({
+    type: 'beat', version: 2, ms: beatStart + Math.round(index * beatDuration),
+    payload: { beatWithinBar: index % 4 + 1, trackBeat: index + 1,
+      master: true, onAir: true, player: 1, tempo: 129.92 }
+  }))
 ];

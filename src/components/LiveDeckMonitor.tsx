@@ -17,7 +17,7 @@ export default function LiveDeckMonitor({ source }: { source?: EventSource }) {
   const [status, setStatus] = useState<SourceStatus>('connecting');
 
   const selected = useMemo<EventSource>(() => source ?? (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay'
-    ? new ReplayEventSource(fixtureEvents, 20) : new WebSocketEventSource()), [source]);
+    ? new ReplayEventSource(fixtureEvents, 1) : new WebSocketEventSource()), [source]);
 
   useEffect(() => {
     return observeSession(new CachedEventSource(selected, resolveLightingBank), session, setSnapshot, setStatus);

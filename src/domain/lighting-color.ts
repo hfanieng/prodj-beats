@@ -21,7 +21,7 @@ export function lightingBankStyle(bank: string | null | undefined): Readonly<Ban
   return Object.hasOwn(BANK_STYLES, name) ? BANK_STYLES[name]! : BANK_STYLES.default!;
 }
 
-/** Related hues per phrase; energy can shift each by at most eight degrees. */
+/** Phrase colors; energy can shift each hue by at most eight degrees. */
 export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null): readonly [RGBW, RGBW] {
   const style = lightingBankStyle(bank);
   const chorus = phrase?.startsWith('chorus');
@@ -32,10 +32,10 @@ export function phrasePalette(phrase: string | null, energy = 0.5, bank: string 
   const pair: readonly [RGBW, RGBW] = style.palette
     ? [style.palette[0], style.palette[chorus || breakPhrase ? 2 : 1]]
     : phrase?.startsWith('intro') || phrase?.startsWith('outro')
-    ? [rgb(75, 166, 245), rgb(65, 215, 220)]
-    : phrase?.startsWith('chorus') ? [rgb(250, 190, 100), rgb(250, 115, 110)]
-    : phrase?.startsWith('break') ? [rgb(176, 120, 240), rgb(105, 145, 240)]
-    : [rgb(61, 220, 151), rgb(65, 155, 220)];
+    ? [rgb(0, 30, 255), rgb(0, 230, 30)]
+    : phrase?.startsWith('chorus') ? [rgb(255, 220, 20), rgb(255, 0, 0)]
+    : phrase?.startsWith('break') ? [rgb(255, 0, 0), rgb(0, 30, 255)]
+    : [rgb(0, 230, 30), rgb(0, 30, 255)];
   const phraseSaturation = style.palette ? (chorus ? 1 : breakPhrase ? 0.7 : calm ? 0.85 : 0.9) : 1;
   const level = Number.isFinite(energy) ? Math.max(0, Math.min(1, energy)) : 0.5;
   if (level === 0.5 && style.saturation === 1 && phraseSaturation === 1) return pair;

@@ -2,7 +2,7 @@
 
 **[Deutsch](#deutsch) · [English](#english)**
 
-**Fortschritt / Progress · 20.10.2026:** [Aktueller Stand](#aktueller-stand) · [Current status](#current-status)
+**Fortschritt / Progress · 14.11.2026:** [Aktueller Stand](#aktueller-stand) · [Current status](#current-status)
 
 ![ProDJ Beats: Live-Anzeige mit zwei Decks und Mixer-Masterdaten / Live display with two decks and mixer master data](docs/images/prodj-beats-live.png)
 
@@ -88,10 +88,26 @@ soweit vom Gerät und vom geladenen Track verfügbar:
   und Empfang von Ankündigungen, Status, Beats und Metadaten.
 
 Live-Daten und Fixture-Replay verwenden denselben Eventvertrag und dieselbe
-Zustandsverarbeitung. Replay ermöglicht Entwicklung und Tests ohne DJ-Hardware.
+Zustandsverarbeitung. Das synthetische Browser-Replay läuft in Echtzeit über
+32 Beats und zeigt drei Phrasenwechsel; ein Neuladen startet es erneut. Replay
+ermöglicht Entwicklung und Tests ohne DJ-Hardware.
 Unbekannte Werte bleiben als solche erkennbar.
 
-#### Zuletzt bestätigt · 20. Oktober 2026
+#### Entwicklungsstand · 14. November 2026
+
+- **Musikalische Übergänge:** Bei bekannter, direkt anschließender Phrase wird
+  das Licht auf den letzten vier Beats schrittweise zurückgenommen. Taktakzente
+  unterscheiden ruhige Abschnitte, Strophe und Chorus; sie erkennen keine Drums.
+- **Waveform und Farben:** Eine langsam geglättete Waveform-Energie moduliert
+  Helligkeit und Farbwirkung. Die Standardpalette verteilt Rot, Grün und Blau
+  über mehrere Phrasentypen; andere Lighting-Banken behalten ihre Farbwelt.
+- **Replay und Prüfung:** Das synthetische Replay zeigt drei Phrasenwechsel in
+  Echtzeit. 44 gezielte Farb-, Lighting- und Replay-Tests sowie Typprüfung und
+  Diff-Prüfung bestanden lokal. Die neue Farbwirkung und Übergänge sind noch
+  nicht visuell in Chrome oder an der Hardware bestätigt; Remote-CI wurde nicht
+  geprüft. UDP-Versand bestätigt keinen Empfang.
+
+#### Zuvor bestätigt · 20. Oktober 2026
 
 - **Automatische Bank beim Laden:** Ein lesender Abgleich mit der lokalen
   rekordbox-Bibliothek und den zugehörigen Analysedateien ergänzt den SQLite-Cache.
@@ -194,12 +210,14 @@ diese Werte ausschließlich den separaten Live-Sender. UDP-Erfolg ist weiterhin
 keine Bestätigung des physischen Leuchtenzustands.
 
 Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
-Intro/Outro Blau/Cyan, Refrain
-Gold/Koralle, Break Violett/Blau und Strophe beziehungsweise unbekannte Phrase
-Grün/Blau. Beide Bänke wechseln ihre Farbrollen alle vier Takte auf Beat 1.
+Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
+Strophe beziehungsweise unbekannte Phrase Grün und Blau. Beide Bänke wechseln ihre Farbrollen alle vier Takte auf Beat 1.
 Eine separate, über zwei Sekunden geglättete Waveform-Energie steuert Sättigung
-und eine auf ±8 Grad begrenzte Farbtonverschiebung; die bisherige dynamische
-Helligkeit bleibt separat. Es handelt sich um eine Amplitudennäherung, keine
+und eine auf ±8 Grad begrenzte Farbtonverschiebung; sie moduliert zudem die
+dynamische Helligkeit dezent. Bei einer bekannten direkt anschließenden Phrase
+wird die Helligkeit auf den letzten vier Beats schrittweise bis auf 70 %
+zurückgenommen und zum Beginn der nächsten Phrase wieder freigegeben. Es handelt
+sich um eine Amplitudennäherung, keine
 Frequenz- oder Harmonieerkennung. Neue Farbziele werden ausschließlich auf
 Beat 1 übernommen und weich überblendet. Fehlende Waveform-/Positionsdaten
 verwenden neutrale Farben, ohne Energie zu erfinden. Live und Replay nutzen
@@ -207,7 +225,7 @@ dieselbe positionsbezogene Berechnung; der Geräte-/Trackwechsel setzt sie zurü
 
 Die effektive **Lighting-Bank** bestimmt die Grundpalette. Mood steuert die
 Geschwindigkeit, Phrase die Inszenierung und Akzente innerhalb dieser Farbwelt.
-Beispiel `mid · chorus · cool`: Blau/Violett statt Gold/Koralle, auf den Beats
+Beispiel `mid · chorus · cool`: Blau/Violett statt Gelb/Rot, auf den Beats
 abwechselnd alle acht Spots und Gruppenwechsel, mit weichen Übergängen. Ruhige
 Phrasen werden entsättigt; der Chorus erhält stärkere, weiterhin verwandte Akzente.
 Diese ProDJ-Beats-Zuordnungen bilden keine originalen rekordbox-Makros nach:
@@ -263,7 +281,7 @@ Die acht virtuellen RGB-PAR-Spots ergänzen die Track-Anzeige um:
 - **Fanning:** gespiegelte Lichtfolgen mit Hin- und Rücklauf.
 - **Weiche Überblendungen:** Farben und Helligkeiten wechseln fließend zwischen
   den Beat-Ereignissen; die musikalische Phrase bestimmt die Farbpalette.
-- **Beat-Pulse:** Helligkeitsimpulse im Mastertempo, mit stärkerem Akzent auf Beat 1.
+- **Beat-Pulse:** Helligkeitsimpulse im Mastertempo: Beat 1 ist betont, Beat 3 je nach Phrase leicht hervorgehoben. Intro, Outro und Break bleiben gleichmäßiger als Strophe und Chorus. Das sind Taktakzente, keine Erkennung von Kick oder Snare.
 
 Die Phrase steuert die Musterwahl:
 
@@ -502,10 +520,25 @@ device and loaded track, the interface shows:
   sending and reception of announcements, status, beats and metadata.
 
 Live data and fixture replay share the same event contract and state handling.
-Replay supports development and testing without DJ hardware. Unknown values
-remain visibly unknown.
+The synthetic browser replay runs 32 beats in real time across three phrase
+transitions; reload to restart. Replay supports development and testing without
+DJ hardware. Unknown values remain visibly unknown.
 
-#### Latest verified progress · 20 October 2026
+#### Development progress · 14 November 2026
+
+- **Musical transitions:** When a contiguous next phrase is known, the light is
+  gradually reduced over the last four beats. Bar accents vary between calm
+  sections, verses and choruses; they do not detect drums.
+- **Waveform and colors:** Slowly smoothed waveform energy modulates brightness
+  and color. The default palette distributes red, green and blue across several
+  phrase types; other lighting banks retain their color families.
+- **Replay and validation:** Synthetic replay shows three phrase transitions in
+  real time. Forty-four targeted color, lighting and replay tests, type checking
+  and diff checks passed locally. The new colors and transitions have not yet
+  been visually verified in Chrome or on hardware; remote CI was not checked.
+  UDP transmission does not confirm reception.
+
+#### Previously verified · 20 October 2026
 
 - **Automatic bank on track load:** A read-only comparison with the local
   rekordbox library and its analysis files populates the SQLite cache. Library/
@@ -605,11 +638,13 @@ the separate live sender's values. UDP success does not confirm physical fixture
 state.
 
 For `default` or unknown banks, phrases retain the established color pairs:
-blue/cyan for intro/outro, gold/coral for chorus,
-violet/blue for breaks and green/blue for verses or unknown phrases. Both banks
+blue and green for intro/outro, yellow and red for chorus,
+red and blue for breaks and green and blue for verses or unknown phrases. Both banks
 exchange color roles every four bars on beat 1. A separate waveform energy
 envelope smoothed over two seconds adjusts saturation and limits hue shifts to
-±8 degrees; the existing dynamic brightness remains separate. This is an
+±8 degrees and subtly modulates dynamic brightness. Before a known contiguous
+phrase, brightness is reduced over the last four beats to 70%, then restored
+at the next phrase. This is an
 amplitude-based approximation, not frequency or musical harmony detection.
 New color targets latch only on beat 1 and fade smoothly. Missing waveform or
 position data uses neutral palette colors without inventing energy. Live and
@@ -617,7 +652,7 @@ replay share the same position-based calculation, reset on device/track changes.
 
 The effective **lighting bank** owns the base palette. Mood controls speed;
 phrases control staging and related accents within that color family. For
-`mid · chorus · cool`, blue/violet replaces gold/coral, with all eight spots
+`mid · chorus · cool`, blue/violet replaces yellow/red, with all eight spots
 alternating with groups and smooth fades. Calm phrases are less saturated; the
 chorus adds stronger, related accents. These are ProDJ Beats
 interpretations, not reproductions of original rekordbox lighting macros:

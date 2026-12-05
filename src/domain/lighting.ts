@@ -26,6 +26,7 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 export interface LightingSnapshot {
   dynamics?: { waveform: WaveformEnvelope; positionMs: number; at: number; rate: number; playing: boolean } | null;
   profile: LightingProfile;
+  phraseLevel: number;
   pattern: LightingPattern;
   status: 'waiting' | 'synced' | 'paused';
   player: number | null;
@@ -77,6 +78,7 @@ export class LightingPreview {
   private step = 0;
   private profile = lightingProfile(null, null);
   private activePhrase: string | null = null;
+  private phraseLevel = 1;
   private transitionAt = -1;
   private transitionDuration = 225;
   private effectStep = -1;
@@ -102,6 +104,7 @@ export class LightingPreview {
       this.pattern = 'fan';
       this.profile = lightingProfile(null, null);
       this.activePhrase = null;
+      this.phraseLevel = 1;
       this.effectStep = -1;
       this.profileOrigin = 0;
       this.frozenAt = null;
@@ -121,6 +124,12 @@ export class LightingPreview {
         this.beatAt = event.ms;
       } else if (key !== this.beatKey) {
         this.step = event.payload.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : event.payload.trackBeat - 1;
+        const phrase = deck?.beat?.phrase;
+        const remaining = phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats;
+        const next = phrase && deck?.structure?.phrases.some(item => item.startBeat === phrase.startBeat + phrase.beats);
+        // Only prepare a known contiguous transition; unknown positions stay neutral.
+        this.phraseLevel = next && remaining !== null && remaining > 0 && remaining <= 4
+          ? 0.7 + 0.3 * (remaining - 1) / 3 : 1;
         const oldProfile = this.profile;
         const oldPhrase = this.activePhrase;
         const oldPalette = this.palette;
@@ -171,6 +180,7 @@ export class LightingPreview {
         playing: deck.playbackStatus === 'playing'
       } : null,
       profile: this.profile,
+      phraseLevel: this.phraseLevel,
       pattern: this.pattern,
       status: player === null ? 'waiting' : paused ? 'paused' : this.beat === null ? 'waiting' : 'synced',
       player,
@@ -187,6 +197,18 @@ export class LightingPreview {
   }
 }
 
+// Musical accents follow the reported bar position, not detected drums.
+export function barAccent(phrase: string | null, beat: number | null): number {
+  if (beat === null || beat < 1 || beat > 4) return 1;
+  const kind = phrase?.toLowerCase();
+  const levels = kind?.startsWith('break') || kind?.startsWith('intro') || kind?.startsWith('outro')
+    ? [1, 0.94, 0.97, 0.94]
+    : kind?.startsWith('verse') || kind?.startsWith('bridge')
+      ? [1, 0.85, 0.93, 0.85]
+      : kind?.startsWith('chorus') ? [1, 0.82, 0.95, 0.82] : [1, 0.8, 0.8, 0.8];
+  return levels[beat - 1]!;
+}
+
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
@@ -199,10 +221,12 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const dynamics = state.dynamics;
   const position = dynamics ? dynamics.positionMs + (dynamics.playing ? Math.max(0, (frozenAt ?? timeMs) - dynamics.at) * dynamics.rate : 0) : null;
   const brightness = waveformBrightness(dynamics?.waveform, position);
-  const accent = state.beatWithinBar === 1 ? 1 : 0.8;
+  const energy = waveformEnergy(dynamics?.waveform, position);
+  const dynamicsLevel = dynamics?.waveform && position !== null ? brightness * (0.8 + 0.2 * energy) : brightness;
+  const accent = barAccent(state.phrase, state.beatWithinBar);
   return { ...state, spots: state.spots.map((target, index) => {
     const previous = from[index];
-    const intensity = ((previous?.intensity ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent * brightness;
+    const intensity = ((previous?.intensity ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent * dynamicsLevel * state.phraseLevel;
     const color = target.color.map((channel, c) => (previous?.color[c] ?? 0) * (1 - smooth) + channel * smooth) as unknown as RGBW;
     return { ...target, color, intensity };
   }) };

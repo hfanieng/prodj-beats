@@ -61,7 +61,7 @@ const hue = (color: readonly number[]) => {
   return (((max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4) * 60) + 360) % 360;
 };
 
-test('phrase pairs stay related, bounded and energy only shifts hue by up to eight degrees', () => {
+test('phrase colors remain bounded and energy only shifts hue by up to eight degrees', () => {
   for (const phrase of [null, 'verse-1', 'bridge', 'intro', 'outro', 'chorus', 'break', 'unknown']) {
     const neutral = phrasePalette(phrase);
     assert.notDeepEqual(neutral[0], neutral[1]);
@@ -154,4 +154,14 @@ test('chorus accent is stronger than the verse inside the bank; mood controls sp
   assert.ok(lightingProfile('low', 'chorus', 'cool').stepBeats > mid.stepBeats);
   assert.ok(lightingProfile('mid', 'verse-1', 'cool').stepBeats > mid.stepBeats);
   assert.ok(mid.fadeFraction >= 0.75);
+});
+
+
+test('default phrases distribute strong primary colors across both banks', () => {
+  const dominant = (color: readonly number[], channel: number) => color[channel]! > 0.85 && color.filter((_, index) => index < 3 && index !== channel).every(value => value < 0.15);
+  for (const [phrase, first, second] of [['intro', 2, 1], ['verse-1', 1, 2], ['break', 0, 2], ['chorus', -1, 0]] as const) {
+    const colors = phrasePalette(phrase);
+    if (first >= 0) assert.ok(dominant(colors[0], first), phrase);
+    assert.ok(dominant(colors[1], second), phrase);
+  }
 });
