@@ -9,6 +9,7 @@ import { loadEnv } from 'vite';
 import { assessInput, ObservedInput, type InputOverview } from '../application/input-status';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { LightingOutput } from './lighting-output';
+import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
@@ -23,6 +24,7 @@ export function protokolMonitor(): Plugin[] {
   const stream = new LightingStatusStream();
   const inputs = new LightingStatusStream<InputOverview>();
   let passive: ObservedInput | undefined;
+  let discovery: ArtNetDiscovery | undefined;
   let listening = false;
   let osc: DjayOscEventSource | undefined;
   const oscClients = new Set<() => void>();
@@ -85,17 +87,28 @@ export function protokolMonitor(): Plugin[] {
       passive = new ObservedInput(sendOsc ? bridge : source);
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
-      const overview = (now: number): InputOverview => ({
-        sender: input.source, output: sink.status().state, leader: input.leader,
-        inputs: {
-          'prodj-link': assessInput(linkInput, now),
-          'djay-osc': assessInput(oscInput, now, {
-            leader: input.leader, listening, hasTransport: player => source.hasTransport(player, now)
-          })
-        }
-      });
+      discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
+      let viewers = 0;
+      const overview = (now: number): InputOverview => {
+        const { state, device, address, universe, lastSentMs } = sink.status();
+        return {
+          sender: input.source, output: state, leader: input.leader,
+          target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          discovery: viewers ? discovery?.status(now) ?? null : null,
+          inputs: {
+            'prodj-link': assessInput(linkInput, now),
+            'djay-osc': assessInput(oscInput, now, {
+              leader: input.leader, listening, hasTransport: player => source.hasTransport(player, now)
+            })
+          }
+        };
+      };
       server.middlewares.use('/api/inputs/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
+        if (new URL(request.url ?? '/', 'http://localhost').searchParams.get('discover') === '1') {
+          viewers++;
+          response.once('close', () => { viewers--; });
+        }
         inputs.connect(response, overview(Date.now()));
       });
       let nextOverview = 0;
@@ -124,6 +137,7 @@ export function protokolMonitor(): Plugin[] {
     },
     async closeBundle() {
       clearInterval(timer);
+      discovery?.close();
       for (const close of oscClients) close();
       osc?.disconnect();
       passive?.close();

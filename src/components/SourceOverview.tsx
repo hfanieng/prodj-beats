@@ -1,5 +1,6 @@
 import type { InputOverview } from '../application/input-status';
 import { liveSources, sourceNames, viewUrl, type LiveSource, type ViewSource } from '../domain/live-input';
+import ArtNetOverview from './ArtNetOverview';
 import { useInputOverview } from './useInputOverview';
 
 type Reception = InputOverview['inputs'][LiveSource];
@@ -42,8 +43,10 @@ function SourceCard({ source, input }: { source: LiveSource; input?: Reception }
     : input.receiving || input.decks.length ? 'partial' : 'waiting';
   const decks = input?.decks ?? [];
   return <article class="source-card">
-    <h2>{sourceNames[source]}</h2>
-    <p class={`source-signal signal-${tone}`} role="status">{receptionLabel(input, osc)}</p>
+    <header class="source-heading">
+      <h2>{sourceNames[source]}</h2>
+      <p class={`source-signal signal-${tone}`} role="status">{receptionLabel(input, osc)}</p>
+    </header>
     <dl class="source-readiness" aria-live="polite" aria-atomic="true">
       <div>
         <dt>Decks</dt>
@@ -55,30 +58,37 @@ function SourceCard({ source, input }: { source: LiveSource; input?: Reception }
       </div>
     </dl>
     {decks.length > 0 && <ul class="source-decks">{decks.map(deck =>
-      <li key={deck.player}>{osc ? 'Deck' : 'Player'} {deck.player}
-        {deck.title && ` · ${deck.title}`}{deck.paused ? ' · Pausiert' : !deck.current ? ' · Kein aktueller Status' : ''}
+      <li key={deck.player}>
+        <div class="source-player">
+          <strong>{osc ? 'Deck' : 'Player'} {deck.player}</strong>
+          {deck.device && <small>{deck.device.name.toLowerCase() === 'freedj-3000' ? 'FreeDJ-3000' : deck.device.name}</small>}
+          {deck.device?.address && <small>{deck.device.address}</small>}
+        </div>
+        <span>{[deck.artist, deck.title].filter(Boolean).join(' · ') || (deck.current ? 'Kein Titel' : 'Kein aktueller Status')}</span>
+        <span class="source-metrics">{deck.paused ? 'Pausiert' : [
+          deck.tempo != null && deck.tempo.toFixed(2) + ' BPM',
+          deck.beatWithinBar != null && 'Beat ' + deck.beatWithinBar + '/4',
+          deck.trackBeat != null && 'Trackbeat ' + deck.trackBeat
+        ].filter(Boolean).join(' · ') || (deck.current ? 'Status aktiv' : deck.title ? 'Veraltet' : '')}</span>
       </li>)}</ul>}
+    {osc && input?.connected && !decks.length && <p class="source-detail">
+      {input.receiving ? 'OSC-Daten kommen an. Für die Deckanzeige fehlen noch Deckdaten.' : 'In djay Pro die OSC-Ausgabe an diesen Rechner senden.'}
+    </p>}
     <ViewLinks source={source} />
   </article>;
 }
 
 export default function SourceOverview() {
-  const overview = useInputOverview();
-  const senderState = { disabled: 'Hardware deaktiviert', ready: 'Sender bereit', sending: 'UDP-Versand aktiv',
-    error: 'Senderfehler', closed: 'Sender beendet' };
+  const overview = useInputOverview(true);
   return <div class="source-overview">
-    <header>
+    <header class="source-title">
       <p class="eyebrow">ProDJ Beats</p>
-      <h1>Datenquelle wählen</h1>
-      <p class="source-output" role="status">
-        <strong>Art-Net-Quelle</strong>{' '}
-        {overview ? <>{sourceNames[overview.sender]} · <a href={viewUrl('lighting', overview.sender)}
-          class={overview.output === 'error' ? 'signal-offline' : undefined}>{senderState[overview.output]}</a></> : 'Status nicht verfügbar'}
-      </p>
+      <h1>Quellen und Ausgabe</h1>
     </header>
     <div class="source-grid">
       {liveSources.map(source => <SourceCard key={source} source={source} input={overview?.inputs[source]} />)}
     </div>
+    <ArtNetOverview overview={overview} />
     <section class="source-demo">
       <div><h2>Replay</h2><p>Demo mit 32 Beats und drei Phrasenwechseln</p></div>
       <ViewLinks source="replay" />

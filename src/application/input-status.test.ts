@@ -123,3 +123,27 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   assert.equal(viewSource('', config.source), 'prodj-link');
   input.close();
 });
+
+test('overview keeps the announced device per player, including shared IPs and players without beats', () => {
+  const { input, emit } = bridge();
+  const controller = { name: 'XDJ-XZ', address: '192.0.2.1' };
+  const other = { name: 'freedj-3000', address: '192.0.2.4' };
+  for (const player of [1, 2]) emit('device', 1, { player, active: true, ...controller });
+  emit('device', 1, { player: 4, active: true, ...other });
+  assert.deepEqual(assessInput(input, 2).decks.map(deck => deck.device), [controller, controller, other]);
+  emit('device', 3, { player: 4, active: true, name: 'CDJ-3000' });
+  assert.deepEqual(assessInput(input, 4).decks[2]?.device, { name: 'CDJ-3000', address: null });
+  input.close();
+});
+
+test('overview expires live beat details without estimating track position', () => {
+  const { input, emit } = bridge();
+  emit('beat', 2, beat);
+  const live = assessInput(input, 3);
+  assert.equal(live.decks[0]?.device, null);
+  assert.equal(live.decks[0]?.tempo, 120);
+  assert.equal(live.decks[0]?.beatWithinBar, 1);
+  assert.equal(live.decks[0]?.trackBeat, null);
+  assert.equal(assessInput(input, 2100).decks[0]?.tempo, null);
+  input.close();
+});

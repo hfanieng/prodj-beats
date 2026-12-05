@@ -4,7 +4,7 @@ import SourceOverview from '../components/SourceOverview';
 import '../styles/sources.css';
 ---
 
-<BaseLayout title="ProDJ Beats" description="Empfang von Pro DJ Link und djay Pro OSC prüfen und Decks oder Lighting öffnen.">
+<BaseLayout title="ProDJ Beats" description="Pro DJ Link, djay Pro OSC und Art-Net-Geräte prüfen und Decks oder Lighting öffnen.">
   <script is:inline>
     if (new URLSearchParams(location.search).get('source') === 'replay') {
       location.replace('/decks/' + location.search + location.hash);

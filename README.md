@@ -447,6 +447,20 @@ Der bisherige Link `/?source=replay` öffnet die Deck-Demo.
 Die Art-Net-Quelle bleibt serverseitig konfiguriert. In Lighting gehören die
 TX16-Werte immer zum angezeigten Sender, auch bei einer anderen Vorschau.
 
+**Art-Net auf der Startseite.** Quelle, konfiguriertes Ziel und UDP-Versand
+stehen getrennt von den Antworten der Netzwerkgeräte. Bei gesetzter
+`ARTNET_LOCAL_ADDRESS` fragt der Dev-Server während einer geöffneten
+Startseite alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
+im zugehörigen IPv4-Subnetz nach Geräten. Die Suche läuft auch bei deaktivierter
+Hardwareausgabe. Sie ändert weder Routing noch Lichtwerte oder das Sendeziel.
+Für ältere Geräte mit Broadcast-Antworten benötigt sie UDP 6454 für jeweils
+drei Sekunden. Belegt etwa Protokol den Port, zeigt die Seite den Konflikt an.
+
+Jede Suche ersetzt die vorherige Liste. Ein Gerät kann mehrere Ports melden.
+Eingang und Ausgang gelten aus Sicht des Geräts. Die Universen sind nullbasiert.
+Aktivität ist die Meldung des Ports beim letzten Abruf. Erfolgreicher UDP-Versand
+allein bestätigt keinen Empfang. Geräte ohne ArtPoll-Antwort bleiben unbekannt.
+
 Bei Verwendung eines eigenen Hostnamens prüfe die
 `allowedHosts`-Einstellung in `astro.config.mjs`.
 
@@ -867,6 +881,20 @@ even while waiting for data. Each tab keeps its selection in the URL using
 `/?source=replay` link opens the deck demo. Art-Net follows the server setting.
 TX16 values always belong to the indicated sender, even when previewing
 another source. For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+
+**Art-Net on the landing page.** Source, configured destination and UDP transmission
+are shown separately from discovered devices. With `ARTNET_LOCAL_ADDRESS` set,
+the dev server sends [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf) to
+the corresponding IPv4 subnet every 30 seconds while the landing page is open,
+even when hardware output is disabled. Discovery changes no routing, DMX values
+or destinations. Each scan needs UDP 6454 for three seconds to receive legacy
+broadcast replies. The page reports a conflict if another listener such as
+Protokol owns the port.
+
+Each scan replaces the device list. Port directions are relative to the device,
+universes are zero-based and activity is reported by the port at scan time.
+UDP transmission alone cannot confirm reception. Devices that do not reply
+remain unknown.
 
 The bridge is restricted to the local computer on port **8787**. The browser
 connects through `/events`, which the development server proxies to the bridge

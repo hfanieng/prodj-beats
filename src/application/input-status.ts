@@ -1,5 +1,6 @@
 import { observeSession, type EventSource, type SourceStatus } from './event-source';
 import { ProDjLinkSession, type SessionSnapshot } from './session';
+import type { ArtNetDiscoveryStatus } from '../domain/art-net-discovery';
 import type { LiveSource } from '../domain/live-input';
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 
@@ -22,6 +23,8 @@ export class ObservedInput {
 export interface InputOverview {
   sender: LiveSource;
   output: LightingOutputStatus['state'];
+  target: Pick<LightingOutputStatus, 'device' | 'address' | 'universe'> & { recent: boolean };
+  discovery: ArtNetDiscoveryStatus | null;
   leader: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
 }
@@ -43,6 +46,12 @@ export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, n
     const current = osc ? osc.hasTransport(deck.player) : recentBeat || fresh(reception?.status, statusWindow);
     return [{
       player: deck.player, title: deck.track?.title ?? null, current,
+      device: !osc && status === 'live' && reception?.device != null && deck.device?.active
+        ? { name: deck.device.name, address: deck.device.address } : null,
+      artist: deck.track?.artist ?? null,
+      tempo: current && recentBeat ? beat.tempo : null,
+      trackBeat: current && recentBeat ? beat.trackBeat : null,
+      beatWithinBar: current && recentBeat ? beat.beatWithinBar : null,
       paused: current && deck.playbackStatus === 'paused',
       beat: current && recentBeat && beat.beatWithinBar !== null,
       stale: !!beat && !beat.restored && !recentBeat || (!current && reception?.status != null)
