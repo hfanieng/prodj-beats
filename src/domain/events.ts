@@ -27,6 +27,10 @@ export const beatEventSchema = payloadEnvelopeSchema.extend({
     trackBeat: z.number().int().positive().nullable(),
     master: z.boolean().nullable().optional(),
     onAir: z.boolean().nullable().optional(),
+    section: z.string().nullable().optional(),
+    upcomingSection: z.string().nullable().optional(),
+    sectionChangeOffsetMs: z.number().int().min(-40).max(40).optional(),
+    previousBeatPeakDb: z.number().optional(),
     player: z.number().int().positive(),
     tempo: z.number().nullable().optional()
   })
@@ -121,6 +125,8 @@ export const positionEventSchema = payloadEnvelopeSchema.extend({
     player: z.number().int().positive(),
     source: sourceSchema,
     positionMs: z.number().int().nonnegative().nullable(),
+    liveBpm: z.number().positive().nullable().optional(),
+    playbackKey: z.number().int().min(0).max(23).nullable().optional(),
     playbackStatus: z.enum(['playing', 'paused', 'cued', 'ended', 'stopped', 'unknown']).optional()
   })
 });

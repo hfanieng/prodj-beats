@@ -6,6 +6,28 @@ export interface SentFixture {
   values: Rgbw16;
 }
 
+export interface DjayLightingInput {
+  deckLevelsDb: (number | null)[];
+  crossfader: number | null;
+  deck1: { section: string | null; nextSection: string | null };
+  decks?: DjayDeckReadout[];
+}
+
+export interface DjayDeckReadout {
+  bar: number | null;
+  beat: number | null;
+  section: string | null;
+  nextSection: string | null;
+  lineFader: number | null;
+  observedSections?: ObservedSongSection[];
+}
+
+export interface ObservedSongSection {
+  startMs: number;
+  endMs: number;
+  kind: string;
+}
+
 export interface LightingOutputStatus {
   device: string;
   address: string | null;
@@ -16,4 +38,5 @@ export interface LightingOutputStatus {
   error: string | null;
   /** Last successful UDP payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;
+  djayInput?: DjayLightingInput;
 }

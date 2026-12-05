@@ -431,10 +431,19 @@ die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
 Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 `npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
 
+Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
+im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
+den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
+Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
+Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
+
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
-Für ein Tablet verwende `http://<Adresse-des-Rechners>:4325/` und ersetze den
-Platzhalter durch die erreichbare LAN-Adresse. Ergänze `?source=replay` für die
-Demo mit Fixtures. Bei Verwendung eines eigenen Hostnamens prüfe die
+Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
+`http://<LAN-Adresse>:4325/`. Der Tab **Lighting** führt zur Vorschau mit
+Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`.
+Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
+Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
+Bei Verwendung eines eigenen Hostnamens prüfe die
 `allowedHosts`-Einstellung in `astro.config.mjs`.
 
 Die Bridge bleibt auf den lokalen Rechner beschränkt und nutzt Port **8787**.
@@ -840,10 +849,19 @@ bridge and runs **the web app and Java bridge together in the foreground**.
 Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
 is equivalent. Do not run a separate bridge alongside this command.
 
+Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
+the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
+[OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc) for details.
+The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
+the preview and Art-Net using a manually selected lead deck.
+
 The web app uses port **4325**. Open the address printed in the terminal.
-On a tablet, use `http://<computer-address>:4325/`, replacing the placeholder
-with the computer's reachable LAN address. Add `?source=replay` for fixture
-playback. If using a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
+for the live decks. The **Lighting** tab opens the preview and Art-Net output
+status at `http://<LAN-address>:4325/lighting/`. Both views work when djay sends
+OSC locally to the development server and support `?source=replay` for fixture
+playback. If using
+a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
 The bridge is restricted to the local computer on port **8787**. The browser
 connects through `/events`, which the development server proxies to the bridge

@@ -81,7 +81,7 @@ test('hardware bind/send failures are visible, fail closed and do not stop local
       if (phase === 'open') throw new Error('bind failed');
       return { send: async () => { throw new Error('send failed'); }, close: async () => {} };
     });
-    if (phase === 'send') await assert.rejects(output.send(0, new Uint8Array(512)), /send failed/);
+    if (phase === 'send') await assert.rejects(output.send(0, new Uint8Array(512)), /\[Showtec\] send failed/);
     assert.equal(output.status().state, 'error');
     assert.equal(output.status().sentFrames, 0);
     assert.equal(output.status().lastFrame, null);
@@ -121,9 +121,19 @@ test('a failed loopback send does not suppress the Showtec frame', async () => {
     if (destination.address === '127.0.0.1') return { send: async () => { throw new Error('monitor failed'); }, close: async () => {} };
     return h.open(destination);
   });
-  await assert.rejects(output.send(0, new Uint8Array(512)), /monitor failed/);
+  await assert.rejects(output.send(0, new Uint8Array(512)), /\[Protokol\] monitor failed/);
   assert.equal(h.sent[0]!.universe, 1);
   assert.equal(output.status().state, 'sending');
+  await output.close();
+});
+
+test('reports both destinations when loopback and Showtec fail on the same frame', async () => {
+  const output = await LightingOutput.open(config, async ({ address }) => ({
+    send: async () => { throw new Error(`send failed to ${address}`); }, close: async () => {}
+  }));
+  await assert.rejects(output.send(0, new Uint8Array(512)), {
+    name: 'AggregateError', message: `[Protokol] send failed to 127.0.0.1\n[Showtec] send failed to ${output.status().address}`
+  });
   await output.close();
 });
 

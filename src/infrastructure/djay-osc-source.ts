@@ -1,0 +1,382 @@
+import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
+import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
+import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
+import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
+
+export interface DjayOscMessage { address: string; args: readonly unknown[] }
+type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
+type Sample = { bar: number; beat: number; seconds: number; ms: number };
+type Downbeat = { sample: Sample; section: string | null; next: string | null; peak?: number; cueOffset?: number; timer: ReturnType<typeof setTimeout> };
+interface Deck {
+  id?: number;
+  loading?: boolean;
+  playing?: boolean;
+  restored?: boolean;
+  tempo?: number | null;
+  key?: number | null;
+  bpm?: number | null;
+  duration?: number | null;
+  artist?: string | null;
+  title?: string | null;
+  album?: string | null;
+  section?: string | null;
+  next?: string | null;
+  positionSeconds?: number;
+  sectionChangedAt?: number;
+  peak?: number;
+  last?: Sample;
+  lastTransportMs?: number;
+  observedSections?: ObservedSongSection[];
+  downbeat?: Downbeat;
+}
+
+const cueWindowMs = 40;
+const signalTimeoutMs = 1500;
+const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm))$/;
+const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
+const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
+
+/** Adapts the existing OSC recorder's decoded datagrams to event v2. */
+export class DjayOscEventSource implements EventSource {
+  private readonly decks = new Map<number, Deck>();
+  private readonly observers = new Set<EventObserver>();
+  private readonly retained = new Map<string, Event>();
+  private readonly levels = new Map<number, { db: number; ms: number }>();
+  private readonly lineFaders = new Map<number, number>();
+  private crossfader: number | null = null;
+  private lastPacket: number | undefined;
+  private nextId = 0;
+  private status: SourceStatus = 'connecting';
+
+  constructor(readonly leader: number) {}
+
+  subscribe(observer: EventObserver): () => void {
+    this.observers.add(observer);
+    observer.status(this.status);
+    // Rebuild dependencies first for tabs opened during a performance.
+    for (const type of ['device', 'track', 'position', 'master', 'beat']) {
+      for (const event of this.retained.values()) {
+        if (event.type !== type) continue;
+        // A newly opened preview restores the scene without replaying a transient cue.
+        const restored = event.type === 'beat' ? { ...event, payload: { ...event.payload, sectionChangeOffsetMs: undefined } } : event;
+        observer.event({ ...restored, ms: this.lastPacket ?? event.ms });
+      }
+    }
+    return () => { this.observers.delete(observer); };
+  }
+
+  accept(messages: readonly DjayOscMessage[], ms: number, restoredTracks?: readonly RestoredTrack[]): void {
+    const updates = new Map<number, Map<string, unknown>>();
+    let crossfader: number | undefined;
+    const lineFaders = new Map<number, number>();
+    for (const { address: path, args } of messages) {
+      if (path === '/djay/mixer/crossfader') {
+        const value = number(args[0]);
+        if (value !== null && value >= 0 && value <= 1) crossfader = value;
+        continue;
+      }
+      const lineFader = lineFaderAddress.exec(path);
+      if (lineFader) {
+        const value = number(args[0]);
+        if (value !== null && value >= 0 && value <= 1) lineFaders.set(Number(lineFader[1]), value);
+        continue;
+      }
+      const match = address.exec(path) ?? meterAddress.exec(path);
+      if (!match) continue;
+      const player = Number(match[1]);
+      const fields = updates.get(player) ?? new Map<string, unknown>();
+      const field = match[2]!;
+      if (field === 'meter') {
+        const meter = number(args[0]);
+        if (meter === null) continue;
+        fields.set(field, Math.max(number(fields.get(field)) ?? meter, meter));
+      } else {
+        fields.set(field, args[0]);
+      }
+      updates.set(player, fields);
+    }
+    if (!updates.size && crossfader === undefined && !lineFaders.size) return;
+    this.expire(ms);
+    if (crossfader !== undefined) this.crossfader = crossfader;
+    for (const [player, value] of lineFaders) this.lineFaders.set(player, value);
+    this.lastPacket = ms;
+    this.setStatus('live');
+    for (const [player, fields] of updates) {
+      const meter = number(fields.get('meter'));
+      if (meter !== null) this.levels.set(player, { db: meter, ms });
+      this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
+    }
+  }
+
+  lightingInput(now: number): DjayLightingInput {
+    const players = [1, 2, 3, 4];
+    const decks = players.map(player => {
+      const deck = this.decks.get(player);
+      const transport = deck?.lastTransportMs !== undefined && now - deck.lastTransportMs < signalTimeoutMs ? deck : undefined;
+      const position = transport?.last;
+      const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
+      return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,
+        nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player) ?? null,
+        ...(transport?.observedSections ? { observedSections: transport.observedSections.map(section => ({ ...section })) } : {}) };
+    });
+    return {
+      deckLevelsDb: players.map(player => {
+        const level = this.levels.get(player);
+        return level && now - level.ms < signalTimeoutMs ? level.db : null;
+      }),
+      crossfader: this.crossfader,
+      deck1: { section: decks[0]!.section, nextSection: decks[0]!.nextSection },
+      decks
+    };
+  }
+
+  expire(now: number): void {
+    if (this.lastPacket !== undefined && now - this.lastPacket >= signalTimeoutMs) {
+      this.disconnect();
+      return;
+    }
+    for (const [player, deck] of this.decks) {
+      if (!deck.last || now - deck.last.ms < signalTimeoutMs) continue;
+      this.clearTrack(player, deck, now);
+      this.decks.delete(player);
+    }
+  }
+
+  disconnect(): void {
+    for (const deck of this.decks.values()) clearTimeout(deck.downbeat?.timer);
+    this.decks.clear();
+    this.retained.clear();
+    this.levels.clear();
+    this.lineFaders.clear();
+    this.crossfader = null;
+    this.lastPacket = undefined;
+    this.setStatus('offline');
+  }
+
+  private update(player: number, fields: Map<string, unknown>, ms: number, restored?: RestoredTrack) {
+    let deck = this.decks.get(player) ?? {};
+    const loaded = fields.get('song/loaded');
+    const changedTitle = fields.has('song/title') && label(fields.get('song/title')) !== deck.title;
+    const changedArtist = fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist;
+    const newIdentity = deck.restored && (loaded === 1 || changedTitle || changedArtist);
+    if ((deck.title && changedTitle) || (deck.artist && changedArtist)) deck.album = undefined;
+    if (loaded === 0 || newIdentity) {
+      this.clearTrack(player, deck, ms);
+      deck = { loading: loaded === 0 };
+    }
+    if (loaded === 1) {
+      deck.loading = false;
+    }
+    this.decks.set(player, deck);
+    if (loaded === 0) return;
+    if (fields.size > (fields.has('meter') ? 1 : 0)) deck.lastTransportMs = ms;
+
+    const bar = number(fields.get('playback/bar'));
+    const beat = number(fields.get('playback/beat'));
+    const seconds = number(fields.get('playback/time'));
+    const sample = bar !== null && Number.isInteger(bar) && bar >= 1 && beat !== null && Number.isInteger(beat) &&
+      beat >= 1 && beat <= 4 && seconds !== null && seconds >= 0 ? { bar, beat, seconds, ms } : undefined;
+    const before = deck.last;
+    const oldPosition = deck.positionSeconds;
+    if (seconds !== null && seconds >= 0) deck.positionSeconds = seconds;
+    const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
+      sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
+    const oldPlaying = deck.playing;
+    const previousSection = deck.section;
+    const oldTempo = deck.tempo;
+    const oldKey = deck.key;
+    if (restored && !deck.loading && !newIdentity) {
+      deck.restored = true;
+      deck.artist = label(restored.artist);
+      deck.title = label(restored.title);
+      if (deck.album === undefined && restored.album !== undefined) deck.album = label(restored.album);
+      deck.bpm ??= restored.baseBpm;
+      if (deck.tempo === undefined) deck.tempo = restored.liveBpm;
+      if (deck.key === undefined) deck.key = restored.key;
+      if (restored.duration !== undefined) deck.duration ??= Math.round(restored.duration * 1000);
+    }
+    const playing = fields.get('playback/playing');
+    if (playing === 0 || playing === 1) deck.playing = playing === 1;
+    else if (deck.playing === undefined && before && sample && !seek && sample.seconds > before.seconds) deck.playing = true;
+
+    if (seek) {
+      deck.section = deck.next = undefined;
+    }
+    if (seek || deck.playing === false) {
+      this.cancelDownbeat(deck);
+      deck.sectionChangedAt = deck.peak = undefined;
+    }
+    if (fields.has('playback/segment/type')) {
+      const section = label(fields.get('playback/segment/type'));
+      if (section !== deck.section) {
+        deck.sectionChangedAt = !seek && deck.playing === true && !deck.loading && deck.section && section ? ms : undefined;
+        deck.section = section;
+      }
+    }
+    if (fields.has('playback/segment/upcomingType')) deck.next = label(fields.get('playback/segment/upcomingType'));
+    if (deck.downbeat && ms - deck.downbeat.sample.ms <= cueWindowMs) {
+      deck.downbeat.section = deck.section ?? null;
+      deck.downbeat.next = deck.next ?? null;
+      deck.downbeat.cueOffset = this.cueOffset(deck, deck.downbeat.sample.ms);
+    }
+
+    if (fields.has('playback/bpm')) deck.tempo = positive(fields.get('playback/bpm'));
+    if (fields.has('playback/key')) {
+      const key = number(fields.get('playback/key'));
+      deck.key = key !== null && Number.isInteger(key) && key >= 0 && key <= 23 ? key : null;
+    }
+    const metadata = restored || fields.has('song/artist') || fields.has('song/title') || fields.has('song/album') ||
+      fields.has('song/duration') || fields.has('song/bpm');
+    if (fields.has('song/artist')) deck.artist = label(fields.get('song/artist'));
+    if (fields.has('song/title')) deck.title = label(fields.get('song/title'));
+    if (fields.has('song/album')) deck.album = label(fields.get('song/album'));
+    if (fields.has('song/bpm')) deck.bpm = positive(fields.get('song/bpm'));
+    if (fields.has('song/duration')) {
+      const duration = positive(fields.get('song/duration'));
+      deck.duration = duration === null ? null : Math.round(duration * 1000);
+    }
+    if (deck.loading || (!deck.id && !sample && loaded !== 1)) return;
+
+    if (before && sample && !seek && sample.ms - before.ms <= 250 && oldPlaying === true && deck.playing === true && previousSection) {
+      observeSongSection(deck, Math.round(before.seconds * 1000), Math.round(sample.seconds * 1000), previousSection);
+    }
+
+    const newTrack = !deck.id;
+    if (newTrack) {
+      deck.id = ++this.nextId;
+      this.publish({ type: 'device', version: 2, ms, payload: { player, name: 'djay Pro', active: true } });
+    }
+    if (newTrack || metadata) {
+      this.publish({ type: 'track', version: 2, ms, payload: { player, source: this.source(player, deck), cues: [],
+        artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
+        duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
+    }
+    if (sample) deck.last = sample;
+    if (newTrack || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
+        (!sample && deck.positionSeconds !== undefined && Math.floor(deck.positionSeconds) !== Math.floor(oldPosition ?? -1))) {
+      this.position(player, deck, ms, deck.positionSeconds);
+    }
+    if (seek) {
+      this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: null, trackBeat: null } });
+    }
+    const boundary = sample && before && !seek && (sample.bar !== before.bar || sample.beat !== before.beat);
+    const consecutive = boundary && sample.bar * 4 + sample.beat === before.bar * 4 + before.beat + 1;
+    const previousBeatPeakDb = consecutive ? deck.peak : undefined;
+    if (boundary) deck.peak = undefined;
+    const meter = number(fields.get('meter'));
+    // Samples in the boundary packet belong to the new beat.
+    if (deck.playing === true && deck.last && meter !== null) deck.peak = Math.max(deck.peak ?? meter, meter);
+    if (!boundary || deck.playing !== true) return;
+
+    if (sample.beat !== 1) {
+      this.finishDownbeat(player, deck);
+      this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null, previousBeatPeakDb);
+      return;
+    }
+    this.finishDownbeat(player, deck);
+    deck.downbeat = { sample, section: deck.section ?? null, next: deck.next ?? null, peak: previousBeatPeakDb,
+      cueOffset: this.cueOffset(deck, sample.ms),
+      timer: setTimeout(() => this.finishDownbeat(player, deck), cueWindowMs + 1) };
+  }
+
+  private source(player: number, deck: Deck) { return { id: deck.id!, player, slot: 'djay-osc' }; }
+
+  private clearTrack(player: number, deck: Deck, ms: number) {
+    this.cancelDownbeat(deck);
+    if (!deck.id) return;
+    for (const type of ['track', 'position', 'beat']) this.retained.delete(`${type}:${player}`);
+    if (player === this.leader) this.retained.delete('master:0');
+    this.publish({ type: 'device', version: 2, ms, payload: { player, name: 'djay Pro', active: false } });
+  }
+
+  private position(player: number, deck: Deck, ms: number, seconds?: number) {
+    this.publish({ type: 'position', version: 2, ms, payload: { player, source: this.source(player, deck),
+      positionMs: seconds === undefined ? null : Math.round(seconds * 1000),
+      playbackStatus: deck.playing === true ? 'playing' : deck.playing === false ? 'paused' : 'unknown',
+      ...(deck.tempo === undefined ? {} : { liveBpm: deck.tempo }),
+      ...(deck.key === undefined ? {} : { playbackKey: deck.key }) } });
+  }
+
+  private cancelDownbeat(deck: Deck) {
+    clearTimeout(deck.downbeat?.timer);
+    deck.downbeat = undefined;
+  }
+
+  private finishDownbeat(player: number, deck: Deck) {
+    const downbeat = deck.downbeat;
+    this.cancelDownbeat(deck);
+    if (!downbeat) return;
+    if (deck.sectionChangedAt !== undefined && deck.sectionChangedAt <= downbeat.sample.ms + cueWindowMs) deck.sectionChangedAt = undefined;
+    this.beat(player, deck, downbeat.sample, downbeat.section, downbeat.next, downbeat.peak, downbeat.cueOffset);
+  }
+
+  private cueOffset(deck: Deck, beatMs: number) {
+    if (deck.sectionChangedAt === undefined) return undefined;
+    const offset = deck.sectionChangedAt - beatMs;
+    return Math.abs(offset) <= cueWindowMs ? offset : undefined;
+  }
+
+  private beat(player: number, deck: Deck, sample: Sample, section: string | null, upcomingSection: string | null,
+    previousBeatPeakDb?: number, sectionChangeOffsetMs?: number) {
+    const ms = sample.ms;
+    this.position(player, deck, ms, sample.seconds);
+    if (player === this.leader) {
+      this.publish({ type: 'master', version: 2, ms, payload: { player, beatWithinBar: sample.beat,
+        tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
+    }
+    this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: sample.beat, trackBeat: null,
+      tempo: deck.tempo ?? null, section, upcomingSection,
+      ...(previousBeatPeakDb === undefined ? {} : { previousBeatPeakDb }),
+      ...(sectionChangeOffsetMs === undefined ? {} : { sectionChangeOffsetMs }) } });
+  }
+
+  private publish(event: Event) {
+    const player = event.type === 'master' ? 0 : event.payload.player;
+    const key = `${event.type}:${player}`;
+    if (event.ms >= (this.retained.get(key)?.ms ?? 0)) this.retained.set(key, event);
+    for (const observer of this.observers) observer.event(event);
+  }
+
+  private setStatus(status: SourceStatus) {
+    if (status === this.status) return;
+    this.status = status;
+    for (const observer of this.observers) observer.status(status);
+  }
+}
+
+const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
+const positive = (value: unknown) => (number(value) ?? 0) > 0 ? value as number : null;
+const label = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
+
+function observeSongSection(deck: Deck, startMs: number, endMs: number, kind: string) {
+  if (endMs <= startMs) return;
+  const sections = deck.observedSections ??= [];
+  const last = sections.at(-1);
+  if (last && last.endMs === startMs && last.kind === kind) {
+    last.endMs = endMs;
+    return;
+  }
+  const reported = { startMs, endMs, kind };
+  if (!last || startMs >= last.endMs) {
+    sections.push(reported);
+  } else {
+    // On a second pass keep the covered ranges and replace only the newly observed part.
+    const ranges = sections.flatMap(section => {
+      if (section.endMs <= startMs || section.startMs >= endMs) return [section];
+      const remainder = [];
+      if (section.startMs < startMs) remainder.push({ ...section, endMs: startMs });
+      if (section.endMs > endMs) remainder.push({ ...section, startMs: endMs });
+      return remainder;
+    });
+    ranges.push(reported);
+    ranges.sort((a, b) => a.startMs - b.startMs);
+    deck.observedSections = ranges.reduce<ObservedSongSection[]>((merged, section) => {
+      const previous = merged.at(-1);
+      if (previous?.kind === section.kind && previous.endMs === section.startMs) previous.endMs = section.endMs;
+      else merged.push(section);
+      return merged;
+    }, []);
+  }
+  const observed = deck.observedSections;
+  if (observed.length > 128) observed.splice(0, observed.length - 128);
+}

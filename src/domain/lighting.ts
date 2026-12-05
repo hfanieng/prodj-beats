@@ -8,12 +8,12 @@ export interface ParSpot extends LightOutput {
   id: string;
   side: 'left' | 'right';
 }
-export type LightingPattern = 'fan' | 'groups' | 'all' | 'wash';
+export type LightingPattern = 'fan' | 'groups' | 'all' | 'wash' | 'buildup';
 export interface LightingProfile { stepBeats: number; fadeFraction: number; pulseStrength: number }
 export function lightingProfile(mood: string | null, phrase: string | null, bank: string | null = null): LightingProfile {
   const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
   const breakPhrase = phrase?.startsWith('break');
-  const verse = phrase?.startsWith('verse') || phrase?.startsWith('bridge');
+  const verse = phrase?.startsWith('verse') || phrase?.startsWith('bridge') || phrase === 'groove' || phrase === 'instrumental';
   const base = breakPhrase ? 4 : calm || verse ? 2 : 1;
   // Mood is a structural category, not an audio energy measurement.
   const category = mood?.toLowerCase();
@@ -25,6 +25,8 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 }
 export interface LightingSnapshot {
   dynamics?: { waveform: WaveformEnvelope; positionMs: number; at: number; rate: number; playing: boolean } | null;
+  beatBrightness?: number;
+  cuePalette?: readonly [RGBW, RGBW];
   profile: LightingProfile;
   phraseLevel: number;
   pattern: LightingPattern;
@@ -45,14 +47,20 @@ const isPaused = (deck: DeckState | null) => !!deck && ['paused', 'cued', 'ended
 function selectPattern(phrase: string | null, step: number, beat: number): LightingPattern {
   if (phrase?.startsWith('intro') || phrase?.startsWith('outro')) return 'fan';
   if (phrase?.startsWith('break')) return 'wash';
+  if (phrase === 'buildup') return 'buildup';
+  if (phrase === 'drop') return 'all';
   if (phrase?.startsWith('chorus')) return beat % 2 === 1 ? 'all' : 'groups';
-  if (phrase?.startsWith('verse') || phrase?.startsWith('bridge')) return 'groups';
+  if (phrase?.startsWith('verse') || phrase?.startsWith('bridge') || phrase === 'groove' || phrase === 'instrumental') return 'groups';
   return (['fan', 'groups', 'all'] as const)[Math.floor(step / 16) % 3]!;
 }
 
 function spotIntensity(pattern: LightingPattern, side: ParSpot['side'], index: number, step: number): number {
   if (pattern === 'all') return 1;
   if (pattern === 'wash') return 0.55;
+  if (pattern === 'buildup') {
+    const distanceFromCenter = side === 'left' ? 3 - index : index;
+    return distanceFromCenter <= step % 4 ? 1 : 0;
+  }
   if (pattern === 'groups') {
     // Alternate whole banks, then inner/outer pairs in the following bar.
     const active = Math.floor(step / 4) % 2 === 0
@@ -86,6 +94,8 @@ export class LightingPreview {
   private pattern: LightingPattern = 'fan';
   private palette = phrasePalette(null);
   private paletteSwap = false;
+  private beatBrightness: number | undefined;
+  private cuePalette: LightingSnapshot['cuePalette'];
   private state: LightingSnapshot = this.render(null, null);
 
   apply(event: ProDjLinkEvent, master: MasterEvent | null, deck: DeckState | null): void {
@@ -110,9 +120,13 @@ export class LightingPreview {
       this.frozenAt = null;
       this.palette = phrasePalette(null);
       this.paletteSwap = false;
+      this.beatBrightness = this.cuePalette = undefined;
     }
     const paused = isPaused(deck);
-    if (paused && this.frozenAt === null) this.frozenAt = event.ms;
+    if (paused && this.frozenAt === null) {
+      this.frozenAt = event.ms;
+      this.cuePalette = undefined;
+    }
     // Resume waits for the next real beat; it never invents chase steps.
     if (player !== null && !paused && event.type === 'beat' && event.payload.player === player &&
         event.ms >= this.since && event.ms > this.beatAt && deck?.beat?.updatedAt === event.ms) {
@@ -122,7 +136,13 @@ export class LightingPreview {
         this.beat = null;
         this.beatKey = null;
         this.beatAt = event.ms;
+        this.beatBrightness = this.cuePalette = undefined;
       } else if (key !== this.beatKey) {
+        const peak = event.payload.previousBeatPeakDb;
+        // Use the previous beat over a limited dB range, then smooth beat-to-beat.
+        const level = peak === undefined ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
+        this.beatBrightness = level === undefined || this.beatBrightness === undefined ? level : (this.beatBrightness + level) / 2;
+        this.cuePalette = undefined;
         this.step = event.payload.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : event.payload.trackBeat - 1;
         const phrase = deck?.beat?.phrase;
         const remaining = phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats;
@@ -135,12 +155,15 @@ export class LightingPreview {
         const oldPalette = this.palette;
         const oldSwap = this.paletteSwap;
         if (beat === 1) {
-          this.activePhrase = deck?.beat?.phrase?.kind ?? null;
+          this.activePhrase = sectionKind(deck);
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
           const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
           const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
           this.palette = phrasePalette(this.activePhrase, waveformEnergy(deck?.waveform, position), deck?.structure?.bank ?? null);
           this.paletteSwap = Math.floor(this.step / 16) % 2 === 1;
+          if (event.payload.sectionChangeOffsetMs !== undefined) {
+            this.cuePalette = this.paletteSwap ? [this.palette[1], this.palette[0]] : this.palette;
+          }
         }
         const tempo = event.payload.tempo ?? master?.payload.tempo;
         this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
@@ -172,13 +195,15 @@ export class LightingPreview {
   private render(master: MasterEvent | null, deck: DeckState | null): LightingSnapshot {
     const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
     const paused = isPaused(deck);
-    const phrase = deck?.beat?.phrase?.kind ?? null;
+    const phrase = sectionKind(deck);
     return {
       dynamics: deck?.waveform && deck.positionMs !== null ? {
         waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
         rate: master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1,
         playing: deck.playbackStatus === 'playing'
       } : null,
+      beatBrightness: this.beatBrightness,
+      cuePalette: this.cuePalette,
       profile: this.profile,
       phraseLevel: this.phraseLevel,
       pattern: this.pattern,
@@ -209,6 +234,11 @@ export function barAccent(phrase: string | null, beat: number | null): number {
   return levels[beat - 1]!;
 }
 
+function sectionKind(deck: DeckState | null) {
+  const section = deck?.beat?.section?.toLowerCase();
+  return deck?.beat?.phrase?.kind ?? (section?.replace(/[-_\s]+/g, '') === 'buildup' ? 'buildup' : section ?? null);
+}
+
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
@@ -220,14 +250,19 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const pulse = (1 - state.profile.pulseStrength * Math.min(1, phase)) * Math.max(0, Math.min(1, 2 - phase));
   const dynamics = state.dynamics;
   const position = dynamics ? dynamics.positionMs + (dynamics.playing ? Math.max(0, (frozenAt ?? timeMs) - dynamics.at) * dynamics.rate : 0) : null;
-  const brightness = waveformBrightness(dynamics?.waveform, position);
-  const energy = waveformEnergy(dynamics?.waveform, position);
-  const dynamicsLevel = dynamics?.waveform && position !== null ? brightness * (0.8 + 0.2 * energy) : brightness;
+  const dynamicsLevel = state.beatBrightness ?? (dynamics && position !== null
+    ? waveformBrightness(dynamics.waveform, position) * (0.8 + 0.2 * waveformEnergy(dynamics.waveform, position))
+    : 1);
   const accent = barAccent(state.phrase, state.beatWithinBar);
+  const cueStrength = state.cuePalette ? Math.max(0, 1 - phase * 2) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
     const previous = from[index];
-    const intensity = ((previous?.intensity ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent * dynamicsLevel * state.phraseLevel;
-    const color = target.color.map((channel, c) => (previous?.color[c] ?? 0) * (1 - smooth) + channel * smooth) as unknown as RGBW;
-    return { ...target, color, intensity };
+    const intensity = ((previous?.intensity ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
+    const cueColor = state.cuePalette?.[target.side === 'left' ? 0 : 1];
+    const color = target.color.map((channel, c) => {
+      const base = (previous?.color[c] ?? 0) * (1 - smooth) + channel * smooth;
+      return base * (1 - cueStrength) + (cueColor?.[c] ?? 0) * cueStrength;
+    }) as unknown as RGBW;
+    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel };
   }) };
 }

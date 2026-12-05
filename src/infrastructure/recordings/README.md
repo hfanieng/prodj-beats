@@ -1,4 +1,6 @@
-# Anonymized hardware recording
+# Anonymized protocol recordings
+
+## Pro DJ Link
 
 `master-switch.json` is a selected event-v2 recording from a physical XDJ-XZ
 session on 2026-10-14. It includes the last device/track reports preceding the
@@ -16,3 +18,96 @@ The regression tests add clearly synthetic fault scenarios (duplicate/stale
 reports, loss/reconnect and late assets). Structured bridge diagnostics are
 also synthetic test inputs: this older hardware recording predates that event.
 They are not claimed as captured hardware evidence.
+
+## djay Pro OSC
+
+[`djay-osc-segments.json`](djay-osc-segments.json) contains decoded observations
+from a 150-second live capture on 2026-12-01, with djay Pro 6.0 on macOS sending
+to UDP `127.0.0.1:10000`. The times are relative to the receiver's monotonic
+clock. Track metadata, audio and artwork are omitted. The file preserves the
+order and timing of selected messages and beat samples. Its format is specific
+to the measurement and separate from event-v2 replay.
+
+`npm run dev` starts the OSC recorder with Vite. Point djay's OSC output to
+`127.0.0.1:10000`. The VS Code terminal shows one short `[djay OSC]` line per
+observed beat change per deck. It shows artist and title before the bar and
+beat, then track position, BPM and the latest current and upcoming section when
+available. `Peak` is the maximum reported deck meter value during the preceding
+beat, in the original OSC scale. `XF` shows the latest crossfader value as a
+percentage. `STOP` is logged once per deck on each transition to `playing=0`.
+Once djay confirms a track is loaded and supplies both artist and title, the
+terminal shows one `GELADEN` line for the deck, even while playback is stopped.
+Every five seconds and at shutdown the recorder saves changes to the known
+artist, title, album when available, latest position, duration, base BPM, live BPM and playback key
+for each loaded deck in `.local/djay-osc-tracks.json`. This file is gitignored
+and excluded from HTTP serving. After a restart, a position consistent with
+the saved sample (at most two minutes old) restores names and available values
+in the web deck cards. The terminal marks restored names with `CACHE`. Older
+cache files can still restore names. OSC does not report a stable track ID, so
+a position match is provisional. Fresh track metadata takes precedence. If no
+safe restoration is available, the terminal shows `Trackdaten —` until djay
+sends metadata. If djay has
+not reported BPM, `≈` marks an estimate from consecutive received beats. A section
+change enriches the beat-1 line only when its `type` confirmation arrives within
+±40 ms of the downbeat. The line includes the measured OSC timing offset and the
+lead time from the matching `upcomingType` when available (`—` if unknown).
+The logger holds beat 1 briefly so that confirmations after the downbeat can join
+the same line. When a deck stops, seeks or unloads, the pending lead is cleared.
+The recorder immediately appends one JSON line per UDP
+datagram to `.local/djay-osc.ndjson`, with reception time, elapsed time since
+startup and messages in packet order. The file is local and gitignored. Text
+values under `/song/` are redacted in the file. `Ctrl+C` stops the recorder
+with the dev server. Vite logs a startup error if DigiShow or Protokol already
+holds OSC port `10000`. Protokol can receive Art-Net on port `6454` in parallel.
+
+### Observed OSC addresses
+
+A separate 12-second capture at rest contained 587 UDP datagrams. Each was an
+OSC bundle of 1,088 bytes with timetag `1` (immediately) and 24 `float32`
+messages, roughly 49 bundles and 1,174 messages per second. Each deck `N` from
+1 through 4 contributed these six messages per bundle:
+
+| Address | Observed value |
+| --- | --- |
+| `/djay/turntableN/playback/time` | Track position in seconds |
+| `/djay/turntableN/playback/beat` | Beat within the bar, `1` through `4` during playback |
+| `/djay/turntableN/playback/bar` | Bar number, advanced at the transition from beat `4` to `1` |
+| `/djay/turntableN/playback/phase` | Beat progress, `0` to just below `1` |
+| `/djay/turntableN/playback/barPhase` | Bar progress in beats, `0` to just below `4` |
+| `/djay/mixer/turntableN/meter` | Live channel meter, approximately `−300` to `+0.73` in the samples. The scale reference and measurement point are unverified. |
+
+A 40-second capture with playback, track changes and mixer activity contained
+47,593 messages across 79 distinct addresses. It included 289 standalone
+messages in addition to the periodic bundles. These address groups were observed:
+
+| OSC address prefix | Observed suffixes |
+| --- | --- |
+| `/djay/turntableN/playback/` | `playing` (`float32` 0 or 1), `bpm`, `key`, `segment/type`, `segment/upcomingType` |
+| `/djay/turntableN/song/` | `loaded` (`float32` 0 or 1), `duration`, `bpm`, `key`, `title`, `artist`, `album`, `genre` |
+| `/djay/turntableN/loop/` | `inTime`, `outTime` |
+| `/djay/mixer/` | `crossfader` (`float32` 0 to 1), `turntableN/eq/{low,mid,high}`, `turntableN/filter/position` |
+| `/djay/turntableN/neuralmix/` | `{drums,bass,harmonic,vocals}/{level,audibleVolume,mute,solo}`, `eq/{low,mid,high}` |
+
+Song text fields carried OSC strings. The segment paths carried either a
+string or zero arguments, with the latter observed around a track unload.
+The numeric fields in the table used `float32`. An explicit tempo master,
+on-air state, stable track ID, absolute track beat and full phrase timeline
+were unobserved in these captures.
+
+### Section changes
+
+In the 150-second capture, both segment addresses were observed on deck 1 in
+seven pairs. Within each pair, `segment/upcomingType` announced the following
+section shortly before `segment/type` confirmed the section that was starting.
+To measure lead time, match each upcoming value with the same value in the
+**next** pair's `segment/type`. For the six matched transitions, the measured
+lead was 8.99–36.09 seconds (4–16 bars). The final `Outro` announcement had no
+matching confirmation within the capture window.
+
+All seven section notifications occurred near the change from beat 4 to beat 1.
+For the six matched transitions, `segment/type` arrived approximately 4 ms before
+to 26 ms after the first beat-1 bundle. These are differences between receiver
+timestamps. The measurement did not include audio or lighting output. The
+closest observed transition to the intended build-up/drop test was `Pre-Chorus`
+to `Chorus` with 18.06 seconds of lead and the downbeat at bar 85. The labels
+`Build-up` and `Drop` did not appear in this capture.

@@ -1,0 +1,58 @@
+{
+  "captureDate": "2026-12-01",
+  "software": "djay Pro 6.0 for macOS",
+  "transport": { "protocol": "UDP", "address": "127.0.0.1", "port": 10000 },
+  "durationSeconds": 150,
+  "datagramCount": 7304,
+  "deck": 1,
+  "oscAddresses": {
+    "upcoming": "/djay/turntable1/playback/segment/upcomingType",
+    "current": "/djay/turntable1/playback/segment/type",
+    "beat": "/djay/turntable1/playback/beat",
+    "bar": "/djay/turntable1/playback/bar"
+  },
+  "sectionChanges": [
+    {
+      "upcoming": { "receivedAtSeconds": 16.855950, "value": "Break" },
+      "current": { "receivedAtSeconds": 16.856399, "value": "Chorus" },
+      "lastBeat4Sample": { "receivedAtSeconds": 16.817993, "bar": 52 },
+      "firstBeat1Sample": { "receivedAtSeconds": 16.839916, "bar": 53 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 34.899466, "value": "Instrumental" },
+      "current": { "receivedAtSeconds": 34.899563, "value": "Break" },
+      "lastBeat4Sample": { "receivedAtSeconds": 34.876306, "bar": 60 },
+      "firstBeat1Sample": { "receivedAtSeconds": 34.901160, "bar": 61 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 52.973533, "value": "Pre-Chorus" },
+      "current": { "receivedAtSeconds": 52.973773, "value": "Instrumental" },
+      "lastBeat4Sample": { "receivedAtSeconds": 52.939732, "bar": 68 },
+      "firstBeat1Sample": { "receivedAtSeconds": 52.959567, "bar": 69 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 71.034238, "value": "Chorus" },
+      "current": { "receivedAtSeconds": 71.034558, "value": "Pre-Chorus" },
+      "lastBeat4Sample": { "receivedAtSeconds": 71.009831, "bar": 76 },
+      "firstBeat1Sample": { "receivedAtSeconds": 71.030662, "bar": 77 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 89.099102, "value": "Break" },
+      "current": { "receivedAtSeconds": 89.099205, "value": "Chorus" },
+      "lastBeat4Sample": { "receivedAtSeconds": 89.058021, "bar": 84 },
+      "firstBeat1Sample": { "receivedAtSeconds": 89.077811, "bar": 85 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 125.185108, "value": "Chorus" },
+      "current": { "receivedAtSeconds": 125.185216, "value": "Break" },
+      "lastBeat4Sample": { "receivedAtSeconds": 125.139250, "bar": 100 },
+      "firstBeat1Sample": { "receivedAtSeconds": 125.159025, "bar": 101 }
+    },
+    {
+      "upcoming": { "receivedAtSeconds": 134.175999, "value": "Outro" },
+      "current": { "receivedAtSeconds": 134.176135, "value": "Chorus" },
+      "lastBeat4Sample": { "receivedAtSeconds": 134.159564, "bar": 104 },
+      "firstBeat1Sample": { "receivedAtSeconds": 134.180202, "bar": 105 }
+    }
+  ]
+}

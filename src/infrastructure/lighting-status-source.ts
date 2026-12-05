@@ -5,9 +5,21 @@ const value16 = z.number().int().min(0).max(65535);
 const statusSchema = z.object({
   device: z.string(), address: z.string().nullable(), universe: z.number().int().min(0).max(32767),
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
-  sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().finite().nullable(), error: z.string().nullable(),
+  sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
   lastFrame: z.array(z.object({ id: z.string(), startAddress: z.number().int().min(1).max(505),
-    values: z.tuple([value16, value16, value16, value16]) })).length(8).nullable()
+    values: z.tuple([value16, value16, value16, value16]) })).length(8).nullable(),
+  djayInput: z.object({
+    deckLevelsDb: z.array(z.number().nullable()).length(4),
+    crossfader: z.number().min(0).max(1).nullable(),
+    deck1: z.object({ section: z.string().nullable(), nextSection: z.string().nullable() }),
+    decks: z.array(z.object({
+      bar: z.number().int().positive().nullable(), beat: z.number().int().min(1).max(4).nullable(),
+      section: z.string().nullable(), nextSection: z.string().nullable(), lineFader: z.number().min(0).max(1).nullable(),
+      observedSections: z.array(z.object({
+        startMs: z.number().int().nonnegative(), endMs: z.number().int().positive(), kind: z.string()
+      }).refine(section => section.endMs > section.startMs)).max(128).optional()
+    })).length(4).optional()
+  }).optional()
 });
 
 /** Browser EventSource owns reconnection. No new session or hardware control path. */

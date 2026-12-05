@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { observeSession } from '../application/event-source';
+import { LightingMonitor } from '../application/lighting-monitor';
+import { ProDjLinkSession } from '../application/session';
+import { EventParser } from '../domain/events';
+import { djayKeyLabel } from '../domain/djay-key';
+import { playbackTime } from '../domain/playback-time';
+import { lightingFrame } from '../domain/lighting';
+import { encodeMonitorUniverse } from '../domain/lighting-patch';
+import { liveInputConfig } from '../domain/live-input';
+import { DjayOscEventSource } from './djay-osc-source';
+
+function send(source: DjayOscEventSource, player: number, ms: number, fields: Record<string, unknown>) {
+  source.accept(Object.entries(fields).map(([field, value]) => ({
+    address: `/djay/turntable${player}/${field}`, args: [value]
+  })), ms);
+}
+
+function beat(source: DjayOscEventSource, player: number, ms: number, bar: number, count: number, time: number) {
+  send(source, player, ms, { 'playback/bar': bar, 'playback/beat': count, 'playback/time': time });
+}
+
+test('restores both deck cards from matched cache entries and replaces stale metadata on track change', () => {
+  const source = new DjayOscEventSource(1);
+  const snapshot = new ProDjLinkSession();
+  const stop = observeSession(source, snapshot, () => {}, () => {});
+  const tracks = [
+    { player: 1, title: 'First', artist: 'First artist', duration: 240, baseBpm: 133, liveBpm: 132, key: 1 },
+    { player: 2, title: 'Second', artist: 'Second artist', album: 'Saved album', duration: 200, baseBpm: 142, liveBpm: 133, key: 23 }
+  ];
+  source.accept(tracks.flatMap(({ player }) => Object.entries({ bar: 2, beat: 4, time: 20, playing: 0 })
+    .map(([field, value]) => ({ address: `/djay/turntable${player}/playback/${field}`, args: [value] }))), 1000, tracks);
+  const [first, second] = snapshot.snapshot().decks;
+  assert.equal(first?.track?.album, null);
+  assert.equal(second?.track?.album, 'Saved album');
+  assert.deepEqual([first, second].map(deck => [deck?.track?.artist, deck?.track?.title, deck?.track?.tempo,
+    deck?.liveBpm, djayKeyLabel(deck?.playbackKey), playbackTime(deck!).remainingMs]), [
+    ['First artist', 'First', 133, 132, '8A', 220000], ['Second artist', 'Second', 142, 133, '1A', 180000]
+  ]);
+  send(source, 2, 1020, { 'playback/key': 0, 'playback/bpm': 140, 'playback/time': 30 });
+  assert.equal(snapshot.snapshot().decks[1]?.liveBpm, 140);
+  assert.equal(djayKeyLabel(snapshot.snapshot().decks[1]?.playbackKey), '8B');
+  assert.equal(playbackTime(snapshot.snapshot().decks[1]!).remainingMs, 170000);
+  const joined = new ProDjLinkSession();
+  const leave = observeSession(source, joined, () => {}, () => {});
+  assert.equal(joined.snapshot().decks[1]?.playbackKey, 0);
+  leave();
+  send(source, 2, 1030, { 'song/title': 'Replacement', 'song/loaded': 1 });
+  const replaced = snapshot.snapshot().decks[1]!;
+  assert.equal(replaced.track?.title, 'Replacement');
+  assert.equal(replaced.track?.artist, null);
+  assert.equal(replaced.track?.album, null);
+  assert.equal(replaced.track?.tempo, null);
+  assert.equal(replaced.liveBpm, undefined);
+  assert.equal(replaced.playbackKey, undefined);
+  assert.equal(playbackTime(replaced).remainingMs, null);
+  assert.equal(snapshot.snapshot().decks[0]?.track?.title, 'First');
+  send(source, 2, 1031, { 'song/album': '  New album  ' });
+  assert.equal(snapshot.snapshot().decks[1]?.track?.album, 'New album');
+  assert.deepEqual(snapshot.snapshot().decks[1]?.track?.source, replaced.track?.source);
+  send(source, 2, 1032, { 'song/album': '' });
+  assert.equal(snapshot.snapshot().decks[1]?.track?.album, null);
+  stop();
+});
+
+test('requires a manual lead deck when enabling OSC', () => {
+  assert.deepEqual(liveInputConfig({}), { source: 'prodj-link', leader: null });
+  assert.deepEqual(liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc', PUBLIC_PRODJ_DJAY_LEAD_DECK: '4' }), { source: 'djay-osc', leader: 4 });
+  assert.throws(() => liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc' }), /deck from 1 to 4/);
+});
+
+test('lighting readout reports live deck levels, the mixer and Deck 1 sections independently of beats', () => {
+  const source = new DjayOscEventSource(2);
+  source.accept([
+    { address: '/djay/mixer/turntable1/meter', args: [-8.5] },
+    { address: '/djay/mixer/turntable2/meter', args: [-300] },
+    { address: '/djay/mixer/crossfader', args: [0] },
+    { address: '/djay/mixer/turntable2/lineFader', args: [0.4] }
+  ], 1000);
+  send(source, 1, 1010, { 'playback/playing': 0, 'playback/segment/type': 'Verse', 'playback/segment/upcomingType': 'Chorus' });
+  send(source, 2, 1010, { 'playback/segment/type': 'Drop', 'playback/bar': 5, 'playback/beat': 2, 'playback/time': 9 });
+  const { decks, ...lighting } = source.lightingInput(1010);
+  assert.deepEqual(lighting, {
+    deckLevelsDb: [-8.5, -300, null, null], crossfader: 0, deck1: { section: 'Verse', nextSection: 'Chorus' }
+  });
+  assert.deepEqual(decks?.[1], { bar: 5, beat: 2, section: 'Drop', nextSection: null, lineFader: 0.4 });
+  source.accept([{ address: '/djay/mixer/crossfader', args: [0.75] }], 2000);
+  source.accept([{ address: '/djay/mixer/crossfader', args: [2] }], 2001);
+  send(source, 1, 2400, { 'song/loaded': 0 });
+  assert.deepEqual(source.lightingInput(2500).deckLevelsDb, [null, null, null, null]);
+  assert.deepEqual(source.lightingInput(2500).deck1, { section: null, nextSection: null });
+  assert.equal(source.lightingInput(2500).crossfader, 0.75);
+  source.expire(3900);
+  assert.equal(source.lightingInput(3900).crossfader, null);
+  assert.equal(source.lightingInput(3900).decks?.[1]?.lineFader, null);
+});
+
+test('song structure covers observed playback and leaves seeks and unobserved positions open', () => {
+  const source = new DjayOscEventSource(1);
+  send(source, 1, 1000, { 'playback/playing': 1, 'playback/segment/type': 'Verse', 'playback/bar': 1, 'playback/beat': 2, 'playback/time': 1 });
+  beat(source, 1, 1100, 1, 2, 1.1);
+  send(source, 1, 1200, { 'playback/segment/type': 'Chorus', 'playback/bar': 1, 'playback/beat': 2, 'playback/time': 1.2 });
+  beat(source, 1, 1300, 1, 2, 1.3);
+  send(source, 1, 1400, { 'playback/segment/type': 'Drop', 'playback/bar': 20, 'playback/beat': 2, 'playback/time': 30 });
+  beat(source, 1, 1500, 20, 2, 30.1);
+  send(source, 1, 1600, { 'playback/segment/type': 'Intro', 'playback/bar': 1, 'playback/beat': 1, 'playback/time': 0.9 });
+  beat(source, 1, 1800, 1, 1, 1.05);
+  assert.deepEqual(source.lightingInput(1800).decks?.[0]?.observedSections, [
+    { startMs: 900, endMs: 1050, kind: 'Intro' },
+    { startMs: 1050, endMs: 1200, kind: 'Verse' },
+    { startMs: 1200, endMs: 1300, kind: 'Chorus' },
+    { startMs: 30000, endMs: 30100, kind: 'Drop' }
+  ]);
+  send(source, 1, 1810, { 'song/loaded': 0 });
+  assert.equal(source.lightingInput(1810).decks?.[0]?.observedSections, undefined);
+});
+
+test('only the configured OSC deck advances lighting and its confirmed section shapes Art-Net frames', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(2);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  let now = 0;
+  const frames: Uint8Array[] = [];
+  const monitor = new LightingMonitor(source, { async send(port, data) {
+    assert.equal(port, 0);
+    frames.push(data);
+  }, async close() {} }, () => now);
+
+  for (const player of [1, 2]) {
+    send(source, player, 1000, { 'song/loaded': 1, 'playback/playing': 1, 'playback/bpm': 120,
+      'song/title': `Track ${player}`, 'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5 });
+  }
+  beat(source, 1, 1500, 2, 1, 2);
+  t.mock.timers.tick(41);
+  await monitor.tick();
+  assert.ok(frames.at(-1)?.every((value) => value === 0));
+
+  beat(source, 2, 1510, 2, 1, 2);
+  send(source, 2, 1532, { 'playback/segment/type': 'Chorus', 'playback/segment/upcomingType': 'Outro' });
+  t.mock.timers.tick(41);
+  now += 42;
+  await monitor.tick();
+  const snapshot = session.snapshot();
+  assert.equal(snapshot.lighting.player, 2);
+  assert.equal(snapshot.lighting.phrase, 'chorus');
+  assert.equal(snapshot.decks[1]?.beat?.trackBeat, null);
+  assert.equal(snapshot.decks[1]?.beat?.upcomingSection, 'Outro');
+  assert.ok(frames.at(-1)?.some((value) => value > 0));
+
+  const joined = new ProDjLinkSession();
+  const disconnect = observeSession(source, joined, () => {}, () => {});
+  assert.equal(joined.snapshot().decks[1]?.track?.title, 'Track 2');
+  assert.equal(joined.snapshot().lighting.phrase, 'chorus');
+  disconnect();
+
+  beat(source, 1, 2850, 2, 2, 2.5);
+  source.expire(3032);
+  await monitor.tick();
+  assert.equal(session.snapshot().master, null);
+  assert.equal(session.snapshot().decks[0]?.device?.active, true);
+  assert.ok(frames.at(-1)?.every((value) => value === 0));
+  source.expire(4350);
+  assert.equal(session.snapshot().decks[0]?.device?.active, false);
+  stop();
+  await monitor.close();
+});
+
+test('a stop cancels a pending downbeat and an unload invalidates the track and its assets', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(1);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  send(source, 1, 1000, { 'song/loaded': 1, 'song/title': 'Old', 'playback/playing': 1,
+    'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5 });
+  beat(source, 1, 1500, 2, 1, 2);
+  send(source, 1, 1510, { 'playback/playing': 0 });
+  t.mock.timers.tick(41);
+  assert.equal(session.snapshot().master, null);
+  assert.equal(session.snapshot().decks[0]?.playbackStatus, 'paused');
+  const oldSource = session.snapshot().decks[0]?.track?.source;
+  send(source, 1, 1600, { 'song/loaded': 0 });
+  beat(source, 1, 1610, 2, 1, 2);
+  assert.equal(session.snapshot().decks[0]?.track, null);
+  send(source, 1, 1700, { 'song/title': 'New', 'song/loaded': 1 });
+  assert.notDeepEqual(session.snapshot().decks[0]?.track?.source, oldSource);
+  assert.equal(session.snapshot().decks[0]?.track?.title, 'New');
+  assert.equal(session.snapshot().decks[0]?.beat, null);
+  stop();
+});
+
+test('joining during playback starts at the next observed boundary and seeking clears the previous section', () => {
+  const source = new DjayOscEventSource(3);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  beat(source, 3, 1000, 20, 1, 30);
+  assert.equal(session.snapshot().master, null);
+  send(source, 3, 1100, { 'playback/segment/type': 'Verse' });
+  beat(source, 3, 1500, 20, 2, 30.5);
+  assert.equal(session.snapshot().decks[2]?.beat?.section, 'Verse');
+  beat(source, 3, 1520, 5, 2, 8);
+  assert.equal(session.snapshot().lighting.status, 'waiting');
+  assert.equal(session.snapshot().decks[2]?.beat?.section, undefined);
+  beat(source, 3, 2000, 5, 3, 8.5);
+  assert.equal(session.snapshot().decks[2]?.beat?.beatWithinBar, 3);
+  stop();
+});
+
+test('only actual section changes within the inclusive 40 ms downbeat window emit one cue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const parser = new EventParser();
+  for (const offset of [-41, -40, 0, 40, 41]) {
+    const source = new DjayOscEventSource(1);
+    const events: (number | undefined)[] = [];
+    const stop = source.subscribe({ status() {}, error: assert.fail, event(raw) {
+      const event = parser.parse(raw);
+      if (event.type === 'beat') events.push(event.payload.sectionChangeOffsetMs);
+    } });
+    send(source, 1, 1000, { 'playback/playing': 1, 'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5,
+      'playback/segment/type': 'Buildup', 'playback/segment/upcomingType': 'Drop' });
+    if (offset < 0) send(source, 1, 1500 + offset, { 'playback/segment/type': 'Drop' });
+    beat(source, 1, 1500, 2, 1, 2);
+    if (offset >= 0) send(source, 1, 1500 + offset, { 'playback/segment/type': 'Drop' });
+    t.mock.timers.tick(41);
+    send(source, 1, 1550, { 'playback/segment/type': 'Drop' });
+    beat(source, 1, 2000, 2, 2, 2.5);
+    beat(source, 1, 2500, 2, 3, 3);
+    beat(source, 1, 3000, 2, 4, 3.5);
+    beat(source, 1, 3500, 3, 1, 4);
+    t.mock.timers.tick(41);
+    assert.deepEqual(events, [Math.abs(offset) <= 40 ? offset : undefined, undefined, undefined, undefined, undefined], `offset ${offset}`);
+    stop();
+  }
+});
+
+test('Deck 1 preview and Art-Net share the section, finished-beat peak and finite cue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(1);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  const frames: Uint8Array[] = [];
+  let now = 0;
+  const monitor = new LightingMonitor(source, { async send(_, frame) { frames.push(frame); }, async close() {} }, () => now);
+  const meter = (player: number, ms: number, ...values: number[]) => source.accept(values.map(value => ({
+    address: `/djay/mixer/turntable${player}/meter`, args: [value]
+  })), ms);
+  for (const player of [1, 2]) {
+    send(source, player, 1000, { 'playback/playing': 1, 'playback/bpm': 120,
+      'playback/bar': 1, 'playback/beat': 4, 'playback/time': 1.5, 'playback/segment/type': 'Build-up' });
+  }
+  beat(source, 1, 1500, 2, 1, 2);
+  t.mock.timers.tick(41);
+  assert.equal(session.snapshot().lighting.pattern, 'buildup');
+  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  assert.equal(session.snapshot().lighting.beatBrightness, undefined);
+  beat(source, 1, 2000, 2, 2, 2.5);
+  assert.equal(session.snapshot().lighting.spots.filter(spot => spot.intensity > 0).length, 4);
+  beat(source, 1, 2500, 2, 3, 3);
+  beat(source, 1, 3000, 2, 4, 3.5);
+  meter(1, 3100, -48, -27, -39);
+  meter(2, 3110, 12);
+  send(source, 1, 3480, { 'playback/segment/type': 'Drop' });
+  source.accept([
+    { address: '/djay/turntable1/playback/bar', args: [3] },
+    { address: '/djay/turntable1/playback/beat', args: [1] },
+    { address: '/djay/turntable1/playback/time', args: [4] },
+    { address: '/djay/mixer/turntable1/meter', args: [-6] }
+  ], 3500);
+  t.mock.timers.tick(41);
+  const cue = session.snapshot().lighting;
+  assert.equal(cue.player, 1);
+  assert.equal(cue.pattern, 'all');
+  assert.ok(Math.abs(cue.beatBrightness! - 0.6) < 1e-9);
+  assert.ok(cue.cuePalette);
+  assert.ok(lightingFrame(cue, 3500).spots.every(spot => spot.intensity === cue.beatBrightness));
+  assert.deepEqual(lightingFrame(cue, 3750).spots, lightingFrame({ ...cue, cuePalette: undefined }, 3750).spots);
+  now += 80;
+  await monitor.tick();
+  assert.deepEqual(frames.at(-1), encodeMonitorUniverse(lightingFrame(cue, 3580)));
+
+  const joined = new ProDjLinkSession();
+  const disconnect = observeSession(source, joined, () => {}, () => {});
+  assert.equal(joined.snapshot().lighting.cuePalette, undefined);
+  disconnect();
+  beat(source, 1, 4000, 3, 2, 4.5);
+  assert.equal(session.snapshot().lighting.beatBrightness, 0.8);
+  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  beat(source, 1, 4500, 3, 3, 5);
+  assert.equal(session.snapshot().lighting.beatBrightness, undefined);
+  stop();
+  await monitor.close();
+});

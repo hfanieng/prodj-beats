@@ -16,7 +16,8 @@ test('reduces ProDJ Link events into deck state', () => {
   assert.equal(deckOne?.device?.name, 'XDJ-XZ');
   assert.equal(deckOne?.track?.artist, 'Rammstein');
   assert.equal(deckOne?.beat?.tempo, 129.92);
-  assert.equal(deckOne?.structure?.phrases.length, 7);
+  assert.equal(deckOne?.beat?.trackBeat, 32);
+  assert.equal(deckOne?.structure?.phrases.length, 4);
 });
 
 test('marks a deck active when live player data arrives before a device announcement', () => {
@@ -101,19 +102,20 @@ test('unload, device loss and transport disconnect clear dependent state', () =>
 test('phrase follows absolute beat, including boundary, backwards seek and late structure', () => {
   const session = loadedSession();
   const beat = (trackBeat: number | null, ms: number) => session.applyRaw({ type: 'beat', version: 2, ms,
-    payload: { player: 1, beatWithinBar: 1, trackBeat } });
-  beat(10, later);
+    payload: { player: 1, beatWithinBar: trackBeat === null ? 1 : (trackBeat - 1) % 4 + 1, trackBeat } });
+  beat(8, later);
   assert.equal(deck(session).beat?.phrase?.kind, 'intro');
-  assert.equal(deck(session).beat?.phrase?.progressBeats, 9);
-  beat(11, later + 1);
+  assert.equal(deck(session).beat?.phrase?.progressBeats, 7);
+  beat(9, later + 1);
   assert.equal(deck(session).beat?.phrase?.kind, 'verse_1');
+  assert.equal(deck(session).beat?.phrase?.progressBeats, 0);
   beat(1, later + 2);
   assert.equal(deck(session).beat?.phrase?.progressBeats, 0);
   beat(null, later + 3);
   assert.equal(deck(session).beat?.phrase, null);
   session.disconnect();
   session.applyRaw(fixtureEvents.find((event) => event.type === 'track'));
-  beat(11, later);
+  beat(9, later);
   assert.equal(deck(session).beat?.phrase, null);
   session.applyRaw(fixtureEvents.find((event) => event.type === 'structure'));
   assert.equal(deck(session).beat?.phrase?.kind, 'verse_1');

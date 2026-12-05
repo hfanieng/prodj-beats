@@ -288,3 +288,23 @@ test('bar accents vary gently by phrase and use a neutral fallback', () => {
   assert.equal(barAccent(null, 3), 0.8);
   assert.equal(barAccent('chorus', null), 1);
 });
+
+test('beat peak and waveform brightness both preserve the phrase fade', () => {
+  const { session, emit } = setup();
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 6, kind: 'verse' }, { startBeat: 7, beats: 8, kind: 'chorus' }
+  ] });
+  emit('beat', { player: 1, tempo: 120, beatWithinBar: 1, trackBeat: 5, previousBeatPeakDb: -27 });
+  const state = session.snapshot().lighting;
+  const time = state.animation.at + 225;
+  const dynamics = {
+    waveform: { sampleMs: 100, levels: [0.5], energyLevels: [0.5] },
+    positionMs: 0, at: time, rate: 1, playing: false
+  };
+  const intensity = (sample: typeof state) => lightingFrame(sample, time).spots[0]!.intensity;
+  const unmodulated = intensity({ ...state, phraseLevel: 1, beatBrightness: undefined });
+  assert.ok(unmodulated > 0);
+  assert.ok(Math.abs(state.phraseLevel - 0.8) < 1e-9);
+  assert.ok(Math.abs(intensity({ ...state, dynamics }) / unmodulated - 0.6 * 0.8) < 1e-9);
+  assert.ok(Math.abs(intensity({ ...state, dynamics, beatBrightness: undefined }) / unmodulated - 0.5 * 0.9 * 0.8) < 1e-9);
+});
