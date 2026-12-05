@@ -10,7 +10,7 @@ function lightingHint(input: Reception, osc: boolean) {
     case 'no-leader': return osc ? 'Kein Führungsdeck konfiguriert' : 'Warte auf Tempo-Master';
     case 'paused': return `${lead} pausiert`;
     case 'ready': return `${lead} synchronisiert`;
-    case 'stale': return 'Keine aktuellen Beats';
+    case 'stale': return `${lead} · Keine aktuellen Beats`;
     case 'waiting': return `${lead} · Warte auf Beats`;
   }
 }
@@ -20,6 +20,7 @@ function receptionLabel(input: Reception | undefined, osc: boolean) {
   if (!input.connected) return osc ? 'OSC-Empfänger offline' : 'Bridge offline';
   if (input.stale) return 'Empfang unterbrochen';
   if (input.receiving) return 'Datenempfang aktiv';
+  if (input.decks.length) return 'Geräte erkannt · warte auf Status oder Beats';
   return osc ? 'Empfänger wartet auf OSC' : 'Bridge wartet auf Daten';
 }
 
@@ -37,7 +38,8 @@ function ViewLinks({ source }: { source: ViewSource }) {
 function SourceCard({ source, input }: { source: LiveSource; input?: Reception }) {
   const osc = source === 'djay-osc';
   const tone = !input ? 'waiting' : !input.connected || input.stale ? 'offline'
-    : input.receiving ? 'live' : 'waiting';
+    : input.ready && input.lighting === 'ready' ? 'live'
+    : input.receiving || input.decks.length ? 'partial' : 'waiting';
   const decks = input?.decks ?? [];
   return <article class="source-card">
     <h2>{sourceNames[source]}</h2>
@@ -45,11 +47,11 @@ function SourceCard({ source, input }: { source: LiveSource; input?: Reception }
     <dl class="source-readiness" aria-live="polite" aria-atomic="true">
       <div>
         <dt>Decks</dt>
-        <dd>{!input ? 'Status unbekannt' : input.ready ? 'Bereit' : decks.length ? 'Warte auf Deckdaten' : 'Keine Decks erkannt'}</dd>
+        <dd class={input?.ready ? 'signal-live' : undefined}>{!input ? 'Status unbekannt' : input.ready ? 'Bereit' : decks.length ? 'Warte auf Deckdaten' : 'Keine Decks erkannt'}</dd>
       </div>
       <div>
         <dt>Lighting</dt>
-        <dd>{input ? lightingHint(input, osc) : 'Status unbekannt'}</dd>
+        <dd class={input?.lighting === 'ready' ? 'signal-live' : undefined}>{input ? lightingHint(input, osc) : 'Status unbekannt'}</dd>
       </div>
     </dl>
     {decks.length > 0 && <ul class="source-decks">{decks.map(deck =>

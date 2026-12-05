@@ -86,7 +86,9 @@ its image. Phrases use `startBeat` and `beats`; phrase progress is derived
 centrally by the TypeScript domain.
 
 New connections receive the retained current deck state before subsequent
-live events. Track changes/device loss discard dependent retained data.
+live events. These initial v2 envelopes carry `restored: true` and the connection
+timestamp. The source overview waits for a fresh beat before indicating sync.
+Track changes/device loss discard dependent retained data.
 Version 1 recordings need explicit migration because their beat field was
 ambiguous. See the developer notes for the full contract.
 

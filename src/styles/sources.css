@@ -54,7 +54,8 @@
   background: currentColor;
 }
 
-.signal-live { color: var(--color-accent); }
+.source-overview .signal-live { color: var(--color-accent); }
+.signal-partial { color: var(--color-accent-warm); }
 .signal-offline { color: var(--color-danger); }
 .source-readiness { margin: 24px 0; }
 .source-readiness div {
@@ -85,7 +86,7 @@
 }
 
 .source-links a:hover { border-color: currentColor; }
-.source-links a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.source-links a:focus { outline: 3px solid currentColor; outline-offset: 3px; }
 .source-links a span { font-size: 1.25rem; }
 .source-demo {
   display: flex;
@@ -108,7 +109,7 @@
 .source-output { margin: 6px 0 20px; color: var(--color-text-subtle); }
 .source-output strong { margin-right: 4px; }
 .source-output a { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 4px; }
-.source-output a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.source-output a:focus { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 @media (max-width: 700px) {
   .source-grid { grid-template-columns: 1fr; }
