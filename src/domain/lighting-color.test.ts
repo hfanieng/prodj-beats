@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { phrasePalette, lightingBankStyle } from './lighting-color';
+import { phrasePalette, phraseColors, lightingBankStyle } from './lighting-color';
 import { prepareWaveform, waveformEnergy } from './waveform';
 import { ProDjLinkSession } from '../application/session';
 import { lightingFrame, lightingProfile } from './lighting';
@@ -157,11 +157,40 @@ test('chorus accent is stronger than the verse inside the bank; mood controls sp
 });
 
 
-test('default phrases distribute strong primary colors across both banks', () => {
+test('default phrases provide distinct base and accent colors', () => {
   const dominant = (color: readonly number[], channel: number) => color[channel]! > 0.85 && color.filter((_, index) => index < 3 && index !== channel).every(value => value < 0.15);
   for (const [phrase, first, second] of [['intro', 2, 1], ['verse-1', 1, 2], ['break', 0, 2], ['chorus', -1, 0]] as const) {
     const colors = phrasePalette(phrase);
     if (first >= 0) assert.ok(dominant(colors[0], first), phrase);
     assert.ok(dominant(colors[1], second), phrase);
   }
+});
+
+test('phrase geometry follows physical order from L1 through R4 within each bank', () => {
+  const palette = phrasePalette('verse-1', 0.5, 'cool');
+  const [base, accent] = palette;
+  for (const kind of ['intro', 'outro']) assert.deepEqual(phraseColors(kind, palette), Array(8).fill(base));
+  const verse = phraseColors('verse-1', palette);
+  assert.deepEqual(verse, [...verse].reverse());
+  assert.deepEqual(verse[0], base);
+  assert.deepEqual(verse[3], accent);
+  assert.equal(new Set(verse.map(c => c.join())).size, 4);
+  const bridge = phraseColors('bridge', palette);
+  assert.deepEqual(bridge[0], base);
+  assert.deepEqual(bridge[7], accent);
+  assert.equal(new Set(bridge.map(c => c.join())).size, 8);
+  assert.deepEqual(phraseColors('chorus', palette), [base, accent, base, accent, accent, base, accent, base]);
+  const wash = phraseColors('break', palette);
+  assert.ok(wash.every(c => c[3] === 0.12));
+  assert.deepEqual(wash, Array(8).fill(wash[0]));
+});
+
+test('mood softens or strengthens saturation within the same bank', () => {
+  const spread = (mood: string) => {
+    const rgb = phrasePalette('verse', 0.5, 'subtle', mood)[0].slice(0, 3);
+    return Math.max(...rgb) - Math.min(...rgb);
+  };
+  assert.ok(spread('LOW') < spread('mid'));
+  assert.ok(spread('high') > spread('mid'));
+  assert.equal(spread('unknown'), spread('mid'));
 });

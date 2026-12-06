@@ -96,8 +96,7 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - Acht virtuelle RGBW-Spots: links und rechts je vier, synchron zum Tempo-Master.
 - Effektive Lighting-Bank mit Herkunft: Player / ProDJ Link oder SQLite-Cache,
   einschließlich ursprünglicher Player-Bank.
-- Optionale Art-Net-Ausgabe mit Senderstatus; die GUI zeigt per SSE bis zu 30 Hz
-  die Farben und 16-Bit-/Grob-/Fein-Werte desselben gesendeten Frames.
+- Optionale Art-Net-Ausgabe mit gemeinsamem Senderstatus und Farbanzeige je Spot.
 - Verbundene Geräte und deren vom Netzwerk gemeldete Adressen.
 - Aufklappbare Verbindungsdiagnose: Bridge-Adapter, Playernummer, Statussenden
   und Empfang von Ankündigungen, Status, Beats und Metadaten.
@@ -192,7 +191,7 @@ Blackout. Ein UDP-Fehler stoppt weitere Showtec-Sendeversuche bis zum Neustart;
 bei Netzwerkausfall oder hartem Prozessabbruch ist Blackout nicht garantiert.
 
 Die GUI liest den tatsächlichen Senderstatus über den bestehenden Dev-Server:
-deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Framezähler und Fehler
+deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Status und Fehler
 gehören zum Live-Sender; Replay im Browser aktiviert oder steuert ihn nicht.
 UDP-Erfolg bestätigt keinen Empfang am Controller. Der statische Build enthält
 keinen Sender und meldet dessen Status als nicht verfügbar.
@@ -205,24 +204,27 @@ Warmweiß wird nur angenähert; eine gemessene LED-/Display-Farbkalibrierung ist
 damit nicht gegeben. Die Hardware-Werte werden durch die Bildschirmumrechnung
 nicht verändert.
 
-Unter jedem Spot stehen die zuletzt erfolgreich per UDP gesendeten **TX16-Werte
-R/G/B/W (0–65535)**. Sie werden aus den gesendeten DMX-Bytes zurückgelesen, nicht
-aus der aktuellen Browseranimation geschätzt. Darunter stehen je Farbe die
-zugehörigen **Grob/Fein-Bytes (je 0–255)**, zum Beispiel `16905` und `66/9`.
-Diese zusätzliche Anzeige verändert keine Ausgabewerte. Der bestehende Dev-Server
-überträgt vollständige Sender-Snapshots über SSE unter
-`/api/lighting-output/events` mit bis zu 30 Hz. Bei aktiver Live-Ausgabe zeigen
-Spotfarben und Kanalwerte denselben erfolgreich gesendeten Frame. Langsame
-Browser behalten nur den neuesten ausstehenden Stand; alte Frames werden nicht
-aufgestaut. Nach Verbindungsverlust wird der Senderstatus als nicht verfügbar
-angezeigt; der Browser verbindet sich automatisch neu. Ohne Hardware-Frame und
-im Replay bleibt die gemeinsame Software-Vorschau aktiv. Browser-Replay steuert
-den Live-Sender nicht, auch nicht bei einfacher Wiedergabegeschwindigkeit.
-Der JSON-Snapshot unter `/api/lighting-output` bleibt für Diagnosen erhalten.
-Vor dem ersten erfolgreichen Hardware-Senden stehen Striche; bei Fehlern bleiben
-die letzten Werte mit Fehlerstatus sichtbar. Auch im Browser-Replay beschreiben
-diese Werte ausschließlich den separaten Live-Sender. UDP-Erfolg ist weiterhin
-keine Bestätigung des physischen Leuchtenzustands.
+Vier gleich breite Ringe zeigen von außen nach innen die Intensität von Rot,
+Grün, Blau und Warmweiß. Jeder Farbbogen beginnt oben und wächst im Uhrzeigersinn
+proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
+des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
+DMX-Startadresse erscheint die Mischung dieser vier Kanäle. Sind alle aus,
+bleibt die Mitte schwarz.
+Darunter steht die Kennung L1–L4 oder R1–R4. Analyse und Art-Net-Ausgabe
+stehen rechts auf 20 % der verfügbaren Breite. Bis einschließlich 1100 Pixel
+Fensterbreite erscheinen sie unter der Vorschau. Unter „Track“ steht der Titel
+der Tempoquelle oder des konfigurierten djay-Führungsdecks. Fehlt der Titel,
+erscheint ein Gedankenstrich.
+Entspricht die Vorschau der Art-Net-Quelle, stammen die Farben aus der letzten
+erfolgreichen UDP-Ausgabe. Ohne gesendete Werte, bei einer anderen Quelle und
+im Replay zeigt die Oberfläche die berechnete Vorschau. Der gemeinsame
+Senderstatus bleibt sichtbar. Replay steuert den Live-Sender nicht.
+
+Für Diagnosen liefert `/api/lighting-output` weiterhin die 16-Bit-Kanalwerte
+und den Framezähler. Der Browser erhält den Senderstatus über
+`/api/lighting-output/events` per SSE mit bis zu 30 Hz. Für langsame Clients
+bleibt nur der neueste ausstehende Stand erhalten. Bei Verbindungsverlust
+verbindet sich der Browser automatisch neu.
 
 Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
 Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
@@ -291,22 +293,33 @@ Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importi
 nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
 Caches den gemeinsamen Dev-Prozess neu starten. Siehe [Cache-Format und Import](data/README.md).
 
-Die acht virtuellen RGB-PAR-Spots ergänzen die Track-Anzeige um:
+Die acht virtuellen RGBW-PAR-Spots ergänzen die Track-Anzeige um:
 
 - **Fanning:** gespiegelte Lichtfolgen mit Hin- und Rücklauf.
 - **Weiche Überblendungen:** Farben und Helligkeiten wechseln fließend zwischen
   den Beat-Ereignissen; die musikalische Phrase bestimmt die Farbpalette.
 - **Beat-Pulse:** Helligkeitsimpulse im Mastertempo: Beat 1 ist betont, Beat 3 je nach Phrase leicht hervorgehoben. Intro, Outro und Break bleiben gleichmäßiger als Strophe und Chorus. Das sind Taktakzente, keine Erkennung von Kick oder Snare.
 
-Die Phrase steuert die Musterwahl:
+Die Lichtfläche reicht von L1 links außen über L4 und R1 in der Mitte bis R4
+rechts außen. Die Bank liefert Grund- und Akzentfarbe. Auf Beat 1 übernimmt
+die Vorschau Änderungen an Phrase, Bank, Mood und Energie. Neue Farben
+blenden über zwei Beats ein, unabhängig von den Bewegungsschritten.
+Die Farbseiten bleiben auch über Beat 16 hinaus stabil. Mood beeinflusst
+Geschwindigkeit und Sättigung, die verfügbare Energie auch Farbe und Helligkeit.
 
-| Phrase | Lichtmuster |
+| Phrase | Farbverteilung und Bewegung |
 | --- | --- |
-| Intro / Outro | Gespiegeltes Fanning mit Hin- und Rücklauf. |
-| Verse / Bridge | Wechsel zwischen linker und rechter Vierergruppe sowie inneren und äußeren Spot-Paaren. |
-| Chorus | Lebhafte Wechsel zwischen allen acht Spots und Gruppen. |
-| Break | Gedämpfter Wash über alle acht Spots. |
-| Andere oder fehlende Phrase | Wechsel zwischen Fanning, Gruppen und allen Spots alle vier Takte anhand der empfangenen Beats. |
+| Intro / Outro | Einheitliche Grundfarbe mit gespiegeltem Lauflicht. |
+| Verse | Gespiegelter Verlauf von der Grundfarbe außen zur Akzentfarbe in der Mitte. Die Helligkeit wechselt zwischen Gruppen und Spot-Paaren. |
+| Bridge | Durchgehender Verlauf von L1 bis R4 mit Gruppenwechseln. |
+| Break | Ruhige Fläche aus beiden Farben mit 12 % Warmweiß im Farbmix. |
+| Chorus / Drop | Gespiegelt abwechselnde Farben. Auf Beat 1 mischen L4 und R1 kurz bis zu 32 % Warmweiß bei. Im Chorus wechseln alle Spots und Gruppen, im Drop leuchten alle zusammen. |
+| Buildup | Gespiegelter Verlauf, der sich von der Mitte nach außen aufbaut. |
+| Andere oder fehlende Phrase | Gespiegelter Verlauf. Das Bewegungsmuster wechselt alle vier Takte zwischen Lauflicht, Gruppen und allen Spots. |
+
+Die Warmweißanteile gelten vor dem Dimmen. Das [Lighting-Replay](http://localhost:4325/lighting/?source=replay)
+zeigt Intro, Strophe, Break und Chorus mit synthetischen Daten. Neu laden
+startet den Durchlauf erneut. Die Art-Net-Quelle bleibt dabei unverändert.
 
 #### Adaptive Effektgeschwindigkeit
 
@@ -340,8 +353,7 @@ fortzusetzen. Pause hält den Effekt; Master- und Trackwechsel setzen ihn bis zu
 nächsten passenden Beat zurück. Bei Verbindungsverlust werden die Spots dunkel.
 
 Das gemeinsame Lichtmodell verwendet normalisierte RGBW-Werte (Warmweiß) und
-einen logischen Dimmer mit Fließkommapräzision. Die bestehenden Paletten nutzen
-weiter RGB; Warmweiß bleibt dort zunächst 0. Das reine Ape-Labs-Fixture-Profil
+einen logischen Dimmer mit Fließkommapräzision. Das reine Ape-Labs-Fixture-Profil
 für den **8-Kanal-/16-Bit-Modus** erzeugt acht Bytes in der Reihenfolge Rot grob/fein,
 Blau grob/fein, Grün grob/fein, Warmweiß grob/fein gemäß der
 [Herstellerbelegung](https://apelabs.com/de/manual/maxi/dmx.html).
@@ -374,8 +386,7 @@ ARTNET aktivieren und Universe 0 wählen. Die acht Profile belegen:
 | R4 | 57 | 57–64 |
 
 Jedes Paket enthält 512 Kanalwerte; 65–512 bleiben 0. Protokol zeigt die einzelnen
-8-Bit-Bytes, nicht automatisch den zusammengesetzten 16-Bit-Farbwert. Warmweiß
-bleibt bei den bisherigen RGB-Paletten 0. Ohne Sync und bei Verbindungsverlust
+8-Bit-Bytes, nicht automatisch den zusammengesetzten 16-Bit-Farbwert. Ohne Sync und bei Verbindungsverlust
 werden Nullwerte gesendet. Fehlende weitere Beats lassen den letzten Puls ausklingen;
 Pause hält entsprechend der gemeinsamen Lighting-Logik den Zustand.
 Beim geordneten Beenden wird ein abschließendes Nullpaket gesendet.
@@ -465,8 +476,8 @@ Auch bei fehlenden Daten kannst du **Decks** (`/decks/`) oder **Lighting**
 (`/lighting/`) öffnen. Die URL hält die Auswahl je Tab fest
 (`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`).
 Der bisherige Link `/?source=replay` öffnet die Deck-Demo.
-Die Art-Net-Quelle bleibt serverseitig konfiguriert. In Lighting gehören die
-TX16-Werte immer zum angezeigten Sender, auch bei einer anderen Vorschau.
+Die Art-Net-Quelle bleibt serverseitig konfiguriert. Die Lighting-Ansicht nennt
+Vorschau und Art-Net-Quelle getrennt.
 
 **Art-Net auf der Startseite.** Quelle, konfiguriertes Ziel und UDP-Versand
 stehen getrennt von den Antworten der Netzwerkgeräte. Bei gesetzter
@@ -568,8 +579,7 @@ device and loaded track, the interface shows:
 - Eight virtual RGBW spots: four on each side, synchronised to the tempo master.
 - Effective lighting bank with its origin: player / ProDJ Link or SQLite cache,
   retaining the original player bank.
-- Optional Art-Net output with sender status; SSE updates the GUI at up to 30 Hz
-  with colors and 16-bit/coarse/fine values from the same transmitted frame.
+- Optional Art-Net output with shared sender status and a colour display per spot.
 - Connected devices and their network-reported addresses.
 - Expandable connection diagnostics: bridge adapter, player number, own status
   sending and reception of announcements, status, beats and metadata.
@@ -662,7 +672,7 @@ produce blackout. A UDP error stops further Showtec sends until restart.
 Network failure or abrupt process termination cannot guarantee blackout.
 
 The GUI reads actual sender status from the existing development server:
-disabled, ready, UDP sent, error or closed. Frame counts and errors describe the
+disabled, ready, UDP sent, error or closed. Status and errors describe the
 live sender; browser replay neither activates nor controls it. UDP success does
 not confirm controller receipt. Static builds contain no sender and show its
 status as unavailable.
@@ -674,23 +684,25 @@ then converts the resulting linear levels to sRGB for display. Warm white is an
 approximation, not a measured LED/display calibration. This display conversion
 does not change hardware values.
 
-Each spot shows the last successfully UDP-sent **TX16 R/G/B/W values
-(0–65535)**, decoded from transmitted DMX bytes rather than estimated from the
-browser animation. Below each color, **coarse/fine bytes (0–255 each)** provide a
-direct comparison with Protokol, for example `16905` and `66/9`. This additional
-display does not change output values. The existing development server streams
-complete sender snapshots via SSE at `/api/lighting-output/events`, up to 30 Hz.
-During live hardware output, spot colors and channel values use the same
-successfully sent frame. Slow clients retain only the latest pending snapshot;
-old frames do not accumulate. A disconnected stream clears sender status and
-reconnects automatically. Without hardware frames, and during replay, the shared
-software preview remains active. Browser replay never controls the live sender,
-including replay at normal speed. The JSON snapshot at `/api/lighting-output`
-remains available for diagnostics.
-Dashes indicate no successful hardware send yet; errors retain
-the last successful values alongside error status. Browser replay still shows
-the separate live sender's values. UDP success does not confirm physical fixture
-state.
+Four equal-width rings show red, green, blue and warm white intensity from
+the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
+in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
+The remaining arc stays dark grey. The centre behind the DMX
+start address shows the mix of all four channels and turns black when all
+are off. The spot label (L1–L4 or R1–R4) sits underneath. Analysis and Art-Net
+output occupy the rightmost 20% of the available width. At viewport widths
+of 1100 pixels or less, they appear below the preview. The Track row shows
+the title from the tempo source or the configured djay lead deck. A dash
+indicates that the title is unavailable.
+When the preview matches the Art-Net source, colours come from the last
+successful UDP send. Without a sent frame, when previewing another source
+or during replay, the browser shows the software preview. The shared sender
+status remains visible. Replay never controls the live sender.
+
+For diagnostics, `/api/lighting-output` still provides the 16-bit channel
+values and frame count. The browser receives sender updates via SSE at
+`/api/lighting-output/events` at up to 30 Hz. Slow clients retain only the
+latest pending snapshot. The browser reconnects automatically after a disconnect.
 
 For `default` or unknown banks, phrases retain the established color pairs:
 blue and green for intro/outro, yellow and red for chorus,
@@ -755,7 +767,7 @@ still latch on beat 1. Runtime access opens only the cache read-only, without
 importing or accessing original databases. Restart the shared dev process after
 creating the cache for the first time. See [cache format and import](data/README.md).
 
-The eight virtual RGB-PAR spots complement the track display with:
+The eight virtual RGBW-PAR spots complement the track display with:
 
 - **Fanning:** mirrored light sequences travelling out and back.
 - **Smooth fades:** colors and brightness blend between beat events; the musical
@@ -763,15 +775,26 @@ The eight virtual RGB-PAR spots complement the track display with:
 - **Beat pulses:** brightness pulses at the master tempo, with a stronger accent
   on beat 1.
 
-The phrase determines the pattern:
+The rig runs from L1 on the far left through L4 and R1 at the centre to R4
+on the far right. The bank supplies the base and accent colours. Phrase,
+bank, mood and palette energy changes take effect on beat one. Colours fade
+over two beats independently of movement steps and keep their positions
+across beat 16. Mood shapes speed and saturation. Available energy also
+affects colour and brightness.
 
-| Phrase | Lighting pattern |
+| Phrase | Colour distribution and movement |
 | --- | --- |
-| Intro / Outro | Mirrored fanning travelling out and back. |
-| Verse / Bridge | Exchanges between the left and right banks of four, then inner and outer spot pairs. |
-| Chorus | Lively exchanges between all eight spots and groups. |
-| Break | A subdued wash across all eight spots. |
-| Other or missing phrase | Rotate between fanning, groups and all spots every four bars using received beats. |
+| Intro / outro | Mirrored chase in one base colour. |
+| Verse | Mirrored gradient from the base at the edges to the accent in the centre. Brightness alternates between groups and pairs. |
+| Bridge | Continuous gradient from L1 to R4 with group exchanges. |
+| Break | Soft wash mixing both colours with 12% warm white. |
+| Chorus / drop | Alternating mirrored colours. L4 and R1 briefly mix in up to 32% warm white on beat one. The chorus alternates groups and the full rig. The drop lights all spots together. |
+| Buildup | Mirrored gradient spreading from the centre outwards. |
+| Other or missing phrase | Mirrored gradient. Movement cycles through chase, groups and the full rig every four bars. |
+
+Warm white proportions apply before dimming. The [lighting replay](http://localhost:4325/lighting/?source=replay)
+shows a synthetic intro, verse, break and chorus. Reload to repeat the sequence.
+The selected Art-Net source stays unchanged.
 
 #### Adaptive effect speed
 
@@ -804,8 +827,7 @@ master and track changes reset it until the next matching beat. A lost connectio
 turns the spots dark.
 
 The shared lighting model uses normalized RGBW values (warm white) and a logical
-dimmer with floating-point precision. Existing palettes still use RGB with warm
-white set to 0. The pure Ape Labs **8-channel/16-bit fixture profile** encodes eight
+dimmer with floating-point precision. The pure Ape Labs **8-channel/16-bit fixture profile** encodes eight
 bytes in red coarse/fine, blue coarse/fine, green coarse/fine, warm white coarse/fine
 order according to the [manufacturer mapping](https://apelabs.com/de/manual/maxi/dmx.html).
 The logical and master dimmers scale all four colors before final quantization;
@@ -826,8 +848,7 @@ The destination is fixed to **127.0.0.1:6454**, Art-Net **Universe 0**. Enable A
 in Hexler Protokol and select Universe 0. Fixtures L1–L4 start at **1, 9, 17, 25**;
 R1–R4 start at **33, 41, 49, 57**, each using eight channels. Packets contain 512
 channel values; channels 65–512 remain zero. Protokol displays individual 8-bit
-bytes rather than automatically combining them into 16-bit colors. Existing RGB
-palettes leave warm white at zero. Waiting for sync and transport loss output
+bytes rather than automatically combining them into 16-bit colors. Waiting for sync and transport loss output
 blackout. Missing beats fade the last pulse; pause holds the shared lighting state.
 Orderly shutdown sends a final zero frame.
 
@@ -913,8 +934,8 @@ OSC independently. Open **Decks** (`/decks/`) or **Lighting** (`/lighting/`)
 even while waiting for data. Each tab keeps its selection in the URL using
 `?source=prodj-link`, `?source=djay-osc` or `?source=replay`. The original
 `/?source=replay` link opens the deck demo. Art-Net follows the server setting.
-TX16 values always belong to the indicated sender, even when previewing
-another source. For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+The lighting view identifies the preview and Art-Net source separately.
+For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
 **Art-Net on the landing page.** Source, configured destination and UDP transmission
 are shown separately from discovered devices. With `ARTNET_LOCAL_ADDRESS` set,

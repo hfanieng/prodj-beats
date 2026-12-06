@@ -4,7 +4,7 @@ import DeckSongStructure from './DeckSongStructure';
 import { CachedEventSource } from '../application/cached-event-source';
 import ConnectionDiagnostics from './ConnectionDiagnostics';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { connectedDevices, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
+import { connectedDevices, lightingTempoDeck, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
 import { playbackTime, formatTime } from '../domain/playback-time';
 import type { MixerEvent } from '../domain/events';
 import type { DeckState } from '../domain/deck';
@@ -63,7 +63,7 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
         {navigation}
         <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
           timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
-          selection={selection} overview={overview} leadDeck={leader} />
+          selection={selection} overview={overview} tempoDeck={lightingTempoDeck(snapshot, osc ? leader : undefined)} />
       </>
     );
   }

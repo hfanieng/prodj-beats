@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barAccent, lightingFrame, lightingProfile } from './lighting';
+import { decodeMonitorUniverse, encodeMonitorUniverse } from './lighting-patch';
 import { ProDjLinkSession } from '../application/session';
 
 const source = { id: 10, player: 1, slot: 'USB_SLOT' };
@@ -307,4 +308,53 @@ test('beat peak and waveform brightness both preserve the phrase fade', () => {
   assert.ok(Math.abs(state.phraseLevel - 0.8) < 1e-9);
   assert.ok(Math.abs(intensity({ ...state, dynamics }) / unmodulated - 0.6 * 0.8) < 1e-9);
   assert.ok(Math.abs(intensity({ ...state, dynamics, beatBrightness: undefined }) / unmodulated - 0.5 * 0.9 * 0.8) < 1e-9);
+});
+
+test('a long verse keeps its mirrored colours across beat 17 while the dimmers move', () => {
+  const { session, emit, beat } = setup();
+  structure(emit, 'verse-1');
+  beat(1, 1);
+  const first = session.snapshot().lighting.spots.map(spot => spot.color);
+  for (let n = 2; n <= 33; n++) {
+    beat((n - 1) % 4 + 1, n);
+    assert.deepEqual(session.snapshot().lighting.spots.map(spot => spot.color), first);
+  }
+  assert.deepEqual(first, [...first].reverse());
+  assert.notDeepEqual(first[0], first[3]);
+});
+
+test('a two-beat colour fade continues through the next movement step', () => {
+  const { session, emit } = setup();
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 4, kind: 'intro' }, { startBeat: 5, beats: 8, kind: 'chorus' }
+  ] });
+  const send = (n: number) => session.applyRaw({ type: 'beat', version: 2, ms: n * 500,
+    payload: { player: 1, tempo: 120, beatWithinBar: (n - 1) % 4 + 1, trackBeat: n } }).lighting;
+  const initial = send(1).spots[0]!.color;
+  const change = send(5);
+  const target = change.spots[0]!.color;
+  assert.notDeepEqual(initial, target);
+  assert.deepEqual(lightingFrame(change, 2500).spots[0]!.color, initial);
+  const next = send(6);
+  assert.deepEqual(lightingFrame(next, 3000).spots[0]!.color, initial.map((v, i) => (v + target[i]!) / 2));
+  assert.deepEqual(lightingFrame(next, 3500).spots[0]!.color, target);
+});
+
+test('warm white reaches the patched centre pair briefly on downbeats and the full wash in a break', () => {
+  for (const kind of ['chorus', 'drop', 'break', 'verse-1']) {
+    const { session, emit, beat } = setup();
+    structure(emit, kind);
+    beat(1, 1);
+    const state = session.snapshot().lighting;
+    const white = (phase: number) => decodeMonitorUniverse(encodeMonitorUniverse(
+      lightingFrame(state, state.animation.at + phase * state.animation.duration)
+    )).filter(spot => spot.values[3] > 0).map(spot => spot.id);
+    if (kind === 'break') {
+      assert.deepEqual(white(0.65), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
+    } else {
+      assert.deepEqual(white(0.3), kind === 'verse-1' ? [] : ['L4', 'R1']);
+      assert.deepEqual(white(0.9), []);
+    }
+    assert.deepEqual(white(3), []);
+  }
 });

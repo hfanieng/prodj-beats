@@ -168,8 +168,6 @@ h2 {
   margin-top: 0;
 }
 
-.deck-card.lighting-panel { min-height: 140px; }
-
 .players-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -521,8 +519,62 @@ h2 {
 .diagnostic-warning { color: #fac46b; font-size: 0.85rem; }
 .diagnostic-interfaces { padding-left: 1.2rem; font-size: 0.8rem; overflow-wrap: anywhere; }
 
-.lighting-panel { gap: 16px; }
-.lighting-source { margin: 0; color: var(--color-text-muted); font-size: 0.85rem; }
+body:has(.lighting-layout) { min-height: 100vh; }
+
+.lighting-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20%;
+  align-items: start;
+  gap: 16px;
+}
+
+.lighting-panel, .lighting-diagnostics {
+  min-width: 0;
+  min-height: 0;
+  gap: 16px;
+}
+
+.lighting-diagnostics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lighting-diagnostics section + section {
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.lighting-diagnostics header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.lighting-diagnostics dl { display: grid; gap: 6px; margin: 12px 0 0; }
+.lighting-diagnostics dl > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.lighting-diagnostics dt { color: var(--color-text-subtle); }
+.lighting-diagnostics dd { margin: 0; text-align: right; font-weight: 600; }
+.lighting-diagnostics p { margin-top: 12px; }
+.lighting-error { color: var(--color-danger); }
+
+@media (min-width: 1101px) and (max-width: 1280px) {
+  .lighting-diagnostics { padding-inline: 12px; }
+}
+
+@media (max-width: 1100px) {
+  .lighting-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  .lighting-diagnostics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .lighting-diagnostics section + section { border-top: 0; padding-top: 0; }
+}
 .lighting-input {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -559,11 +611,30 @@ h2 {
 .lighting-bank h3 { margin: 0 0 12px; font-size: 0.85rem; }
 .lighting-spots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .lighting-spot { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 0.8rem; }
-.lighting-lens { width: clamp(28px, 4vw, 64px); aspect-ratio: 1; border-radius: 50%; border: 5px solid #39434c; background: var(--spot-color); }
-.lighting-spot[data-lit="true"] .lighting-lens { box-shadow: 0 0 20px var(--spot-color); border-color: #65737b; }
-.lighting-values { margin: 0; font-size: 0.7rem; font-variant-numeric: tabular-nums; }
-.lighting-values > div { display: flex; gap: 4px; justify-content: space-between; }
-.lighting-values dt { color: var(--color-text-muted); }
-.lighting-values dd { display: flex; flex-direction: column; margin: 0; min-width: 7ch; text-align: right; }
-.lighting-bytes { color: var(--color-text-muted); }
+.lighting-lens {
+  display: grid;
+  place-items: center;
+  width: min(100%, 8rem);
+  aspect-ratio: 1;
+}
+
+.lighting-lens svg, .lighting-center { grid-area: 1 / 1; }
+.lighting-lens svg { display: block; width: 100%; height: 100%; }
+.lighting-center {
+  display: grid;
+  place-items: center;
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--spot-color);
+  color: var(--primitive-white);
+  text-shadow: 0 0 2px black, 0 0 4px black;
+  font-size: clamp(0.9rem, 1.2vw, 1.15rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+@supports (color: contrast-color(black)) {
+  .lighting-center { color: contrast-color(var(--spot-color)); text-shadow: none; }
+}
 @media (max-width: 520px) { .lighting-rig { grid-template-columns: 1fr; gap: 24px; } }

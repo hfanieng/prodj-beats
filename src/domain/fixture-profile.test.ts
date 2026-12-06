@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16, apeLabsPreviewRgb, splitDmx16 } from './fixture-profile';
-import type { RGBW } from './light-output';
+import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16, apeLabsPreviewValues, apeLabsSpotPreview } from './fixture-profile';
+import type { LightOutput, RGBW } from './light-output';
 import { lightingFrame, type LightingSnapshot } from './lighting';
 import { observeSession, type EventSource } from '../application/event-source';
 import { ProDjLinkSession } from '../application/session';
@@ -9,27 +9,19 @@ import { ReplayEventSource } from '../infrastructure/event-sources';
 import { fixtureEvents } from '../infrastructure/fixtures';
 import { encodeMonitorUniverse, decodeMonitorUniverse } from './lighting-patch';
 
-test('TX16 display splits zero, fine-byte carry, example and full scale into coarse/fine', () => {
-  for (const [value, bytes] of [[0, [0, 0]], [1, [0, 1]], [255, [0, 255]], [256, [1, 0]], [16905, [66, 9]], [65535, [255, 255]]] as const) {
-    assert.deepEqual(splitDmx16(value), bytes);
-  }
-  for (let value = 0; value <= 65535; value++) {
-    const [coarse, fine] = splitDmx16(value);
-    assert.ok(coarse >= 0 && coarse <= 255 && fine >= 0 && fine <= 255);
-    assert.equal(coarse * 256 + fine, value);
-  }
-  for (const value of [-1, 65536, 0.5, NaN, Infinity]) assert.throws(() => splitDmx16(value), RangeError);
+test('the lighting preview patch assigns the first DMX channel of each eight-channel spot', () => {
+  const fixtures = decodeMonitorUniverse(new Uint8Array(512));
+  assert.deepEqual(fixtures.map(({ id, startAddress }) => [id, startAddress]), [
+    ['L1', 1], ['L2', 9], ['L3', 17], ['L4', 25],
+    ['R1', 33], ['R2', 41], ['R3', 49], ['R4', 57]
+  ]);
 });
 
-test('display byte pairs match the unchanged RGBW encoder in fixture channel order', () => {
-  const light = { color: [0.125, 0.5, 0.75, 1] as const, intensity: 0.6 };
-  const data = encodeApeLabsRgbw16(light);
-  const before = data.slice();
-  decodeApeLabsRgbw16(data).forEach((value, index) => {
-    const [coarse, fine] = APE_LABS_RGBW_16.channels[index]!;
-    assert.deepEqual(splitDmx16(value), [data[coarse!]!, data[fine!]!]);
-  });
-  assert.deepEqual(data, before);
+test('fixture encoding and decoding preserve every 16-bit level', () => {
+  for (let value = 0; value <= 65535; value++) {
+    const data = encodeApeLabsRgbw16({ color: [1, 0, 0, 0], intensity: value / 65535 });
+    assert.equal(decodeApeLabsRgbw16(data)[0], value);
+  }
 });
 
 test('Ape Labs 16-bit profile isolates R, G, B and warm white in manufacturer channel order', () => {
@@ -84,7 +76,7 @@ test('shared lighting interpolation preserves fractional RGBW values through fix
   const spot = { id: 'L1', side: 'left' as const, color: [1, 0.5, 0.25, 1] as const, intensity: 1 };
   const state: LightingSnapshot = {
     phraseLevel: 1, profile: { stepBeats: 1, fadeFraction: 0.45, pulseStrength: 1 }, pattern: 'wash', status: 'synced', player: 1, tempo: 120, phrase: null, beatWithinBar: 1,
-    spots: [spot], animation: { from: [{ ...spot, color: [0, 0, 0, 0] }], at: 0, duration: 500, frozenAt: null, transitionAt: 0, transitionDuration: 225 }
+    spots: [spot], animation: { from: [1], colorFade: { from: [[0, 0, 0, 0]], at: 0, duration: 225 }, at: 0, duration: 500, frozenAt: null, transitionAt: 0, transitionDuration: 225 }
   };
   const frame = lightingFrame(state, 112.5).spots[0]!;
   assert.deepEqual(frame.color, [0.5, 0.25, 0.125, 0.5]);
@@ -104,7 +96,23 @@ test('profile decoding preserves R/B/G/W coarse-fine routing and exact 16-bit va
   }
 });
 
+test('dark spots have four inactive rings and a black address background', () => {
+  assert.deepEqual(apeLabsSpotPreview([0, 0, 0, 0]), { center: [0, 0, 0], levels: [0, 0, 0, 0] });
+});
+
+test('ring lengths use each linear 16-bit channel independently of the mixed display colour', () => {
+  assert.deepEqual(apeLabsSpotPreview([65535, 32768, 0, 65535]), {
+    center: [255, 255, 211],
+    levels: [1, 32768 / 65535, 0, 1]
+  });
+  assert.deepEqual(apeLabsSpotPreview([1, 16384, 49151, 65534]).levels,
+    [1 / 65535, 16384 / 65535, 49151 / 65535, 65534 / 65535]);
+  const dimmed = apeLabsPreviewValues({ color: [1, 0.5, 0, 0], intensity: 0.5 });
+  assert.deepEqual(apeLabsSpotPreview(dimmed).levels, [32768 / 65535, 16384 / 65535, 0, 0]);
+});
+
 test('preview uses encoded fixture levels once, with sRGB transfer, clipping and warm-white approximation', () => {
+  const apeLabsPreviewRgb = (light: LightOutput) => apeLabsSpotPreview(apeLabsPreviewValues(light)).center;
   assert.deepEqual(apeLabsPreviewRgb({ color: [1, 0.5, 0.25, 0], intensity: 1 }), [255, 188, 137]);
   assert.deepEqual(apeLabsPreviewRgb({ color: [1, 0, 0, 0], intensity: 0.5 }), [188, 0, 0]);
   assert.deepEqual(apeLabsPreviewRgb({ color: [0, 1, 0, 0], intensity: 1 }), [0, 255, 0]);
@@ -121,7 +129,7 @@ test('live and replay share identical profile colors and decoded fixture output 
     const stop = observeSession(source, new ProDjLinkSession(), snapshot => {
       if (!snapshot.lastEvent) return;
       const frame = lightingFrame(snapshot.lighting, snapshot.lastEvent.ms + 100);
-      frames.push({ colors: frame.spots.map(apeLabsPreviewRgb), sent: decodeMonitorUniverse(encodeMonitorUniverse(frame)) });
+      frames.push({ colors: frame.spots.map(spot => apeLabsSpotPreview(apeLabsPreviewValues(spot))), sent: decodeMonitorUniverse(encodeMonitorUniverse(frame)) });
     }, () => {});
     stop();
     return frames;

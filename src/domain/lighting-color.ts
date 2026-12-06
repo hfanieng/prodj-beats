@@ -22,7 +22,7 @@ export function lightingBankStyle(bank: string | null | undefined): Readonly<Ban
 }
 
 /** Phrase colors; energy can shift each hue by at most eight degrees. */
-export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null): readonly [RGBW, RGBW] {
+export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null, mood: string | null = null): readonly [RGBW, RGBW] {
   const style = lightingBankStyle(bank);
   const chorus = phrase?.startsWith('chorus');
   const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
@@ -36,7 +36,9 @@ export function phrasePalette(phrase: string | null, energy = 0.5, bank: string 
     : phrase?.startsWith('chorus') ? [rgb(255, 220, 20), rgb(255, 0, 0)]
     : phrase?.startsWith('break') ? [rgb(255, 0, 0), rgb(0, 30, 255)]
     : [rgb(0, 230, 30), rgb(0, 30, 255)];
-  const phraseSaturation = style.palette ? (chorus ? 1 : breakPhrase ? 0.7 : calm ? 0.85 : 0.9) : 1;
+  const category = mood?.toLowerCase();
+  const moodSaturation = category === 'low' ? 0.85 : category === 'high' ? 1.08 : 1;
+  const phraseSaturation = moodSaturation * (style.palette ? (chorus ? 1 : breakPhrase ? 0.7 : calm ? 0.85 : 0.9) : 1);
   const level = Number.isFinite(energy) ? Math.max(0, Math.min(1, energy)) : 0.5;
   if (level === 0.5 && style.saturation === 1 && phraseSaturation === 1) return pair;
   return pair.map(color => adaptColor(color, level, style, phraseSaturation)) as unknown as readonly [RGBW, RGBW];
@@ -51,4 +53,27 @@ function adaptColor([r, g, b]: RGBW, energy: number, style: Readonly<BankStyle>,
   const sector = Math.floor(hue / 60);
   const values = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][sector]!;
   return [values[0]! + offset, values[1]! + offset, values[2]! + offset, 0];
+}
+
+export function mixColor(a: RGBW, b: RGBW, amount: number): RGBW {
+  const mix = (i: number) => a[i]! * (1 - amount) + b[i]! * amount;
+  return [mix(0), mix(1), mix(2), mix(3)];
+}
+
+export const WARM_WHITE: RGBW = [0, 0, 0, 1];
+
+/** Physical order L1 … L4, R1 … R4. Movement controls the dimmers independently. */
+export function phraseColors(phrase: string | null, palette: readonly [RGBW, RGBW]): RGBW[] {
+  const [base, accent] = palette;
+  if (phrase?.startsWith('intro') || phrase?.startsWith('outro')) return Array(8).fill(base);
+  if (phrase?.startsWith('break')) {
+    const wash = mixColor(mixColor(base, accent, 0.5), WARM_WHITE, 0.12);
+    return Array(8).fill(wash);
+  }
+  return Array.from({ length: 8 }, (_, index) => {
+    const inward = Math.min(index, 7 - index);
+    if (phrase?.startsWith('chorus') || phrase === 'drop') return inward % 2 ? accent : base;
+    if (phrase?.startsWith('bridge')) return mixColor(base, accent, index / 7);
+    return mixColor(base, accent, inward / 3);
+  });
 }

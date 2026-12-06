@@ -1,5 +1,5 @@
 import { waveformBrightness, waveformEnergy, type WaveformEnvelope } from './waveform';
-import { phrasePalette, lightingBankStyle } from './lighting-color';
+import { phrasePalette, phraseColors, lightingBankStyle, mixColor, WARM_WHITE } from './lighting-color';
 import type { DeckState } from './deck';
 import type { MasterEvent, ProDjLinkEvent } from './events';
 
@@ -26,7 +26,8 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 export interface LightingSnapshot {
   dynamics?: { waveform: WaveformEnvelope; positionMs: number; at: number; rate: number; playing: boolean } | null;
   beatBrightness?: number;
-  cuePalette?: readonly [RGBW, RGBW];
+  sectionCue?: boolean;
+  centerAccent?: boolean;
   profile: LightingProfile;
   phraseLevel: number;
   pattern: LightingPattern;
@@ -36,7 +37,15 @@ export interface LightingSnapshot {
   phrase: string | null;
   beatWithinBar: number | null;
   spots: ParSpot[];
-  animation: { from: ParSpot[]; at: number; duration: number; frozenAt: number | null; transitionAt: number; transitionDuration: number };
+  animation: {
+    from: number[];
+    colorFade?: { from: RGBW[]; at: number; duration: number };
+    at: number;
+    duration: number;
+    frozenAt: number | null;
+    transitionAt: number;
+    transitionDuration: number;
+  };
 }
 
 const DARK: RGBW = [0, 0, 0, 0];
@@ -80,7 +89,7 @@ export class LightingPreview {
   private beatAt = -1;
   private beatKey: string | null = null;
   private beat: number | null = null;
-  private from: ParSpot[] = [];
+  private from: number[] = [];
   private duration = 500;
   private frozenAt: number | null = null;
   private step = 0;
@@ -92,14 +101,13 @@ export class LightingPreview {
   private effectStep = -1;
   private profileOrigin = 0;
   private pattern: LightingPattern = 'fan';
-  private palette = phrasePalette(null);
-  private paletteSwap = false;
+  private colors = phraseColors(null, phrasePalette(null));
+  private colorFade: LightingSnapshot['animation']['colorFade'];
   private beatBrightness: number | undefined;
-  private cuePalette: LightingSnapshot['cuePalette'];
+  private sectionCue = false;
   private state: LightingSnapshot = this.render(null, null);
 
   apply(event: ProDjLinkEvent, master: MasterEvent | null, deck: DeckState | null): void {
-    const previousFrame = lightingFrame(this.state, event.ms);
     const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
     const source = deck?.track ? JSON.stringify(deck.track.source) : null;
     if (player !== this.player || source !== this.source) {
@@ -118,14 +126,15 @@ export class LightingPreview {
       this.effectStep = -1;
       this.profileOrigin = 0;
       this.frozenAt = null;
-      this.palette = phrasePalette(null);
-      this.paletteSwap = false;
-      this.beatBrightness = this.cuePalette = undefined;
+      this.colors = phraseColors(null, phrasePalette(null));
+      this.colorFade = undefined;
+      this.beatBrightness = undefined;
+      this.sectionCue = false;
     }
     const paused = isPaused(deck);
     if (paused && this.frozenAt === null) {
       this.frozenAt = event.ms;
-      this.cuePalette = undefined;
+      this.sectionCue = false;
     }
     // Resume waits for the next real beat; it never invents chase steps.
     if (player !== null && !paused && event.type === 'beat' && event.payload.player === player &&
@@ -136,13 +145,14 @@ export class LightingPreview {
         this.beat = null;
         this.beatKey = null;
         this.beatAt = event.ms;
-        this.beatBrightness = this.cuePalette = undefined;
+        this.beatBrightness = undefined;
+        this.sectionCue = false;
       } else if (key !== this.beatKey) {
         const peak = event.payload.previousBeatPeakDb;
         // Use the previous beat over a limited dB range, then smooth beat-to-beat.
         const level = peak === undefined ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
         this.beatBrightness = level === undefined || this.beatBrightness === undefined ? level : (this.beatBrightness + level) / 2;
-        this.cuePalette = undefined;
+        this.sectionCue = false;
         this.step = event.payload.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : event.payload.trackBeat - 1;
         const phrase = deck?.beat?.phrase;
         const remaining = phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats;
@@ -152,33 +162,34 @@ export class LightingPreview {
           ? 0.7 + 0.3 * (remaining - 1) / 3 : 1;
         const oldProfile = this.profile;
         const oldPhrase = this.activePhrase;
-        const oldPalette = this.palette;
-        const oldSwap = this.paletteSwap;
+        const tempo = event.payload.tempo ?? master?.payload.tempo;
+        this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
         if (beat === 1) {
           this.activePhrase = sectionKind(deck);
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
           const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
           const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
-          this.palette = phrasePalette(this.activePhrase, waveformEnergy(deck?.waveform, position), deck?.structure?.bank ?? null);
-          this.paletteSwap = Math.floor(this.step / 16) % 2 === 1;
-          if (event.payload.sectionChangeOffsetMs !== undefined) {
-            this.cuePalette = this.paletteSwap ? [this.palette[1], this.palette[0]] : this.palette;
+          const palette = phrasePalette(this.activePhrase, waveformEnergy(deck?.waveform, position),
+            deck?.structure?.bank, deck?.structure?.mood);
+          const colors = phraseColors(this.activePhrase, palette);
+          // Keep the colour fade running across movement steps, even for temporarily dark spots.
+          if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
+            this.colorFade = this.beat === null ? undefined : {
+              from: lightingFrame(this.state, event.ms).spots.map(spot => spot.color),
+              at: event.ms, duration: this.duration * 2
+            };
+            this.colors = colors;
           }
+          this.sectionCue = event.payload.sectionChangeOffsetMs !== undefined;
         }
-        const tempo = event.payload.tempo ?? master?.payload.tempo;
-        this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);
-        const colorChanged = oldSwap !== this.paletteSwap || JSON.stringify(oldPalette) !== JSON.stringify(this.palette);
         if (profileChanged) this.profileOrigin = this.step;
         const effectStep = Math.max(0, Math.floor((this.step - this.profileOrigin) / this.profile.stepBeats));
-        if (effectStep !== this.effectStep || profileChanged || colorChanged) {
-          this.from = this.effectStep < 0 ? previousFrame.spots : this.state.spots.map((spot, index) => ({
-            ...spot, color: previousFrame.spots[index]?.color ?? spot.color
-          }));
+        if (effectStep !== this.effectStep || profileChanged) {
+          this.from = this.effectStep < 0 ? [] : this.state.spots.map(spot => spot.intensity);
           this.effectStep = effectStep;
           this.transitionAt = event.ms;
           this.transitionDuration = this.duration * this.profile.stepBeats * this.profile.fadeFraction;
-          if (colorChanged) this.transitionDuration = Math.max(this.transitionDuration, this.duration * 2);
           this.pattern = selectPattern(this.activePhrase, this.step, effectStep % 4 + 1);
         }
         this.frozenAt = null;
@@ -203,7 +214,8 @@ export class LightingPreview {
         playing: deck.playbackStatus === 'playing'
       } : null,
       beatBrightness: this.beatBrightness,
-      cuePalette: this.cuePalette,
+      sectionCue: this.sectionCue,
+      centerAccent: this.beat === 1 && (!!this.activePhrase?.startsWith('chorus') || this.activePhrase === 'drop'),
       profile: this.profile,
       phraseLevel: this.phraseLevel,
       pattern: this.pattern,
@@ -212,11 +224,11 @@ export class LightingPreview {
       tempo: player === null ? null : master?.payload.tempo ?? null,
       phrase,
       beatWithinBar: this.beat,
-      animation: { from: this.from, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
+      animation: { from: this.from, colorFade: this.colorFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
       spots: (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => {
-        const color = this.palette[(side === 'right') !== this.paletteSwap ? 1 : 0];
+        const color = this.colors[(side === 'left' ? 0 : 4) + index]!;
         const intensity = player !== null && this.beat !== null ? spotIntensity(this.pattern, side, index, Math.max(0, this.effectStep)) : 0;
-        return { id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side, color: intensity > 0 ? color : DARK, intensity };
+        return { id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side, color, intensity };
       }))
     };
   }
@@ -239,30 +251,34 @@ function sectionKind(deck: DeckState | null) {
   return deck?.beat?.phrase?.kind ?? (section?.replace(/[-_\s]+/g, '') === 'buildup' ? 'buildup' : section ?? null);
 }
 
+function fade(elapsed: number, duration: number): number {
+  const t = Math.max(0, Math.min(1, elapsed / duration));
+  return t * t * (3 - 2 * t);
+}
+
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
   if (state.status === 'waiting') return { ...state, spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
-  const { from, at, duration, frozenAt } = state.animation;
-  const phase = Math.max(0, ((frozenAt ?? timeMs) - at) / duration);
-  const blend = Math.max(0, Math.min(1, ((frozenAt ?? timeMs) - state.animation.transitionAt) / state.animation.transitionDuration));
-  const smooth = blend * blend * (3 - 2 * blend);
+  const { from, colorFade, at, duration, frozenAt, transitionAt, transitionDuration } = state.animation;
+  const now = frozenAt ?? timeMs;
+  const phase = Math.max(0, (now - at) / duration);
+  const smooth = fade(now - transitionAt, transitionDuration);
+  const colorBlend = colorFade ? fade(now - colorFade.at, colorFade.duration) : 1;
   const pulse = (1 - state.profile.pulseStrength * Math.min(1, phase)) * Math.max(0, Math.min(1, 2 - phase));
   const dynamics = state.dynamics;
-  const position = dynamics ? dynamics.positionMs + (dynamics.playing ? Math.max(0, (frozenAt ?? timeMs) - dynamics.at) * dynamics.rate : 0) : null;
+  const position = dynamics ? dynamics.positionMs + (dynamics.playing ? Math.max(0, now - dynamics.at) * dynamics.rate : 0) : null;
   const dynamicsLevel = state.beatBrightness ?? (dynamics && position !== null
     ? waveformBrightness(dynamics.waveform, position) * (0.8 + 0.2 * waveformEnergy(dynamics.waveform, position))
     : 1);
   const accent = barAccent(state.phrase, state.beatWithinBar);
-  const cueStrength = state.cuePalette ? Math.max(0, 1 - phase * 2) : 0;
+  const cueStrength = state.sectionCue ? Math.max(0, 1 - phase * 2) : 0;
+  // Short warm-white accent on L4/R1, with a soft attack and release within beat one.
+  const white = state.centerAccent ? 0.32 * fade(phase, 0.12) * (1 - fade(phase - 0.12, 0.68)) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
-    const previous = from[index];
-    const intensity = ((previous?.intensity ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
-    const cueColor = state.cuePalette?.[target.side === 'left' ? 0 : 1];
-    const color = target.color.map((channel, c) => {
-      const base = (previous?.color[c] ?? 0) * (1 - smooth) + channel * smooth;
-      return base * (1 - cueStrength) + (cueColor?.[c] ?? 0) * cueStrength;
-    }) as unknown as RGBW;
+    const intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
+    let color = colorFade && colorBlend < 1 ? mixColor(colorFade.from[index]!, target.color, colorBlend) : target.color;
+    if (white && (index === 3 || index === 4)) color = mixColor(color, WARM_WHITE, white);
     return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel };
   }) };
 }
