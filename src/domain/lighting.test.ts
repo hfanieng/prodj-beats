@@ -340,21 +340,45 @@ test('a two-beat colour fade continues through the next movement step', () => {
   assert.deepEqual(lightingFrame(next, 3500).spots[0]!.color, target);
 });
 
-test('warm white reaches the patched centre pair briefly on downbeats and the full wash in a break', () => {
-  for (const kind of ['chorus', 'drop', 'break', 'verse-1']) {
+test('chorus and drop accent successive mirrored pairs on beats one and three', () => {
+  for (const kind of ['chorus', 'drop']) {
     const { session, emit, beat } = setup();
     structure(emit, kind);
-    beat(1, 1);
-    const state = session.snapshot().lighting;
-    const white = (phase: number) => decodeMonitorUniverse(encodeMonitorUniverse(
-      lightingFrame(state, state.animation.at + phase * state.animation.duration)
-    )).filter(spot => spot.values[3] > 0).map(spot => spot.id);
-    if (kind === 'break') {
-      assert.deepEqual(white(0.65), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
-    } else {
-      assert.deepEqual(white(0.3), kind === 'verse-1' ? [] : ['L4', 'R1']);
-      assert.deepEqual(white(0.9), []);
+    const pairs = [['L4', 'R1'], ['L3', 'R2'], ['L2', 'R3'], ['L1', 'R4']];
+    for (let n = 1; n <= 8; n++) {
+      beat((n - 1) % 4 + 1, n);
+      const state = session.snapshot().lighting;
+      const frame = lightingFrame(state, state.animation.at + 0.55 * state.animation.duration);
+      const white = decodeMonitorUniverse(encodeMonitorUniverse(frame)).filter(spot => spot.values[3] > 0);
+      assert.deepEqual(white.map(spot => spot.id), n % 2 ? pairs[(n - 1) / 2] : []);
+      assert.ok(white.every(spot => spot.values[3] > 0.6 * 65535 && spot.values.slice(0, 3).every(v => v === 0)));
+      assert.ok(encodeMonitorUniverse(lightingFrame(state, state.animation.at + 3 * state.animation.duration)).every(v => v === 0));
     }
-    assert.deepEqual(white(3), []);
+  }
+});
+
+test('every patched spot keeps RGB and white exclusive through phrase changes and beat accents', () => {
+  const { session, emit } = setup();
+  const kinds = ['intro', 'verse-1', 'break', 'chorus', 'bridge', 'drop', 'outro'];
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid',
+    phrases: kinds.map((kind, index) => ({ kind, startBeat: 1 + index * 8, beats: 8 })) });
+  for (const [index, kind] of kinds.entries()) {
+    const litWhite = new Set<string>();
+    for (let beat = 0; beat < 8; beat++) {
+      const n = index * 8 + beat + 1;
+      const state = session.applyRaw({ type: 'beat', version: 2, ms: n * 500,
+        payload: { player: 1, tempo: 120, beatWithinBar: beat % 4 + 1, trackBeat: n } }).lighting;
+      for (let ms = 0; ms < 500; ms += 10) {
+        const frame = lightingFrame(state, n * 500 + ms);
+        for (const { id, values: [r, g, b, w] } of decodeMonitorUniverse(encodeMonitorUniverse(frame))) {
+          if (!w) continue;
+          assert.equal(r + g + b, 0, `${kind}, beat ${n}, ${ms} ms, ${id}`);
+          if (beat >= 2) litWhite.add(id);
+        }
+      }
+    }
+    if (kind === 'break') assert.equal(litWhite.size, 8);
+    if (kind === 'intro' || kind === 'outro') assert.deepEqual([...litWhite].sort(), ['L2', 'R3']);
+    if (kind === 'verse-1' || kind === 'bridge') assert.deepEqual([...litWhite].sort(), ['L3', 'R2']);
   }
 });

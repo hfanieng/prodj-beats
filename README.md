@@ -208,7 +208,7 @@ Vier gleich breite Ringe zeigen von außen nach innen die Intensität von Rot,
 Grün, Blau und Warmweiß. Jeder Farbbogen beginnt oben und wächst im Uhrzeigersinn
 proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
 des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
-DMX-Startadresse erscheint die Mischung dieser vier Kanäle. Sind alle aus,
+DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
 Darunter steht die Kennung L1–L4 oder R1–R4. Analyse und Art-Net-Ausgabe
 stehen rechts auf 20 % der verfügbaren Breite. Bis einschließlich 1100 Pixel
@@ -220,6 +220,14 @@ erfolgreichen UDP-Ausgabe. Ohne gesendete Werte, bei einer anderen Quelle und
 im Replay zeigt die Oberfläche die berechnete Vorschau. Der gemeinsame
 Senderstatus bleibt sichtbar. Replay steuert den Live-Sender nicht.
 
+Bei Pro DJ Link zeigt das Peakmeter „Song-Energie“ unter den Spots die Energie
+an der aktuellen Trackposition des Tempo-Masters. Der grüne Balken zeigt die
+über zwei Sekunden geglättete Energie. Der weiße Strich markiert die höchste
+Waveform-Spitze der letzten 300 ms. Die Skala bezieht sich auf die maximale
+Waveform-Höhe und erlaubt keine Aussage über den Live-Pegel am Mixer in dB.
+Bei Pause bleibt der Wert an der Trackposition stehen. Fehlen Waveform oder
+Position, bleibt die Anzeige leer.
+
 Für Diagnosen liefert `/api/lighting-output` weiterhin die 16-Bit-Kanalwerte
 und den Framezähler. Der Browser erhält den Senderstatus über
 `/api/lighting-output/events` per SSE mit bis zu 30 Hz. Für langsame Clients
@@ -228,7 +236,7 @@ verbindet sich der Browser automatisch neu.
 
 Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
 Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
-Strophe beziehungsweise unbekannte Phrase Grün und Blau. Beide Bänke wechseln ihre Farbrollen alle vier Takte auf Beat 1.
+Strophe beziehungsweise unbekannte Phrase Grün und Blau. Die Phrase bestimmt die räumliche Verteilung.
 Eine separate, über zwei Sekunden geglättete Waveform-Energie steuert Sättigung
 und eine auf ±8 Grad begrenzte Farbtonverschiebung; sie moduliert zudem die
 dynamische Helligkeit dezent. Bei einer bekannten direkt anschließenden Phrase
@@ -309,15 +317,20 @@ Geschwindigkeit und Sättigung, die verfügbare Energie auch Farbe und Helligkei
 
 | Phrase | Farbverteilung und Bewegung |
 | --- | --- |
-| Intro / Outro | Einheitliche Grundfarbe mit gespiegeltem Lauflicht. |
-| Verse | Gespiegelter Verlauf von der Grundfarbe außen zur Akzentfarbe in der Mitte. Die Helligkeit wechselt zwischen Gruppen und Spot-Paaren. |
-| Bridge | Durchgehender Verlauf von L1 bis R4 mit Gruppenwechseln. |
-| Break | Ruhige Fläche aus beiden Farben mit 12 % Warmweiß im Farbmix. |
-| Chorus / Drop | Gespiegelt abwechselnde Farben. Auf Beat 1 mischen L4 und R1 kurz bis zu 32 % Warmweiß bei. Im Chorus wechseln alle Spots und Gruppen, im Drop leuchten alle zusammen. |
+| Intro / Outro | Gespiegeltes Lauflicht in der Grundfarbe. L2 und R3 leuchten beim Durchlauf sanft warmweiß (35 % vor dem Dimmen). |
+| Verse | Gespiegelter Farbverlauf mit Gruppenwechseln. L3 und R2 übernehmen Warmweiß abhängig von der Song-Energie (20–50 % vor dem Dimmen). |
+| Bridge | Verlauf von L1 bis R4 mit denselben Warmweiß-Akzenten wie in der Strophe. |
+| Break | Gedimmtes Warmweiß auf allen acht Spots. |
+| Chorus / Drop | Auf Beat 1 und 3 wandert ein kräftiger Warmweiß-Akzent paarweise von innen nach außen. Die Reihenfolge ist L4/R1, L3/R2, L2/R3, L1/R4. Im Chorus wechseln alle Spots und Gruppen, im Drop leuchten alle zusammen. |
 | Buildup | Gespiegelter Verlauf, der sich von der Mitte nach außen aufbaut. |
 | Andere oder fehlende Phrase | Gespiegelter Verlauf. Das Bewegungsmuster wechselt alle vier Takte zwischen Lauflicht, Gruppen und allen Spots. |
 
-Die Warmweißanteile gelten vor dem Dimmen. Das [Lighting-Replay](http://localhost:4325/lighting/?source=replay)
+Pro Spot sind RGB und Warmweiß gegenseitig ausgeschlossen. Beim Wechsel
+blendet der Spot kurz über Schwarz. Bei einem Phrasenwechsel wechseln die
+Paare zeitversetzt von innen nach außen. Sobald der innere Ring Warmweiß
+anzeigt, sind die drei RGB-Kanäle dieses Spots auch im Art-Net-Frame null.
+
+Das [Lighting-Replay](http://localhost:4325/lighting/?source=replay)
 zeigt Intro, Strophe, Break und Chorus mit synthetischen Daten. Neu laden
 startet den Durchlauf erneut. Die Art-Net-Quelle bleibt dabei unverändert.
 
@@ -688,7 +701,7 @@ Four equal-width rings show red, green, blue and warm white intensity from
 the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
 in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
-start address shows the mix of all four channels and turns black when all
+start address shows the RGB mix or warm white and turns black when all
 are off. The spot label (L1–L4 or R1–R4) sits underneath. Analysis and Art-Net
 output occupy the rightmost 20% of the available width. At viewport widths
 of 1100 pixels or less, they appear below the preview. The Track row shows
@@ -699,6 +712,13 @@ successful UDP send. Without a sent frame, when previewing another source
 or during replay, the browser shows the software preview. The shared sender
 status remains visible. Replay never controls the live sender.
 
+For Pro DJ Link, the “Song-Energie” meter below the spots follows the tempo master's track
+position. The green bar shows waveform energy smoothed over two seconds.
+The white marker shows the highest waveform sample in the preceding 300 ms.
+Both use the full waveform height as their reference. Live mixer levels in dB
+cannot be inferred from this display. Pausing holds the value at the current
+position. Missing waveform or position data leaves the meter empty.
+
 For diagnostics, `/api/lighting-output` still provides the 16-bit channel
 values and frame count. The browser receives sender updates via SSE at
 `/api/lighting-output/events` at up to 30 Hz. Slow clients retain only the
@@ -706,8 +726,8 @@ latest pending snapshot. The browser reconnects automatically after a disconnect
 
 For `default` or unknown banks, phrases retain the established color pairs:
 blue and green for intro/outro, yellow and red for chorus,
-red and blue for breaks and green and blue for verses or unknown phrases. Both banks
-exchange color roles every four bars on beat 1. A separate waveform energy
+red and blue for breaks and green and blue for verses or unknown phrases. The phrase
+determines the spatial distribution. A separate waveform energy
 envelope smoothed over two seconds adjusts saturation and limits hue shifts to
 ±8 degrees and subtly modulates dynamic brightness. Before a known contiguous
 phrase, brightness is reduced over the last four beats to 70%, then restored
@@ -784,15 +804,20 @@ affects colour and brightness.
 
 | Phrase | Colour distribution and movement |
 | --- | --- |
-| Intro / outro | Mirrored chase in one base colour. |
-| Verse | Mirrored gradient from the base at the edges to the accent in the centre. Brightness alternates between groups and pairs. |
-| Bridge | Continuous gradient from L1 to R4 with group exchanges. |
-| Break | Soft wash mixing both colours with 12% warm white. |
-| Chorus / drop | Alternating mirrored colours. L4 and R1 briefly mix in up to 32% warm white on beat one. The chorus alternates groups and the full rig. The drop lights all spots together. |
+| Intro / outro | Mirrored chase in the base colour. L2 and R3 use soft warm white (35% before dimming) as the chase passes. |
+| Verse | Mirrored gradient with group exchanges. L3 and R2 use warm white scaled by song energy (20–50% before dimming). |
+| Bridge | Gradient from L1 to R4 with the same warm white accents as the verse. |
+| Break | Dimmed warm white across all eight spots. |
+| Chorus / drop | Strong warm white accents move outwards on beats one and three, cycling through L4/R1, L3/R2, L2/R3 and L1/R4. The chorus alternates groups and the full rig. The drop lights all spots together. |
 | Buildup | Mirrored gradient spreading from the centre outwards. |
 | Other or missing phrase | Mirrored gradient. Movement cycles through chase, groups and the full rig every four bars. |
 
-Warm white proportions apply before dimming. The [lighting replay](http://localhost:4325/lighting/?source=replay)
+Each spot uses either RGB or warm white and fades briefly through black
+when switching between them. Phrase transitions stagger these changes
+from the centre outwards. When the inner ring shows warm white, all three
+RGB channels for that spot are zero in the Art-Net frame.
+
+The [lighting replay](http://localhost:4325/lighting/?source=replay)
 shows a synthetic intro, verse, break and chorus. Reload to repeat the sequence.
 The selected Art-Net source stays unchanged.
 

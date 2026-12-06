@@ -94,7 +94,8 @@ export class Deck {
   }
 
   snapshot(): DeckState {
-    return structuredClone(this.state);
+    const { waveform, ...state } = this.state;
+    return { ...structuredClone(state), waveform };
   }
 
   updateDevice(event: DeviceEvent): void {

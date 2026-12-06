@@ -169,7 +169,10 @@ test('default phrases provide distinct base and accent colors', () => {
 test('phrase geometry follows physical order from L1 through R4 within each bank', () => {
   const palette = phrasePalette('verse-1', 0.5, 'cool');
   const [base, accent] = palette;
-  for (const kind of ['intro', 'outro']) assert.deepEqual(phraseColors(kind, palette), Array(8).fill(base));
+  const soft = [0, 0, 0, 0.35];
+  for (const kind of ['intro', 'outro']) {
+    assert.deepEqual(phraseColors(kind, palette), [base, soft, base, base, base, base, soft, base]);
+  }
   const verse = phraseColors('verse-1', palette);
   assert.deepEqual(verse, [...verse].reverse());
   assert.deepEqual(verse[0], base);
@@ -178,11 +181,14 @@ test('phrase geometry follows physical order from L1 through R4 within each bank
   const bridge = phraseColors('bridge', palette);
   assert.deepEqual(bridge[0], base);
   assert.deepEqual(bridge[7], accent);
-  assert.equal(new Set(bridge.map(c => c.join())).size, 8);
+  for (const kind of ['verse', 'bridge']) {
+    assert.deepEqual(phraseColors(kind, palette, 0)[2], [0, 0, 0, 0.2]);
+    assert.deepEqual(phraseColors(kind, palette, 1)[5], [0, 0, 0, 0.5]);
+  }
+  assert.equal(new Set(bridge.map(c => c.join())).size, 7);
   assert.deepEqual(phraseColors('chorus', palette), [base, accent, base, accent, accent, base, accent, base]);
   const wash = phraseColors('break', palette);
-  assert.ok(wash.every(c => c[3] === 0.12));
-  assert.deepEqual(wash, Array(8).fill(wash[0]));
+  assert.deepEqual(wash, Array(8).fill([0, 0, 0, 1]));
 });
 
 test('mood softens or strengthens saturation within the same bank', () => {

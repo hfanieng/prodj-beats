@@ -55,25 +55,37 @@ function adaptColor([r, g, b]: RGBW, energy: number, style: Readonly<BankStyle>,
   return [values[0]! + offset, values[1]! + offset, values[2]! + offset, 0];
 }
 
-export function mixColor(a: RGBW, b: RGBW, amount: number): RGBW {
+function mixColor(a: RGBW, b: RGBW, amount: number): RGBW {
   const mix = (i: number) => a[i]! * (1 - amount) + b[i]! * amount;
   return [mix(0), mix(1), mix(2), mix(3)];
 }
 
 export const WARM_WHITE: RGBW = [0, 0, 0, 1];
+const BLACK: RGBW = [0, 0, 0, 0];
+
+export function switchesWhite(from: RGBW, to: RGBW): boolean {
+  const hasRgb = (color: RGBW) => color[0] > 0 || color[1] > 0 || color[2] > 0;
+  return (from[3] > 0 && hasRgb(to)) || (to[3] > 0 && hasRgb(from));
+}
+
+// Fade through black when changing emitters. RGB and warm white never overlap on one spot.
+export function fadeSpotColor(from: RGBW, to: RGBW, amount: number): RGBW {
+  if (!switchesWhite(from, to)) return mixColor(from, to, amount);
+  return amount < 0.5 ? mixColor(from, BLACK, amount * 2) : mixColor(BLACK, to, amount * 2 - 1);
+}
 
 /** Physical order L1 … L4, R1 … R4. Movement controls the dimmers independently. */
-export function phraseColors(phrase: string | null, palette: readonly [RGBW, RGBW]): RGBW[] {
+export function phraseColors(phrase: string | null, palette: readonly [RGBW, RGBW], energy = 0.5): RGBW[] {
   const [base, accent] = palette;
-  if (phrase?.startsWith('intro') || phrase?.startsWith('outro')) return Array(8).fill(base);
-  if (phrase?.startsWith('break')) {
-    const wash = mixColor(mixColor(base, accent, 0.5), WARM_WHITE, 0.12);
-    return Array(8).fill(wash);
-  }
-  return Array.from({ length: 8 }, (_, index) => {
+  const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
+  const bridge = phrase?.startsWith('bridge');
+  return Array.from({ length: 8 }, (_, index): RGBW => {
     const inward = Math.min(index, 7 - index);
+    if (calm) return inward === 1 ? [0, 0, 0, 0.35] : base;
+    if (phrase?.startsWith('break')) return WARM_WHITE;
     if (phrase?.startsWith('chorus') || phrase === 'drop') return inward % 2 ? accent : base;
-    if (phrase?.startsWith('bridge')) return mixColor(base, accent, index / 7);
+    if ((bridge || phrase?.startsWith('verse')) && inward === 2) return [0, 0, 0, 0.2 + 0.3 * energy];
+    if (bridge) return mixColor(base, accent, index / 7);
     return mixColor(base, accent, inward / 3);
   });
 }

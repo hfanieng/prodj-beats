@@ -72,19 +72,24 @@ test('invalid color or dimmer values cannot wrap around into valid DMX output', 
   assert.throws(() => encodeApeLabsRgbw16({ color: [1, 0, 0] as unknown as RGBW, intensity: 1 }), RangeError);
 });
 
-test('shared lighting interpolation preserves fractional RGBW values through fixture encoding', () => {
-  const spot = { id: 'L1', side: 'left' as const, color: [1, 0.5, 0.25, 1] as const, intensity: 1 };
+test('shared interpolation preserves fractional RGB and warm white on separate fixtures', () => {
   const state: LightingSnapshot = {
     phraseLevel: 1, profile: { stepBeats: 1, fadeFraction: 0.45, pulseStrength: 1 }, pattern: 'wash', status: 'synced', player: 1, tempo: 120, phrase: null, beatWithinBar: 1,
-    spots: [spot], animation: { from: [1], colorFade: { from: [[0, 0, 0, 0]], at: 0, duration: 225 }, at: 0, duration: 500, frozenAt: null, transitionAt: 0, transitionDuration: 225 }
+    spots: [
+      { id: 'L1', side: 'left', color: [1, 0.5, 0.25, 0], intensity: 1 },
+      { id: 'L2', side: 'left', color: [0, 0, 0, 1], intensity: 1 }
+    ],
+    animation: { from: [1, 1], colorFade: { from: [[0, 0, 0, 0], [0, 0, 0, 0]], at: 0, duration: 225 },
+      at: 0, duration: 500, frozenAt: null, transitionAt: 0, transitionDuration: 225 }
   };
-  const frame = lightingFrame(state, 112.5).spots[0]!;
-  assert.deepEqual(frame.color, [0.5, 0.25, 0.125, 0.5]);
-  assert.equal(frame.intensity, 0.775);
-  const bytes = encodeApeLabsRgbw16(frame);
-  assert.equal(bytes[0]! * 256 + bytes[1]!, Math.round(0.5 * 0.775 * 65535));
-  assert.equal(bytes[6]! * 256 + bytes[7]!, Math.round(0.5 * 0.775 * 65535));
-  assert.deepEqual(encodeApeLabsRgbw16(lightingFrame({ ...state, status: 'waiting' }, 112.5).spots[0]!), new Uint8Array(8));
+  const frame = lightingFrame(state, 112.5);
+  assert.deepEqual(frame.spots.map(s => s.color), [[0.5, 0.25, 0.125, 0], [0, 0, 0, 0.5]]);
+  assert.ok(frame.spots.every(s => s.intensity === 0.775));
+  const decoded = decodeMonitorUniverse(encodeMonitorUniverse(frame));
+  const half = Math.round(0.5 * 0.775 * 65535);
+  assert.equal(decoded[0]!.values[0], half);
+  assert.deepEqual(decoded[1]!.values, [0, 0, 0, half]);
+  assert.ok(encodeMonitorUniverse(lightingFrame({ ...state, status: 'waiting' }, 112.5)).every(byte => byte === 0));
 });
 
 test('profile decoding preserves R/B/G/W coarse-fine routing and exact 16-bit values', () => {

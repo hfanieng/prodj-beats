@@ -1,5 +1,5 @@
 import { waveformBrightness, waveformEnergy, type WaveformEnvelope } from './waveform';
-import { phrasePalette, phraseColors, lightingBankStyle, mixColor, WARM_WHITE } from './lighting-color';
+import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switchesWhite, WARM_WHITE } from './lighting-color';
 import type { DeckState } from './deck';
 import type { MasterEvent, ProDjLinkEvent } from './events';
 
@@ -27,7 +27,7 @@ export interface LightingSnapshot {
   dynamics?: { waveform: WaveformEnvelope; positionMs: number; at: number; rate: number; playing: boolean } | null;
   beatBrightness?: number;
   sectionCue?: boolean;
-  centerAccent?: boolean;
+  whitePair?: number | null;
   profile: LightingProfile;
   phraseLevel: number;
   pattern: LightingPattern;
@@ -169,9 +169,10 @@ export class LightingPreview {
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
           const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
           const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
-          const palette = phrasePalette(this.activePhrase, waveformEnergy(deck?.waveform, position),
+          const energy = waveformEnergy(deck?.waveform, position);
+          const palette = phrasePalette(this.activePhrase, energy,
             deck?.structure?.bank, deck?.structure?.mood);
-          const colors = phraseColors(this.activePhrase, palette);
+          const colors = phraseColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
             this.colorFade = this.beat === null ? undefined : {
@@ -201,12 +202,20 @@ export class LightingPreview {
     this.state = this.render(master, deck);
   }
 
-  snapshot(): LightingSnapshot { return structuredClone(this.state); }
+  snapshot(): LightingSnapshot {
+    const { dynamics, ...state } = this.state;
+    return { ...structuredClone(state), dynamics: dynamics ? { ...dynamics } : null };
+  }
 
   private render(master: MasterEvent | null, deck: DeckState | null): LightingSnapshot {
     const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
     const paused = isPaused(deck);
     const phrase = sectionKind(deck);
+    // On beats one and three, move the accent one mirrored pair outwards.
+    const highlight = this.activePhrase?.startsWith('chorus') || this.activePhrase === 'drop';
+    const bar = Math.floor(Math.max(0, this.step - this.profileOrigin) / 4);
+    const whitePair = highlight && (this.beat === 1 || this.beat === 3)
+      ? 3 - ((bar % 2) * 2 + (this.beat === 3 ? 1 : 0)) : null;
     return {
       dynamics: deck?.waveform && deck.positionMs !== null ? {
         waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
@@ -215,7 +224,7 @@ export class LightingPreview {
       } : null,
       beatBrightness: this.beatBrightness,
       sectionCue: this.sectionCue,
-      centerAccent: this.beat === 1 && (!!this.activePhrase?.startsWith('chorus') || this.activePhrase === 'drop'),
+      whitePair,
       profile: this.profile,
       phraseLevel: this.phraseLevel,
       pattern: this.pattern,
@@ -256,6 +265,13 @@ function fade(elapsed: number, duration: number): number {
   return t * t * (3 - 2 * t);
 }
 
+export function lightingPosition(state: LightingSnapshot, timeMs: number): number | null {
+  const track = state.dynamics;
+  if (!track) return null;
+  const elapsed = Math.max(0, (state.animation.frozenAt ?? timeMs) - track.at);
+  return track.positionMs + (track.playing ? elapsed * track.rate : 0);
+}
+
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
@@ -267,18 +283,30 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const colorBlend = colorFade ? fade(now - colorFade.at, colorFade.duration) : 1;
   const pulse = (1 - state.profile.pulseStrength * Math.min(1, phase)) * Math.max(0, Math.min(1, 2 - phase));
   const dynamics = state.dynamics;
-  const position = dynamics ? dynamics.positionMs + (dynamics.playing ? Math.max(0, now - dynamics.at) * dynamics.rate : 0) : null;
+  const position = lightingPosition(state, timeMs);
   const dynamicsLevel = state.beatBrightness ?? (dynamics && position !== null
     ? waveformBrightness(dynamics.waveform, position) * (0.8 + 0.2 * waveformEnergy(dynamics.waveform, position))
     : 1);
   const accent = barAccent(state.phrase, state.beatWithinBar);
   const cueStrength = state.sectionCue ? Math.max(0, 1 - phase * 2) : 0;
-  // Short warm-white accent on L4/R1, with a soft attack and release within beat one.
-  const white = state.centerAccent ? 0.32 * fade(phase, 0.12) * (1 - fade(phase - 0.12, 0.68)) : 0;
+  const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
-    const intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
-    let color = colorFade && colorBlend < 1 ? mixColor(colorFade.from[index]!, target.color, colorBlend) : target.color;
-    if (white && (index === 3 || index === 4)) color = mixColor(color, WARM_WHITE, white);
+    let intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
+    const pair = Math.min(index, 7 - index);
+    let color = target.color;
+    if (colorFade && colorBlend < 1) {
+      const previous = colorFade.from[index]!;
+      // Stagger emitter changes from the centre so a wash never blacks out all eight spots together.
+      const switching = switchesWhite(previous, color);
+      const blend = switching
+        ? fade(now - colorFade.at - (3 - pair) * colorFade.duration / 4, colorFade.duration / 4)
+        : colorBlend;
+      color = fadeSpotColor(previous, color, blend);
+    }
+    if (white && pair === state.whitePair) {
+      color = fadeSpotColor(color, WARM_WHITE, white);
+      intensity = Math.max(intensity, 0.8 * white * accent);
+    }
     return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel };
   }) };
 }

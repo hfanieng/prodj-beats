@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
-import { lightingFrame, type LightingSnapshot } from '../domain/lighting';
+import { waveformMeter } from '../domain/waveform';
+import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import type { DjayLightingInput, LightingOutputStatus } from '../domain/lighting-output-status';
 import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
@@ -45,6 +46,27 @@ function SpotLens({ address, values }: { address?: number; values: Rgbw16 }) {
   );
 }
 
+function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: number }) {
+  const level = lighting?.player != null
+    ? waveformMeter(lighting.dynamics?.waveform, lightingPosition(lighting, time))
+    : null;
+  return (
+    <div class="waveform-meter">
+      <div class="waveform-meter-heading">
+        <strong id="song-energy-label">Song-Energie</strong>
+        {level ? <span class="waveform-peak-key">Spitze</span> : <span>Keine Waveform oder Position verfügbar</span>}
+      </div>
+      <div class="waveform-meter-track">
+        {level && <>
+          <meter min={0} max={1} value={level.energy} aria-labelledby="song-energy-label"
+            aria-valuetext={`${Math.round(level.energy * 100)} Prozent Energie, Spitze ${Math.round(level.peak * 100)} Prozent`} />
+          <span class="waveform-peak" aria-hidden="true" style={{ left: `${level.peak * 100}%` }} />
+        </>}
+      </div>
+    </div>
+  );
+}
+
 export default function LightingPreview({ lighting, eventMs, timeScale, running, selection, overview, tempoDeck }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource; overview: InputOverview | null; tempoDeck: { player: number | null; title: string | null } }) {
   const [time, setTime] = useState(eventMs);
   const [output, setOutput] = useState<LightingOutputStatus | null>(null);
@@ -58,7 +80,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [eventMs, timeScale, running]);
-  const rendered = lighting && lightingFrame(lighting, Math.max(eventMs, time));
+  const now = Math.max(eventMs, time);
+  const rendered = lighting && lightingFrame(lighting, now);
   const sender = overview?.sender;
   const sentFrame = selection === sender ? output?.lastFrame : null;
   const senderName = sender ? sourceNames[sender] : 'unbekannt';
@@ -96,6 +119,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             </div>
           ))}
         </div>
+        {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
         {selection === 'djay-osc' && <DjayLightingReadout input={output?.djayInput} />}
       </section>
       <aside class="deck-card lighting-diagnostics" aria-label="Lighting-Diagnose">

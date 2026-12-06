@@ -1,5 +1,10 @@
 /** Immutable, position-indexed brightness envelope. No clock or audio input. */
-export interface WaveformEnvelope { levels: number[]; energyLevels?: number[]; sampleMs: number }
+export interface WaveformEnvelope {
+  readonly levels: readonly number[];
+  readonly energyLevels?: readonly number[];
+  readonly heights?: readonly number[];
+  readonly sampleMs: number;
+}
 export function prepareWaveform(heights: readonly number[], sampleMs: number): WaveformEnvelope {
   let envelope = 0, energy = 0;
   const energyLevels: number[] = [];
@@ -13,14 +18,34 @@ export function prepareWaveform(heights: readonly number[], sampleMs: number): W
     const peak = Math.min(0.15, Math.max(0, raw - envelope) * 0.3);
     return Math.min(1, 0.2 + envelope * 0.65 + peak);
   });
-  return { levels, energyLevels, sampleMs };
+  // Session snapshots share these immutable arrays across beats and position updates.
+  return Object.freeze({
+    levels: Object.freeze(levels), energyLevels: Object.freeze(energyLevels),
+    heights: Object.freeze([...heights]), sampleMs
+  });
+}
+
+function sampleIndex(waveform: WaveformEnvelope, positionMs: number | null): number {
+  return positionMs === null ? -1 : Math.floor(positionMs / waveform.sampleMs);
 }
 
 export function waveformEnergy(waveform: WaveformEnvelope | null | undefined, positionMs: number | null): number {
-  if (!waveform?.energyLevels || positionMs === null || positionMs < 0) return 0.5;
-  const index = Math.floor(positionMs / waveform.sampleMs);
-  return waveform.energyLevels[index] ?? 0.5;
+  return waveform?.energyLevels?.[sampleIndex(waveform, positionMs)] ?? 0.5;
 }
+
+export function waveformMeter(waveform: WaveformEnvelope | null | undefined, positionMs: number | null) {
+  if (!waveform?.heights || positionMs === null) return null;
+  const index = sampleIndex(waveform, positionMs);
+  const energy = waveform.energyLevels?.[index];
+  if (energy === undefined || index >= waveform.heights.length) return null;
+
+  // A trailing window follows seeks and pauses without a second clock or a history buffer.
+  const first = Math.max(0, Math.floor((positionMs - 300) / waveform.sampleMs) + 1);
+  let peak = waveform.heights[index]!;
+  for (let i = first; i < index; i++) peak = Math.max(peak, waveform.heights[i]!);
+  return { energy, peak: peak / 31 };
+}
+
 export function waveformBrightness(waveform: WaveformEnvelope | null | undefined, positionMs: number | null): number {
   if (!waveform || positionMs === null || positionMs < 0) return 1;
   const index = positionMs / waveform.sampleMs;
