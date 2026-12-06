@@ -44,8 +44,12 @@ Use `--host` and `--port` to override the bind address:
 npm run bridge:run -- --host 127.0.0.1 --port 8788
 ```
 
-Every canonical event published by the bridge is printed to stdout and appended
-to:
+The standalone bridge prints every canonical event to stdout by default.
+The shared `npm run dev` command passes `--changes-only` to suppress repeated
+position, mixer, master, on-air and diagnostic lines in the terminal. A fresh
+receipt timestamp alone stays silent. Loss and recovery of status reception,
+beats, warnings and errors remain visible. Both modes forward every published
+event to WebSocket clients and append it to the complete log:
 
 ```text
 apps/bridge/logs/events.jsonl

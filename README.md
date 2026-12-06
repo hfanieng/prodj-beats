@@ -1,5 +1,14 @@
 # ProDJ Beats
 
+*Orchestrating Music, Light & Visuals*
+
+**DJ und Light Jockey (LJ) gestalten den Abend gemeinsam.** ProDJ Beats soll
+beide dabei unterstützen, Musik, Lichtstimmungen und Video aufeinander
+abzustimmen.
+
+**The DJ and light jockey (LJ) shape the night together.** ProDJ Beats aims
+to help them combine music, lighting and video in a live performance.
+
 **[Deutsch](#deutsch) · [English](#english)**
 
 **Fortschritt / Progress · 14.11.2026:** [Aktueller Stand](#aktueller-stand) · [Current status](#current-status)
@@ -34,39 +43,45 @@ its built-in display with a larger browser view.*
 
 ## Deutsch
 
-ProDJ Beats ergänzt vorhandene DJ-Hardware um eine größere Live-Anzeige im
-Browser – beispielsweise auf einem Tablet neben dem eingebauten Display.
-Das Projekt nutzt die Open-Source-Bibliothek
-[beat-link von Deep Symmetry](https://github.com/Deep-Symmetry/beat-link), um
-Daten aus dem ProDJ-Link-Netzwerk für eine gemeinsame Weboberfläche aufzubereiten.
-
-Die Idee: Bewährte, funktionierende Geräte mit ergänzender Software länger und
-vielseitiger nutzen. ProDJ Beats ist ein unabhängiges Entwicklungsprojekt;
-es besteht keine Verbindung zu AlphaTheta oder Pioneer DJ.
-
 ### Ziel und Scope
 
-ProDJ Beats entwickelt eine **datenbasierte, zentral gesteuerte Lighting-Lösung**.
-Aus verfügbaren ProDJ-Link-Daten und rekordbox-Trackanalysen – Tempo-Master,
-Beats, Trackposition, Mood, Phrasen und Waveform – leitet die Software
-nachvollziehbare Lichtmuster, Geschwindigkeiten, Überblendungen und Helligkeiten
-ab. Bestehende DJ-Hardware soll damit länger und vielseitiger nutzbar bleiben.
+DJ und LJ sind gleichberechtigte kreative Partner. Gemeinsam entscheiden sie,
+wann sie Spannung aufbauen, einen Übergang betonen oder bewusst Ruhe zulassen.
+ProDJ Beats soll ihnen dafür eine gemeinsame musikalische Grundlage geben.
+Die künstlerischen Entscheidungen bleiben bei beiden.
 
-Die musikalische Steuerung entsteht in unserer gemeinsamen Softwarelogik,
-unabhängig von den eingebauten Mikrofonen und Sound-to-Light-Automatiken der
-Leuchten. Die Effekte werden nicht aus dem vom Gerätemikrofon aufgenommenen
-Raumklang oder aus herstellereigenen Musikprogrammen abgeleitet. Analysierte
-Waveform-Werte beschreiben die relative Track-Dynamik, nicht den tatsächlich
-hörbaren Mixer-Ausgangspegel.
+**Unsere Vision** verbindet vier Bereiche.
 
-Zum Scope gehören die verlässliche Datenzuordnung, die gemeinsame Verarbeitung
-für Live und Replay, die Browser-Vorschau und getrennte, ausdrücklich aktivierte
-Ausgabeadapter. Die Entscheidung über das Lichtverhalten bleibt zentral; ein
-Ausgabeadapter übersetzt die berechneten Werte in das jeweilige Ausgabeformat.
-Neue Geräteanbindungen und Hardware-Ausgaben benötigen jeweils einen eigenen
-Nachweis. Fehlende Daten bleiben erkennbar und werden nicht durch vermeintliche
-Mikrofonmessungen ersetzt. Der folgende Abschnitt beschreibt den tatsächlich
-erreichten Stand; das Projektziel ist keine Zusage bereits fertiger Integrationen.
+- **Automatische Trackanalyse** soll Tempo, Tonart, Dynamik und musikalische
+  Phrasen für DJ und LJ nutzbar machen.
+- **Harmonic Mixing** soll dem DJ helfen, passende Tracks auszuwählen und
+  musikalische Übergänge zu gestalten.
+- **Harmonic Lighting** soll dem LJ ermöglichen, Farben, Helligkeit, Bewegung
+  und Überblendungen auf die Musik und die gewünschte Stimmung abzustimmen.
+- **Video und Visuals** sollen die gemeinsame Dramaturgie aufgreifen. So kann
+  ein Bildwechsel einen musikalischen Übergang betonen oder eine ruhige Szene
+  über mehrere Phrasen hinweg bestehen bleiben.
+
+**Heute** liegt der Schwerpunkt auf Live-Daten und Lichtsteuerung. ProDJ Beats
+nutzt [beat-link von Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+für Pro DJ Link und kann alternativ OSC-Daten von djay Pro verarbeiten.
+Die Browseransicht ergänzt vorhandene DJ-Hardware, etwa auf einem Tablet.
+Welche Funktionen bereits geprüft sind, beschreibt der [aktuelle Stand](#aktueller-stand).
+
+Live und Replay verwenden dieselbe Logik. Je nach Quelle stehen Tempo-Master,
+Beats, Trackposition und vorhandene rekordbox-Analysedaten wie Mood, Phrasen
+und Waveform zur Verfügung. Daraus berechnet ProDJ Beats Lichtmuster, Timing,
+Überblendungen und Helligkeit. Die Waveform beschreibt die relative Dynamik
+des Tracks. Der tatsächliche Mixer-Ausgangspegel lässt sich daraus nicht ablesen.
+
+Die Lichtberechnung arbeitet unabhängig von Gerätemikrofonen und eingebauten
+Sound-to-Light-Programmen. Fehlende Daten bleiben erkennbar. Die Vorschau
+zeigt das Ergebnis im Browser. Separat aktivierte Ausgabeadapter übersetzen
+die berechneten Werte in das jeweilige Geräteformat. Jede neue Anbindung
+und Hardware-Ausgabe erfordert eine eigene Prüfung.
+
+ProDJ Beats soll bewährte DJ-Hardware länger und vielseitiger nutzbar machen.
+Das Projekt ist unabhängig von AlphaTheta und Pioneer DJ.
 
 ### Aktueller Stand
 
@@ -431,6 +446,12 @@ die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
 Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 `npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
 
+Im gemeinsamen Terminal zeigt die Bridge Position, Mixer, Master, On Air und
+Diagnosen beim ersten Empfang und bei Änderungen. Bei pausierten Decks bleiben
+identische Statusmeldungen still. Beats, Warnungen und Fehler bleiben sichtbar.
+WebSocket und `apps/bridge/logs/events.jsonl` erhalten weiterhin alle Events.
+Die Datei wächst daher auch im Leerlauf, solange Statusmeldungen eintreffen.
+
 Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
 im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
 den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
@@ -495,37 +516,44 @@ Projektregeln stehen in [AGENTS.md](AGENTS.md) und
 
 ## English
 
-ProDJ Beats adds a larger browser-based live display to existing DJ hardware –
-for example, a tablet alongside the built-in screen. It uses the open-source
-[beat-link library by Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
-to bring ProDJ Link network data into a shared web interface.
-
-The aim is to extend the useful life and capabilities of working DJ equipment
-through complementary software. ProDJ Beats is an independent development
-project, with no affiliation to AlphaTheta or Pioneer DJ.
-
 ### Goal and scope
 
-ProDJ Beats is developing a **data-driven, centrally controlled lighting solution**.
-Using available ProDJ Link data and rekordbox track analysis – tempo master,
-beats, track position, mood, phrases and waveform – the software derives
-traceable lighting patterns, speeds, fades and brightness. The aim is to extend
-the useful life and capabilities of existing DJ hardware.
+The DJ and LJ are equal creative partners. Together they decide when to build
+tension, highlight a transition or give the room a quieter moment. ProDJ Beats
+aims to give both a shared musical reference while leaving artistic decisions
+in their hands.
 
-Musical control resides in our shared software logic, independently of fixture
-microphones and built-in sound-to-light automation. Effects are not derived
-from room sound captured by a fixture microphone or from manufacturer-specific
-music programs. Analysed waveform values describe relative track dynamics,
-not the actual audible mixer output level.
+**Our vision** brings together four areas.
 
-The scope includes reliable data association, shared live/replay processing,
-the browser preview and separate, explicitly enabled output adapters. Lighting
-behavior is determined centrally; an output adapter translates the calculated
-values into its output format. Each new device integration and hardware output
-requires its own verification. Missing data remains visible and is not replaced
-with assumed microphone measurements. The following section describes the
-actual implementation status; the project goal does not imply that planned
-integrations are already complete.
+- **Automatic track analysis** should make tempo, key, dynamics and musical
+  phrases available to both the DJ and LJ.
+- **Harmonic mixing** should help the DJ select compatible tracks and shape
+  musical transitions.
+- **Harmonic lighting** should let the LJ match colour, intensity, movement
+  and fades to the music and the mood they want to create.
+- **Video and visuals** should follow the arc of the performance. A visual
+  change might accent a transition, or a quiet scene might last several phrases.
+
+**Today** the focus is on live data and lighting. ProDJ Beats uses the
+[beat-link library by Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+for Pro DJ Link and can alternatively process OSC data from djay Pro. The
+browser view complements existing DJ hardware, for example on a tablet.
+See [current status](#current-status) for verified capabilities.
+
+Live and replay share the same logic. Depending on the source, ProDJ Beats
+uses the tempo master, beats, track position and existing rekordbox analysis
+such as mood, phrases and waveform to calculate lighting patterns, timing,
+fades and brightness. Waveform values describe relative track dynamics.
+They cannot tell us the actual mixer output level.
+
+Lighting calculations run independently of fixture microphones and built-in
+sound-to-light programs. Missing data remains visible. The browser previews
+the result. Separately enabled output adapters translate the calculated
+values into each device format. Each new integration and hardware output
+requires its own verification.
+
+ProDJ Beats aims to extend the useful life and capabilities of existing DJ
+equipment. The project is independent of AlphaTheta and Pioneer DJ.
 
 ### Current status
 
@@ -866,6 +894,12 @@ npm run dev
 bridge and runs **the web app and Java bridge together in the foreground**.
 Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
 is equivalent. Do not run a separate bridge alongside this command.
+
+In the shared terminal, the bridge prints position, mixer, master, on-air and
+diagnostic updates on first receipt and when they change. Repeated idle updates
+stay silent. Beats, warnings and errors remain visible. The WebSocket and
+`apps/bridge/logs/events.jsonl` still receive every event, so the file continues
+to grow while idle status updates arrive.
 
 Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
 the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the

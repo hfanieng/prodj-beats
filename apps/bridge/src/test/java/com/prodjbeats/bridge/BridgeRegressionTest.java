@@ -42,6 +42,7 @@ public final class BridgeRegressionTest {
     }
 
     public static void main(String[] args) throws Exception {
+        checkTerminalOutput();
         BeatLinkAdapter.configurePlayerNumber(new RunningCdj());
         checkStandardNumberSelection();
         checkWaveformCache();
@@ -430,6 +431,53 @@ public final class BridgeRegressionTest {
     public static final class ExampleWaveform {
         public int getFrameCount() { return 150; }
         public int segmentHeight(int index, int scale) { return index == 7 ? 31 : 3; }
+    }
+
+    private static void checkTerminalOutput() throws Exception {
+        check(!BridgeConfig.fromArgs(new String[0]).changesOnly(), "standalone bridge keeps full stdout");
+        check(BridgeConfig.fromArgs(new String[]{"--changes-only"}).changesOnly(), "development terminal filter");
+        var file = Files.createTempFile("prodj-terminal", ".jsonl");
+        var original = System.out;
+        var captured = new java.io.ByteArrayOutputStream();
+        try (var broadcaster = new EventBroadcaster(file, true)) {
+            System.setOut(new java.io.PrintStream(captured));
+            var sink = new RecordingSink();
+            broadcaster.add(sink);
+            var paused = Map.<String, Object>of("player", 1, "playbackStatus", "paused", "positionMs", 42);
+            broadcaster.publish(new CanonicalEvent("position", 2, 1, paused));
+            broadcaster.publish(new CanonicalEvent("position", 2, 2, Map.of("player", 2, "playbackStatus", "paused")));
+            broadcaster.publish(new CanonicalEvent("master", 2, 3, Map.of("player", 1)));
+            broadcaster.publish(new CanonicalEvent("onAir", 2, 4, Map.of("channels", List.of(1))));
+            broadcaster.publish(new CanonicalEvent("mixer", 2, 5, Map.of("player", 33)));
+            broadcaster.publish(diagnostics(5000, 4900));
+            check(captured.toString().lines().count() == 6, "first status per type and player is visible");
+            captured.reset();
+            broadcaster.publish(new CanonicalEvent("position", 2, 6, paused));
+            broadcaster.publish(new CanonicalEvent("master", 2, 7, Map.of("player", 1)));
+            broadcaster.publish(new CanonicalEvent("onAir", 2, 8, Map.of("channels", List.of(1))));
+            broadcaster.publish(new CanonicalEvent("mixer", 2, 9, Map.of("player", 33)));
+            broadcaster.publish(diagnostics(10000, 9900));
+            check(captured.size() == 0, "idle status refreshes are silent");
+            check(sink.messages.size() == 11 && Files.readAllLines(file).equals(sink.messages),
+                    "silent updates still reach the socket and complete log");
+            broadcaster.publish(diagnostics(17000, 9900));
+            broadcaster.publish(diagnostics(22000, 21900));
+            broadcaster.publish(new CanonicalEvent("position", 2, 22001, Map.of("player", 1, "playbackStatus", "playing")));
+            var beat = new CanonicalEvent("beat", 2, 22002, Map.of("player", 1));
+            broadcaster.publish(beat);
+            broadcaster.publish(beat);
+            broadcaster.publish(CanonicalEvent.error("test error"));
+            broadcaster.publish(CanonicalEvent.error("test error"));
+            check(captured.toString().lines().count() == 7, "loss, recovery, playback, every beat and error stay visible");
+        } finally {
+            System.setOut(original);
+            Files.deleteIfExists(file);
+        }
+    }
+
+    private static CanonicalEvent diagnostics(long now, long receivedAt) {
+        return new CanonicalEvent("diagnostics", 2, now, Map.of("statuses",
+                List.of(Map.of("player", 1, "receivedAt", receivedAt))));
     }
 
     private static final class RecordingSink implements EventSink {
