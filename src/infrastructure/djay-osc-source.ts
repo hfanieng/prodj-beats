@@ -48,7 +48,7 @@ export class DjayOscEventSource implements EventSource {
   private nextId = 0;
   private status: SourceStatus = 'connecting';
 
-  constructor(readonly leader: number) {}
+  constructor(readonly leader: number | null) {}
 
   subscribe(observer: EventObserver): () => void {
     this.observers.add(observer);
@@ -59,7 +59,7 @@ export class DjayOscEventSource implements EventSource {
         if (event.type !== type) continue;
         // A newly opened preview restores the scene without replaying a transient cue.
         const restored = event.type === 'beat' ? { ...event, payload: { ...event.payload, sectionChangeOffsetMs: undefined } } : event;
-        observer.event({ ...restored, ms: this.lastPacket ?? event.ms });
+        observer.event({ ...restored, restored: true, ms: this.lastPacket ?? event.ms });
       }
     }
     return () => { this.observers.delete(observer); };
@@ -108,11 +108,16 @@ export class DjayOscEventSource implements EventSource {
     }
   }
 
+  hasTransport(player: number, now: number): boolean {
+    const last = this.decks.get(player)?.lastTransportMs;
+    return last !== undefined && now - last < signalTimeoutMs;
+  }
+
   lightingInput(now: number): DjayLightingInput {
     const players = [1, 2, 3, 4];
     const decks = players.map(player => {
       const deck = this.decks.get(player);
-      const transport = deck?.lastTransportMs !== undefined && now - deck.lastTransportMs < signalTimeoutMs ? deck : undefined;
+      const transport = this.hasTransport(player, now) ? deck : undefined;
       const position = transport?.last;
       const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
       return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,

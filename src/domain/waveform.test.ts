@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareWaveform, waveformBrightness } from './waveform';
+import { prepareWaveform, waveformBrightness, waveformEnergy, waveformMeter } from './waveform';
 import { EventParser } from './events';
 import { ProDjLinkSession } from '../application/session';
-import { lightingFrame, lightingProfile } from './lighting';
+import { lightingFrame, lightingPosition, lightingProfile } from './lighting';
 import { observeSession } from '../application/event-source';
 import { ReplayEventSource, WebSocketEventSource } from '../infrastructure/event-sources';
 
@@ -31,6 +31,36 @@ test('quiet and loud passages have fixed normalization, smooth attack/release an
   assert.equal(waveformBrightness(loud, -1), 1);
   assert.equal(waveformBrightness(loud, 999999), 1);
   assert.equal(waveformBrightness(peak, 525), (peak.levels[10]! + peak.levels[11]!) / 2);
+});
+
+test('meter distinguishes silence and missing data and holds only past peaks for 300 ms', () => {
+  const wave = prepareWaveform([0, 31, 0, 0, 0, 0, 0, 0, 15], 50);
+  assert.deepEqual(waveformMeter(wave, 0), { energy: 0, peak: 0 });
+  assert.deepEqual(waveformMeter(wave, 349), { energy: waveformEnergy(wave, 349), peak: 1 });
+  assert.equal(waveformMeter(wave, 350)?.peak, 0);
+  assert.equal(waveformMeter(wave, 400)?.peak, 15 / 31);
+  assert.equal(waveformMeter(wave, 50)?.peak, 1);
+  for (const position of [null, -1, 450]) assert.equal(waveformMeter(wave, position), null);
+  assert.equal(waveformMeter(null, 0), null);
+});
+
+test('deck and lighting snapshots share only immutable waveform samples and follow the master position', () => {
+  const session = new ProDjLinkSession();
+  events.forEach(event => session.applyRaw(event));
+  const first = session.snapshot();
+  const wave = first.lighting.dynamics!.waveform;
+  assert.equal(first.decks[0]!.waveform, wave);
+  assert.equal(session.snapshot().lighting.dynamics!.waveform, wave);
+  assert.ok([wave, wave.levels, wave.energyLevels, wave.heights].every(Object.isFrozen));
+  assert.equal(lightingPosition(first.lighting, 102), 100);
+  first.lighting.dynamics!.rate = 2;
+  assert.equal(lightingPosition(first.lighting, 102), 200);
+  assert.equal(lightingPosition(session.snapshot().lighting, 102), 100);
+  session.applyRaw(raw('position', 105, { player: 1, source, positionMs: 500, playbackStatus: 'paused' }));
+  assert.equal(lightingPosition(session.snapshot().lighting, 3000), 500);
+  session.applyRaw(raw('position', 106, { player: 1, source, positionMs: 50, playbackStatus: 'playing' }));
+  assert.equal(lightingPosition(session.snapshot().lighting, 106), 50);
+  assert.equal(lightingPosition(session.disconnect().lighting, 4000), null);
 });
 
 test('waveform contract rejects unbounded data, invalid heights and sampling rates', () => {

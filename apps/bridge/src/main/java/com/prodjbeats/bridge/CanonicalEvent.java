@@ -11,6 +11,10 @@ record CanonicalEvent(String type, int version, long ms, Map<String, Object> pay
         return new CanonicalEvent("error", 2, System.currentTimeMillis(), Map.of("message", message));
     }
 
+    String snapshotJson(long now) {
+        return Json.write(Map.of("type", type, "version", version, "ms", now, "restored", true, "payload", payload));
+    }
+
     String toJson() {
         return Json.write(Map.of(
                 "type", type,

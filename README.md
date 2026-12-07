@@ -1,5 +1,14 @@
 # ProDJ Beats
 
+*Orchestrating Music, Light & Visuals*
+
+**DJ und Light Jockey (LJ) gestalten den Abend gemeinsam.** ProDJ Beats soll
+beide dabei unterstützen, Musik, Lichtstimmungen und Video aufeinander
+abzustimmen.
+
+**The DJ and light jockey (LJ) shape the night together.** ProDJ Beats aims
+to help them combine music, lighting and video in a live performance.
+
 **[Deutsch](#deutsch) · [English](#english)**
 
 **Fortschritt / Progress · 14.11.2026:** [Aktueller Stand](#aktueller-stand) · [Current status](#current-status)
@@ -34,39 +43,45 @@ its built-in display with a larger browser view.*
 
 ## Deutsch
 
-ProDJ Beats ergänzt vorhandene DJ-Hardware um eine größere Live-Anzeige im
-Browser – beispielsweise auf einem Tablet neben dem eingebauten Display.
-Das Projekt nutzt die Open-Source-Bibliothek
-[beat-link von Deep Symmetry](https://github.com/Deep-Symmetry/beat-link), um
-Daten aus dem ProDJ-Link-Netzwerk für eine gemeinsame Weboberfläche aufzubereiten.
-
-Die Idee: Bewährte, funktionierende Geräte mit ergänzender Software länger und
-vielseitiger nutzen. ProDJ Beats ist ein unabhängiges Entwicklungsprojekt;
-es besteht keine Verbindung zu AlphaTheta oder Pioneer DJ.
-
 ### Ziel und Scope
 
-ProDJ Beats entwickelt eine **datenbasierte, zentral gesteuerte Lighting-Lösung**.
-Aus verfügbaren ProDJ-Link-Daten und rekordbox-Trackanalysen – Tempo-Master,
-Beats, Trackposition, Mood, Phrasen und Waveform – leitet die Software
-nachvollziehbare Lichtmuster, Geschwindigkeiten, Überblendungen und Helligkeiten
-ab. Bestehende DJ-Hardware soll damit länger und vielseitiger nutzbar bleiben.
+DJ und LJ sind gleichberechtigte kreative Partner. Gemeinsam entscheiden sie,
+wann sie Spannung aufbauen, einen Übergang betonen oder bewusst Ruhe zulassen.
+ProDJ Beats soll ihnen dafür eine gemeinsame musikalische Grundlage geben.
+Die künstlerischen Entscheidungen bleiben bei beiden.
 
-Die musikalische Steuerung entsteht in unserer gemeinsamen Softwarelogik,
-unabhängig von den eingebauten Mikrofonen und Sound-to-Light-Automatiken der
-Leuchten. Die Effekte werden nicht aus dem vom Gerätemikrofon aufgenommenen
-Raumklang oder aus herstellereigenen Musikprogrammen abgeleitet. Analysierte
-Waveform-Werte beschreiben die relative Track-Dynamik, nicht den tatsächlich
-hörbaren Mixer-Ausgangspegel.
+**Unsere Vision** verbindet vier Bereiche.
 
-Zum Scope gehören die verlässliche Datenzuordnung, die gemeinsame Verarbeitung
-für Live und Replay, die Browser-Vorschau und getrennte, ausdrücklich aktivierte
-Ausgabeadapter. Die Entscheidung über das Lichtverhalten bleibt zentral; ein
-Ausgabeadapter übersetzt die berechneten Werte in das jeweilige Ausgabeformat.
-Neue Geräteanbindungen und Hardware-Ausgaben benötigen jeweils einen eigenen
-Nachweis. Fehlende Daten bleiben erkennbar und werden nicht durch vermeintliche
-Mikrofonmessungen ersetzt. Der folgende Abschnitt beschreibt den tatsächlich
-erreichten Stand; das Projektziel ist keine Zusage bereits fertiger Integrationen.
+- **Automatische Trackanalyse** soll Tempo, Tonart, Dynamik und musikalische
+  Phrasen für DJ und LJ nutzbar machen.
+- **Harmonic Mixing** soll dem DJ helfen, passende Tracks auszuwählen und
+  musikalische Übergänge zu gestalten.
+- **Harmonic Lighting** soll dem LJ ermöglichen, Farben, Helligkeit, Bewegung
+  und Überblendungen auf die Musik und die gewünschte Stimmung abzustimmen.
+- **Video und Visuals** sollen die gemeinsame Dramaturgie aufgreifen. So kann
+  ein Bildwechsel einen musikalischen Übergang betonen oder eine ruhige Szene
+  über mehrere Phrasen hinweg bestehen bleiben.
+
+**Heute** liegt der Schwerpunkt auf Live-Daten und Lichtsteuerung. ProDJ Beats
+nutzt [beat-link von Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+für Pro DJ Link und kann alternativ OSC-Daten von djay Pro verarbeiten.
+Die Browseransicht ergänzt vorhandene DJ-Hardware, etwa auf einem Tablet.
+Welche Funktionen bereits geprüft sind, beschreibt der [aktuelle Stand](#aktueller-stand).
+
+Live und Replay verwenden dieselbe Logik. Je nach Quelle stehen Tempo-Master,
+Beats, Trackposition und vorhandene rekordbox-Analysedaten wie Mood, Phrasen
+und Waveform zur Verfügung. Daraus berechnet ProDJ Beats Lichtmuster, Timing,
+Überblendungen und Helligkeit. Die Waveform beschreibt die relative Dynamik
+des Tracks. Der tatsächliche Mixer-Ausgangspegel lässt sich daraus nicht ablesen.
+
+Die Lichtberechnung arbeitet unabhängig von Gerätemikrofonen und eingebauten
+Sound-to-Light-Programmen. Fehlende Daten bleiben erkennbar. Die Vorschau
+zeigt das Ergebnis im Browser. Separat aktivierte Ausgabeadapter übersetzen
+die berechneten Werte in das jeweilige Geräteformat. Jede neue Anbindung
+und Hardware-Ausgabe erfordert eine eigene Prüfung.
+
+ProDJ Beats soll bewährte DJ-Hardware länger und vielseitiger nutzbar machen.
+Das Projekt ist unabhängig von AlphaTheta und Pioneer DJ.
 
 ### Aktueller Stand
 
@@ -178,7 +193,7 @@ Showtec-Sendeversuche bis zum Neustart;
 bei Netzwerkausfall oder hartem Prozessabbruch ist Blackout nicht garantiert.
 
 Die GUI liest den tatsächlichen Senderstatus über den bestehenden Dev-Server:
-deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Framezähler und Fehler
+deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Status und Fehler
 gehören zum Live-Sender; Replay im Browser aktiviert oder steuert ihn nicht.
 UDP-Erfolg bestätigt keinen Empfang am Controller. Der statische Build enthält
 keinen Sender und meldet dessen Status als nicht verfügbar.
@@ -212,15 +227,39 @@ Warmweiß wird nur angenähert; eine gemessene LED-/Display-Farbkalibrierung ist
 damit nicht gegeben. Die Hardware-Werte werden durch die Bildschirmumrechnung
 nicht verändert.
 
-Lighting zeigt die Software-Vorschau der automatischen Lichtberechnung. Die
-gesendeten DMX-Kanalwerte sind in der externen Art-Net-App sichtbar. Der Dev-Server
-überträgt den Senderstatus über SSE unter `/api/lighting-output/events`. Nach
-Verbindungsverlust verbindet sich der Browser automatisch neu. Der JSON-Snapshot
-unter `/api/lighting-output` steht für Diagnosen zur Verfügung.
+Vier gleich breite Ringe zeigen von außen nach innen die Intensität von Rot,
+Grün, Blau und Warmweiß. Jeder Farbbogen beginnt oben und wächst im Uhrzeigersinn
+proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
+des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
+DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
+bleibt die Mitte schwarz.
+Darunter steht die Kennung L1–L4 oder R1–R4. Analyse und Art-Net-Ausgabe
+stehen rechts auf 20 % der verfügbaren Breite. Bis einschließlich 1100 Pixel
+Fensterbreite erscheinen sie unter der Vorschau. Unter „Track“ steht der Titel
+der Tempoquelle oder des konfigurierten djay-Führungsdecks. Fehlt der Titel,
+erscheint ein Gedankenstrich.
+Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
+gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
+Der gemeinsame Senderstatus zeigt den Ausgabemodus, die konfigurierte
+Automatikquelle und einen aktiven Blackout.
+
+Bei Pro DJ Link zeigt das Peakmeter „Song-Energie“ unter den Spots die Energie
+an der aktuellen Trackposition des Tempo-Masters. Der grüne Balken zeigt die
+über zwei Sekunden geglättete Energie. Der weiße Strich markiert die höchste
+Waveform-Spitze der letzten 300 ms. Die Skala bezieht sich auf die maximale
+Waveform-Höhe und erlaubt keine Aussage über den Live-Pegel am Mixer in dB.
+Bei Pause bleibt der Wert an der Trackposition stehen. Fehlen Waveform oder
+Position, bleibt die Anzeige leer.
+
+Für Diagnosen liefert `/api/lighting-output` weiterhin die 16-Bit-Kanalwerte
+und den Framezähler. Der Browser erhält den Senderstatus über
+`/api/lighting-output/events` per SSE mit bis zu 30 Hz. Für langsame Clients
+bleibt nur der neueste ausstehende Stand erhalten. Bei Verbindungsverlust
+verbindet sich der Browser automatisch neu.
 
 Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
 Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
-Strophe beziehungsweise unbekannte Phrase Grün und Blau. Beide Bänke wechseln ihre Farbrollen alle vier Takte auf Beat 1.
+Strophe beziehungsweise unbekannte Phrase Grün und Blau. Die Phrase bestimmt die räumliche Verteilung.
 Eine separate, über zwei Sekunden geglättete Waveform-Energie steuert Sättigung
 und eine auf ±8 Grad begrenzte Farbtonverschiebung; sie moduliert zudem die
 dynamische Helligkeit dezent. Bei einer bekannten direkt anschließenden Phrase
@@ -285,22 +324,38 @@ Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importi
 nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
 Caches den gemeinsamen Dev-Prozess neu starten. Siehe [Cache-Format und Import](data/README.md).
 
-Die acht virtuellen RGB-PAR-Spots ergänzen die Track-Anzeige um:
+Die acht virtuellen RGBW-PAR-Spots ergänzen die Track-Anzeige um:
 
 - **Fanning:** gespiegelte Lichtfolgen mit Hin- und Rücklauf.
 - **Weiche Überblendungen:** Farben und Helligkeiten wechseln fließend zwischen
   den Beat-Ereignissen; die musikalische Phrase bestimmt die Farbpalette.
 - **Beat-Pulse:** Helligkeitsimpulse im Mastertempo: Beat 1 ist betont, Beat 3 je nach Phrase leicht hervorgehoben. Intro, Outro und Break bleiben gleichmäßiger als Strophe und Chorus. Das sind Taktakzente, keine Erkennung von Kick oder Snare.
 
-Die Phrase steuert die Musterwahl:
+Die Lichtfläche reicht von L1 links außen über L4 und R1 in der Mitte bis R4
+rechts außen. Die Bank liefert Grund- und Akzentfarbe. Auf Beat 1 übernimmt
+die Vorschau Änderungen an Phrase, Bank, Mood und Energie. Neue Farben
+blenden über zwei Beats ein, unabhängig von den Bewegungsschritten.
+Die Farbseiten bleiben auch über Beat 16 hinaus stabil. Mood beeinflusst
+Geschwindigkeit und Sättigung, die verfügbare Energie auch Farbe und Helligkeit.
 
-| Phrase | Lichtmuster |
+| Phrase | Farbverteilung und Bewegung |
 | --- | --- |
-| Intro / Outro | Gespiegeltes Fanning mit Hin- und Rücklauf. |
-| Verse / Bridge | Wechsel zwischen linker und rechter Vierergruppe sowie inneren und äußeren Spot-Paaren. |
-| Chorus | Lebhafte Wechsel zwischen allen acht Spots und Gruppen. |
-| Break | Gedämpfter Wash über alle acht Spots. |
-| Andere oder fehlende Phrase | Wechsel zwischen Fanning, Gruppen und allen Spots alle vier Takte anhand der empfangenen Beats. |
+| Intro / Outro | Gespiegeltes Lauflicht in der Grundfarbe. L2 und R3 leuchten beim Durchlauf sanft warmweiß (35 % vor dem Dimmen). |
+| Verse | Gespiegelter Farbverlauf mit Gruppenwechseln. L3 und R2 übernehmen Warmweiß abhängig von der Song-Energie (20–50 % vor dem Dimmen). |
+| Bridge | Verlauf von L1 bis R4 mit denselben Warmweiß-Akzenten wie in der Strophe. |
+| Break | Gedimmtes Warmweiß auf allen acht Spots. |
+| Chorus / Drop | Auf Beat 1 und 3 wandert ein kräftiger Warmweiß-Akzent paarweise von innen nach außen. Die Reihenfolge ist L4/R1, L3/R2, L2/R3, L1/R4. Im Chorus wechseln alle Spots und Gruppen, im Drop leuchten alle zusammen. |
+| Buildup | Gespiegelter Verlauf, der sich von der Mitte nach außen aufbaut. |
+| Andere oder fehlende Phrase | Gespiegelter Verlauf. Das Bewegungsmuster wechselt alle vier Takte zwischen Lauflicht, Gruppen und allen Spots. |
+
+Pro Spot sind RGB und Warmweiß gegenseitig ausgeschlossen. Beim Wechsel
+blendet der Spot kurz über Schwarz. Bei einem Phrasenwechsel wechseln die
+Paare zeitversetzt von innen nach außen. Sobald der innere Ring Warmweiß
+anzeigt, sind die drei RGB-Kanäle dieses Spots auch im Art-Net-Frame null.
+
+Das [Lighting-Replay](http://localhost:4325/lighting/?source=replay)
+zeigt Intro, Strophe, Break und Chorus mit synthetischen Daten. Neu laden
+startet den Durchlauf erneut. Die Art-Net-Quelle bleibt dabei unverändert.
 
 #### Adaptive Effektgeschwindigkeit
 
@@ -334,8 +389,7 @@ fortzusetzen. Pause hält den Effekt; Master- und Trackwechsel setzen ihn bis zu
 nächsten passenden Beat zurück. Bei Verbindungsverlust werden die Spots dunkel.
 
 Das gemeinsame Lichtmodell verwendet normalisierte RGBW-Werte (Warmweiß) und
-einen logischen Dimmer mit Fließkommapräzision. Die bestehenden Paletten nutzen
-weiter RGB; Warmweiß bleibt dort zunächst 0. Das reine Ape-Labs-Fixture-Profil
+einen logischen Dimmer mit Fließkommapräzision. Das reine Ape-Labs-Fixture-Profil
 für den **8-Kanal-/16-Bit-Modus** erzeugt acht Bytes in der Reihenfolge Rot grob/fein,
 Blau grob/fein, Grün grob/fein, Warmweiß grob/fein gemäß der
 [Herstellerbelegung](https://apelabs.com/de/manual/maxi/dmx.html).
@@ -368,8 +422,7 @@ ARTNET aktivieren und Universe 0 wählen. Die acht Profile belegen:
 | R4 | 57 | 57–64 |
 
 Jedes Paket enthält 512 Kanalwerte; 65–512 bleiben 0. Protokol zeigt die einzelnen
-8-Bit-Bytes, nicht automatisch den zusammengesetzten 16-Bit-Farbwert. Warmweiß
-bleibt bei den bisherigen RGB-Paletten 0. Ohne Sync und bei Verbindungsverlust
+8-Bit-Bytes, nicht automatisch den zusammengesetzten 16-Bit-Farbwert. Ohne Sync und bei Verbindungsverlust
 werden Nullwerte gesendet. Fehlende weitere Beats lassen den letzten Puls ausklingen;
 Pause hält entsprechend der gemeinsamen Lighting-Logik den Zustand.
 Beim geordneten Beenden wird ein abschließendes Nullpaket gesendet.
@@ -440,23 +493,47 @@ die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
 Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 `npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
 
+Im gemeinsamen Terminal zeigt die Bridge Position, Mixer, Master, On Air und
+Diagnosen beim ersten Empfang und bei Änderungen. Bei pausierten Decks bleiben
+identische Statusmeldungen still. Beats, Warnungen und Fehler bleiben sichtbar.
+WebSocket und `apps/bridge/logs/events.jsonl` erhalten weiterhin alle Events.
+Die Datei wächst daher auch im Leerlauf, solange Statusmeldungen eintreffen.
+
 Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
 im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
 den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
-Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
-Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
-`http://<LAN-Adresse>:4325/decks/`. Der Tab **Lighting** führt zur Vorschau mit
-Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`. Über
-**DMX Control** in derselben festen Navigation öffnest du die Lichtsteuerung
-unter `http://<LAN-Adresse>:4325/dmx/`.
+Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
+Die Startseite zeigt für Pro DJ Link und djay Pro OSC getrennt, ob Daten
+ankommen und ob der Master bzw. das Führungsdeck aktuelle Beats liefert.
+Auch bei fehlenden Daten kannst du **Decks** (`/decks/`) oder **Lighting**
+(`/lighting/`) öffnen. Die URL hält die Auswahl je Tab fest
+(`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`).
+Der bisherige Link `/?source=replay` öffnet die Deck-Demo. Die Art-Net-Karte
+und der feste Header führen zu **DMX Control** (`/dmx/`). Beim Wechsel zwischen
+den Ansichten bleibt die Quellenauswahl im Tab erhalten. Die Automatikquelle
+für die Art-Net-Ausgabe wird serverseitig konfiguriert.
+
 Die Standardansichten passen bei einer Browserfläche von 1920 × 1080 ohne
 Scrollen. Bei zusätzlichem Inhalt oder kleinerem Fenster scrollt nur der
 Inhaltsbereich. Header und Footer bleiben sichtbar.
-Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
-Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
+
+**Art-Net auf der Startseite.** Quelle, konfiguriertes Ziel und UDP-Versand
+stehen getrennt von den Antworten der Netzwerkgeräte. Bei gesetzter
+`ARTNET_LOCAL_ADDRESS` fragt der Dev-Server während einer geöffneten
+Startseite alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
+im zugehörigen IPv4-Subnetz nach Geräten. Die Suche läuft auch bei deaktivierter
+Hardwareausgabe. Sie ändert weder Routing noch Lichtwerte oder das Sendeziel.
+Für ältere Geräte mit Broadcast-Antworten benötigt sie UDP 6454 für jeweils
+drei Sekunden. Belegt etwa Protokol den Port, zeigt die Seite den Konflikt an.
+
+Jede Suche ersetzt die vorherige Liste. Ein Gerät kann mehrere Ports melden.
+Eingang und Ausgang gelten aus Sicht des Geräts. Die Universen sind nullbasiert.
+Aktivität ist die Meldung des Ports beim letzten Abruf. Erfolgreicher UDP-Versand
+allein bestätigt keinen Empfang. Geräte ohne ArtPoll-Antwort bleiben unbekannt.
+
 Bei Verwendung eines eigenen Hostnamens prüfe die
 `allowedHosts`-Einstellung in `astro.config.mjs`.
 
@@ -491,37 +568,44 @@ Projektregeln stehen in [AGENTS.md](AGENTS.md) und
 
 ## English
 
-ProDJ Beats adds a larger browser-based live display to existing DJ hardware –
-for example, a tablet alongside the built-in screen. It uses the open-source
-[beat-link library by Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
-to bring ProDJ Link network data into a shared web interface.
-
-The aim is to extend the useful life and capabilities of working DJ equipment
-through complementary software. ProDJ Beats is an independent development
-project, with no affiliation to AlphaTheta or Pioneer DJ.
-
 ### Goal and scope
 
-ProDJ Beats is developing a **data-driven, centrally controlled lighting solution**.
-Using available ProDJ Link data and rekordbox track analysis – tempo master,
-beats, track position, mood, phrases and waveform – the software derives
-traceable lighting patterns, speeds, fades and brightness. The aim is to extend
-the useful life and capabilities of existing DJ hardware.
+The DJ and LJ are equal creative partners. Together they decide when to build
+tension, highlight a transition or give the room a quieter moment. ProDJ Beats
+aims to give both a shared musical reference while leaving artistic decisions
+in their hands.
 
-Musical control resides in our shared software logic, independently of fixture
-microphones and built-in sound-to-light automation. Effects are not derived
-from room sound captured by a fixture microphone or from manufacturer-specific
-music programs. Analysed waveform values describe relative track dynamics,
-not the actual audible mixer output level.
+**Our vision** brings together four areas.
 
-The scope includes reliable data association, shared live/replay processing,
-the browser preview and separate, explicitly enabled output adapters. Lighting
-behavior is determined centrally; an output adapter translates the calculated
-values into its output format. Each new device integration and hardware output
-requires its own verification. Missing data remains visible and is not replaced
-with assumed microphone measurements. The following section describes the
-actual implementation status; the project goal does not imply that planned
-integrations are already complete.
+- **Automatic track analysis** should make tempo, key, dynamics and musical
+  phrases available to both the DJ and LJ.
+- **Harmonic mixing** should help the DJ select compatible tracks and shape
+  musical transitions.
+- **Harmonic lighting** should let the LJ match colour, intensity, movement
+  and fades to the music and the mood they want to create.
+- **Video and visuals** should follow the arc of the performance. A visual
+  change might accent a transition, or a quiet scene might last several phrases.
+
+**Today** the focus is on live data and lighting. ProDJ Beats uses the
+[beat-link library by Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+for Pro DJ Link and can alternatively process OSC data from djay Pro. The
+browser view complements existing DJ hardware, for example on a tablet.
+See [current status](#current-status) for verified capabilities.
+
+Live and replay share the same logic. Depending on the source, ProDJ Beats
+uses the tempo master, beats, track position and existing rekordbox analysis
+such as mood, phrases and waveform to calculate lighting patterns, timing,
+fades and brightness. Waveform values describe relative track dynamics.
+They cannot tell us the actual mixer output level.
+
+Lighting calculations run independently of fixture microphones and built-in
+sound-to-light programs. Missing data remains visible. The browser previews
+the result. Separately enabled output adapters translate the calculated
+values into each device format. Each new integration and hardware output
+requires its own verification.
+
+ProDJ Beats aims to extend the useful life and capabilities of existing DJ
+equipment. The project is independent of AlphaTheta and Pioneer DJ.
 
 ### Current status
 
@@ -631,7 +715,7 @@ until restart.
 Network failure or abrupt process termination cannot guarantee blackout.
 
 The GUI reads actual sender status from the existing development server:
-disabled, ready, UDP sent, error or closed. Frame counts and errors describe the
+disabled, ready, UDP sent, error or closed. Status and errors describe the
 live sender; browser replay neither activates nor controls it. UDP success does
 not confirm controller receipt. Static builds contain no sender and show its
 status as unavailable.
@@ -660,16 +744,36 @@ then converts the resulting linear levels to sRGB for display. Warm white is an
 approximation, not a measured LED/display calibration. This display conversion
 does not change hardware values.
 
-Lighting displays the software preview of the automatic lighting calculation.
-Use the external Art-Net app to view the transmitted DMX channel values. The
-development server streams sender status via SSE at `/api/lighting-output/events`.
-The browser reconnects automatically after a disconnect. The JSON snapshot at
-`/api/lighting-output` remains available for diagnostics.
+Four equal-width rings show red, green, blue and warm white intensity from
+the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
+in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
+The remaining arc stays dark grey. The centre behind the DMX
+start address shows the RGB mix or warm white and turns black when all
+are off. The spot label (L1–L4 or R1–R4) sits underneath. Analysis and Art-Net
+output occupy the rightmost 20% of the available width. At viewport widths
+of 1100 pixels or less, they appear below the preview. The Track row shows
+the title from the tempo source or the configured djay lead deck. A dash
+indicates that the title is unavailable.
+Spot colours show the software preview for the selected source. Use Protokol
+or another Art-Net app to check transmitted channels. The shared sender status
+shows the output mode, the configured automatic source and an active blackout.
+
+For Pro DJ Link, the “Song-Energie” meter below the spots follows the tempo master's track
+position. The green bar shows waveform energy smoothed over two seconds.
+The white marker shows the highest waveform sample in the preceding 300 ms.
+Both use the full waveform height as their reference. Live mixer levels in dB
+cannot be inferred from this display. Pausing holds the value at the current
+position. Missing waveform or position data leaves the meter empty.
+
+For diagnostics, `/api/lighting-output` still provides the 16-bit channel
+values and frame count. The browser receives sender updates via SSE at
+`/api/lighting-output/events` at up to 30 Hz. Slow clients retain only the
+latest pending snapshot. The browser reconnects automatically after a disconnect.
 
 For `default` or unknown banks, phrases retain the established color pairs:
 blue and green for intro/outro, yellow and red for chorus,
-red and blue for breaks and green and blue for verses or unknown phrases. Both banks
-exchange color roles every four bars on beat 1. A separate waveform energy
+red and blue for breaks and green and blue for verses or unknown phrases. The phrase
+determines the spatial distribution. A separate waveform energy
 envelope smoothed over two seconds adjusts saturation and limits hue shifts to
 ±8 degrees and subtly modulates dynamic brightness. Before a known contiguous
 phrase, brightness is reduced over the last four beats to 70%, then restored
@@ -729,7 +833,7 @@ still latch on beat 1. Runtime access opens only the cache read-only, without
 importing or accessing original databases. Restart the shared dev process after
 creating the cache for the first time. See [cache format and import](data/README.md).
 
-The eight virtual RGB-PAR spots complement the track display with:
+The eight virtual RGBW-PAR spots complement the track display with:
 
 - **Fanning:** mirrored light sequences travelling out and back.
 - **Smooth fades:** colors and brightness blend between beat events; the musical
@@ -737,15 +841,31 @@ The eight virtual RGB-PAR spots complement the track display with:
 - **Beat pulses:** brightness pulses at the master tempo, with a stronger accent
   on beat 1.
 
-The phrase determines the pattern:
+The rig runs from L1 on the far left through L4 and R1 at the centre to R4
+on the far right. The bank supplies the base and accent colours. Phrase,
+bank, mood and palette energy changes take effect on beat one. Colours fade
+over two beats independently of movement steps and keep their positions
+across beat 16. Mood shapes speed and saturation. Available energy also
+affects colour and brightness.
 
-| Phrase | Lighting pattern |
+| Phrase | Colour distribution and movement |
 | --- | --- |
-| Intro / Outro | Mirrored fanning travelling out and back. |
-| Verse / Bridge | Exchanges between the left and right banks of four, then inner and outer spot pairs. |
-| Chorus | Lively exchanges between all eight spots and groups. |
-| Break | A subdued wash across all eight spots. |
-| Other or missing phrase | Rotate between fanning, groups and all spots every four bars using received beats. |
+| Intro / outro | Mirrored chase in the base colour. L2 and R3 use soft warm white (35% before dimming) as the chase passes. |
+| Verse | Mirrored gradient with group exchanges. L3 and R2 use warm white scaled by song energy (20–50% before dimming). |
+| Bridge | Gradient from L1 to R4 with the same warm white accents as the verse. |
+| Break | Dimmed warm white across all eight spots. |
+| Chorus / drop | Strong warm white accents move outwards on beats one and three, cycling through L4/R1, L3/R2, L2/R3 and L1/R4. The chorus alternates groups and the full rig. The drop lights all spots together. |
+| Buildup | Mirrored gradient spreading from the centre outwards. |
+| Other or missing phrase | Mirrored gradient. Movement cycles through chase, groups and the full rig every four bars. |
+
+Each spot uses either RGB or warm white and fades briefly through black
+when switching between them. Phrase transitions stagger these changes
+from the centre outwards. When the inner ring shows warm white, all three
+RGB channels for that spot are zero in the Art-Net frame.
+
+The [lighting replay](http://localhost:4325/lighting/?source=replay)
+shows a synthetic intro, verse, break and chorus. Reload to repeat the sequence.
+The selected Art-Net source stays unchanged.
 
 #### Adaptive effect speed
 
@@ -778,8 +898,7 @@ master and track changes reset it until the next matching beat. A lost connectio
 turns the spots dark.
 
 The shared lighting model uses normalized RGBW values (warm white) and a logical
-dimmer with floating-point precision. Existing palettes still use RGB with warm
-white set to 0. The pure Ape Labs **8-channel/16-bit fixture profile** encodes eight
+dimmer with floating-point precision. The pure Ape Labs **8-channel/16-bit fixture profile** encodes eight
 bytes in red coarse/fine, blue coarse/fine, green coarse/fine, warm white coarse/fine
 order according to the [manufacturer mapping](https://apelabs.com/de/manual/maxi/dmx.html).
 The logical and master dimmers scale all four colors before final quantization;
@@ -800,8 +919,7 @@ The destination is fixed to **127.0.0.1:6454**, Art-Net **Universe 0**. Enable A
 in Hexler Protokol and select Universe 0. Fixtures L1–L4 start at **1, 9, 17, 25**;
 R1–R4 start at **33, 41, 49, 57**, each using eight channels. Packets contain 512
 channel values; channels 65–512 remain zero. Protokol displays individual 8-bit
-bytes rather than automatically combining them into 16-bit colors. Existing RGB
-palettes leave warm white at zero. Waiting for sync and transport loss output
+bytes rather than automatically combining them into 16-bit colors. Waiting for sync and transport loss output
 blackout. Missing beats fade the last pulse; pause holds the shared lighting state.
 Orderly shutdown sends a final zero frame.
 
@@ -869,23 +987,44 @@ bridge and runs **the web app and Java bridge together in the foreground**.
 Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
 is equivalent. Do not run a separate bridge alongside this command.
 
+In the shared terminal, the bridge prints position, mixer, master, on-air and
+diagnostic updates on first receipt and when they change. Repeated idle updates
+stay silent. Beats, warnings and errors remain visible. The WebSocket and
+`apps/bridge/logs/events.jsonl` still receive every event, so the file continues
+to grow while idle status updates arrive.
+
 Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
 the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
 [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc) for details.
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net using a manually selected lead deck.
 
-The web app uses port **4325**. Open the address printed in the terminal.
-On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/decks/`
-for the live decks. The **Lighting** tab opens the preview and Art-Net output
-status at `http://<LAN-address>:4325/lighting/`. **DMX Control** in the same fixed
-navigation opens the controls at `http://<LAN-address>:4325/dmx/`. The standard
-views fit a 1920 × 1080 browser viewport without scrolling. With extra content
-or a smaller window, scrolling stays inside the content area and the header
-and footer remain visible. Both Decks and Lighting work when djay sends
-OSC locally to the development server and support `?source=replay` for fixture
-playback. If using
-a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
+The landing page shows reception and readiness for Pro DJ Link and djay Pro
+OSC independently. Open **Decks** (`/decks/`) or **Lighting** (`/lighting/`)
+even while waiting for data. Each tab keeps its selection in the URL using
+`?source=prodj-link`, `?source=djay-osc` or `?source=replay`. The original
+`/?source=replay` link opens the deck demo. The Art-Net card and fixed header link
+to **DMX Control** (`/dmx/`). Navigation keeps each tab's source selection.
+The server configuration determines the automatic source for Art-Net output.
+The standard views fit a 1920 × 1080 browser viewport without scrolling.
+With extra content or a smaller window, scrolling stays inside the content
+area and the header and footer remain visible.
+For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
+
+**Art-Net on the landing page.** Source, configured destination and UDP transmission
+are shown separately from discovered devices. With `ARTNET_LOCAL_ADDRESS` set,
+the dev server sends [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf) to
+the corresponding IPv4 subnet every 30 seconds while the landing page is open,
+even when hardware output is disabled. Discovery changes no routing, DMX values
+or destinations. Each scan needs UDP 6454 for three seconds to receive legacy
+broadcast replies. The page reports a conflict if another listener such as
+Protokol owns the port.
+
+Each scan replaces the device list. Port directions are relative to the device,
+universes are zero-based and activity is reported by the port at scan time.
+UDP transmission alone cannot confirm reception. Devices that do not reply
+remain unknown.
 
 The bridge is restricted to the local computer on port **8787**. The browser
 connects through `/events`, which the development server proxies to the bridge
@@ -930,6 +1069,14 @@ Fixture replay → shared parser and session → Astro / Preact UI
 | `src/infrastructure/` | Live-Transport und Replay / Live transport and replay |
 | `src/components/`, `src/styles/` | Oberfläche / User interface |
 | `scripts/` | Entwicklungs-, Build- und Testbefehle / Development, build and test commands |
+
+Astro rendert die Seiten, Preact die interaktiven Live-Ansichten. Bei Bedarf
+nutzen wir gemeinsame Komponenten aus `@hfanieng/ui` im Heiko-Repository.
+Starlight ist für einen späteren eigenen Dokumentationsbereich vorgesehen.
+
+Astro renders the pages and Preact powers the interactive live views. We reuse
+`@hfanieng/ui` components from the Heiko repository where useful. We plan to
+use Starlight when we add a dedicated documentation section.
 
 ## Besonderer Dank / Special Thanks
 

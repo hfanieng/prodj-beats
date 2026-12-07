@@ -1,5 +1,14 @@
 ---
-import DecksPage from './decks.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SourceOverview from '../components/SourceOverview';
+import '../styles/sources.css';
 ---
 
-<DecksPage />
+<BaseLayout view="sources" title="ProDJ Beats" description="Pro DJ Link, djay Pro OSC und Art-Net-Geräte prüfen.">
+  <script is:inline>
+    if (new URLSearchParams(location.search).get('source') === 'replay') {
+      location.replace('/decks/' + location.search + location.hash);
+    }
+  </script>
+  <SourceOverview client:load />
+</BaseLayout>

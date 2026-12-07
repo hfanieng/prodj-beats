@@ -44,8 +44,12 @@ Use `--host` and `--port` to override the bind address:
 npm run bridge:run -- --host 127.0.0.1 --port 8788
 ```
 
-Every canonical event published by the bridge is printed to stdout and appended
-to:
+The standalone bridge prints every canonical event to stdout by default.
+The shared `npm run dev` command passes `--changes-only` to suppress repeated
+position, mixer, master, on-air and diagnostic lines in the terminal. A fresh
+receipt timestamp alone stays silent. Loss and recovery of status reception,
+beats, warnings and errors remain visible. Both modes forward every published
+event to WebSocket clients and append it to the complete log:
 
 ```text
 apps/bridge/logs/events.jsonl
@@ -86,7 +90,9 @@ its image. Phrases use `startBeat` and `beats`; phrase progress is derived
 centrally by the TypeScript domain.
 
 New connections receive the retained current deck state before subsequent
-live events. Track changes/device loss discard dependent retained data.
+live events. These initial v2 envelopes carry `restored: true` and the connection
+timestamp. The source overview waits for a fresh beat before indicating sync.
+Track changes/device loss discard dependent retained data.
 Version 1 recordings need explicit migration because their beat field was
 ambiguous. See the developer notes for the full contract.
 

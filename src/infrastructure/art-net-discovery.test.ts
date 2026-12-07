@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ArtNetDiscovery, ArtNetInventory, subnetBroadcast } from './art-net-discovery';
+import { decodeArtPollReply, encodeArtPoll } from './art-net-packet';
+
+function reply(binding = 1, length = 240) {
+  const packet = Buffer.alloc(length);
+  packet.write('Art-Net\0');
+  packet.writeUInt16LE(0x2100, 8);
+  packet.set([192, 0, 2, 10], 10);
+  packet.write('Port ' + binding, 26);
+  packet.write('Test node', 44);
+  packet[173] = 1;
+  packet[174] = 128;
+  packet[190] = 1;
+  if (length > 211) packet[211] = binding;
+  return packet;
+}
+
+test('ArtPoll is discovery only and uses the directed subnet broadcast', () => {
+  assert.equal(encodeArtPoll().toString('hex'), '4172742d4e6574000020000e0010');
+  assert.equal(subnetBroadcast('192.0.2.65', '255.255.255.192'), '192.0.2.127');
+});
+
+test('legacy reply, zero universe, both directions and full 15-bit port addresses', () => {
+  const packet = reply(1, 207);
+  packet[174] = 192;
+  packet[178] = 128;
+  assert.deepEqual(decodeArtPollReply(packet)?.ports, [
+    { name: 'Port 1', direction: 'output', universe: 1, active: false },
+    { name: 'Port 1', direction: 'input', universe: 0, active: true }
+  ]);
+  packet[18] = 127;
+  packet[19] = 15;
+  packet[190] = 15;
+  packet[178] = 1;
+  assert.deepEqual(decodeArtPollReply(packet)?.ports.map(port => port.universe), [32767]);
+});
+
+test('repeated replies update one binding and preserve other ports on the same device', () => {
+  const inventory = new ArtNetInventory();
+  const second = reply(2);
+  second[174] = 64;
+  second[186] = 2;
+  inventory.accept(second);
+  inventory.accept(reply());
+  const first = reply();
+  first[182] = 128;
+  inventory.accept(first);
+  inventory.accept(second);
+  assert.deepEqual(inventory.nodes(), [{ address: '192.0.2.10', name: 'Test node', ports: [
+    { name: 'Port 1', direction: 'output', universe: 1, active: true },
+    { name: 'Port 2', direction: 'input', universe: 2, active: false }
+  ] }]);
+});
+
+test('truncated, unrelated and invalid replies cannot create detected devices', () => {
+  const inventory = new ArtNetInventory();
+  inventory.accept(reply().subarray(0, 206));
+  const packet = reply();
+  packet[9] = 0x50;
+  inventory.accept(packet);
+  packet[9] = 0x21;
+  packet[0] = 0;
+  inventory.accept(packet);
+  packet[0] = 65;
+  packet.fill(0, 10, 14);
+  inventory.accept(packet);
+  assert.deepEqual(inventory.nodes(), []);
+});
+
+test('missing configuration and unavailable adapter remain distinct from an empty scan', () => {
+  const status = (address: string) => new ArtNetDiscovery(address, assert.fail).status(0);
+  assert.equal(status('').state, 'unconfigured');
+  assert.equal(status('127.0.0.1').state, 'unavailable');
+});

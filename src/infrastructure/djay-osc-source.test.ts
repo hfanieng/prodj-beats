@@ -252,7 +252,7 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   beat(source, 1, 1500, 2, 1, 2);
   t.mock.timers.tick(41);
   assert.equal(session.snapshot().lighting.pattern, 'buildup');
-  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  assert.equal(session.snapshot().lighting.sectionCue, false);
   assert.equal(session.snapshot().lighting.beatBrightness, undefined);
   beat(source, 1, 2000, 2, 2, 2.5);
   assert.equal(session.snapshot().lighting.spots.filter(spot => spot.intensity > 0).length, 4);
@@ -272,20 +272,20 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   assert.equal(cue.player, 1);
   assert.equal(cue.pattern, 'all');
   assert.ok(Math.abs(cue.beatBrightness! - 0.6) < 1e-9);
-  assert.ok(cue.cuePalette);
+  assert.ok(cue.sectionCue);
   assert.ok(lightingFrame(cue, 3500).spots.every(spot => spot.intensity === cue.beatBrightness));
-  assert.deepEqual(lightingFrame(cue, 3750).spots, lightingFrame({ ...cue, cuePalette: undefined }, 3750).spots);
+  assert.deepEqual(lightingFrame(cue, 3750).spots, lightingFrame({ ...cue, sectionCue: false }, 3750).spots);
   now += 80;
   await monitor.tick();
   assert.deepEqual(frames.at(-1), encodeMonitorUniverse(lightingFrame(cue, 3580)));
 
   const joined = new ProDjLinkSession();
   const disconnect = observeSession(source, joined, () => {}, () => {});
-  assert.equal(joined.snapshot().lighting.cuePalette, undefined);
+  assert.equal(joined.snapshot().lighting.sectionCue, false);
   disconnect();
   beat(source, 1, 4000, 3, 2, 4.5);
   assert.equal(session.snapshot().lighting.beatBrightness, 0.8);
-  assert.equal(session.snapshot().lighting.cuePalette, undefined);
+  assert.equal(session.snapshot().lighting.sectionCue, false);
   beat(source, 1, 4500, 3, 3, 5);
   assert.equal(session.snapshot().lighting.beatBrightness, undefined);
   stop();

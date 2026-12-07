@@ -10,17 +10,13 @@ oder historischen Aufgabenstände hier pflegen.
 
 ## Projektziel und Scope
 
-ProDJ Beats entwickelt eine datenbasierte, zentral gesteuerte Lighting-Lösung
-auf Basis verfügbarer ProDJ-Link-Daten und rekordbox-Trackanalysen. Muster,
-Timing, Überblendungen und Helligkeit entstehen in der gemeinsamen Softwarelogik
-für Live und Replay, unabhängig von eingebauten Gerätemikrofonen und den
-Sound-to-Light-Automatiken beziehungsweise Musikprogrammen der Leuchten.
-Ausgabeadapter übersetzen diese berechneten Werte; sie sind getrennt und nur
-bei ausdrücklicher Aktivierung zu verwenden. Track-Waveforms sind Analysedaten,
-keine Messung des hörbaren Mixer-Ausgangs. Zielbild und bestätigten
-Implementierungsstand auseinanderhalten.
+**ProDJ Beats – Orchestrating Music, Light & Visuals.** DJ und Light Jockey (LJ)
+gestalten den Abend als gleichberechtigte kreative Partner. Die gemeinsame
+Vision verbindet automatische Trackanalyse, Harmonic Mixing, Harmonic Lighting
+und Video-Visuals.
 
-Die fachliche Beschreibung wird in der README gepflegt:
-[Ziel und Scope (Deutsch)](../README.md#ziel-und-scope) und
-[Goal and scope (English)](../README.md#goal-and-scope).
-Die verbindlichen Arbeitsregeln bleiben in `AGENTS.md`.
+Die README beschreibt das [Projektziel](../README.md#ziel-und-scope) und den
+[geprüften Funktionsumfang](../README.md#aktueller-stand) getrennt.
+Beide Abschnitte gibt es auch auf Englisch unter
+[Goal and scope](../README.md#goal-and-scope) und
+[Current status](../README.md#current-status).
