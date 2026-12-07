@@ -1,8 +1,5 @@
 ---
-import LiveDeckMonitor from '../components/LiveDeckMonitor';
-import BaseLayout from '../layouts/BaseLayout.astro';
+import DecksPage from './decks.astro';
 ---
 
-<BaseLayout view="decks" heading="Decks" title="ProDJ Beats | ProDJ Link Monitor">
-  <LiveDeckMonitor client:load />
-</BaseLayout>
+<DecksPage />

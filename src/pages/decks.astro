@@ -1,0 +1,9 @@
+---
+import LiveDeckMonitor from '../components/LiveDeckMonitor';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout view="decks" title="ProDJ Beats | Decks">
+  <h1 class="sr-only">Decks</h1>
+  <LiveDeckMonitor client:load />
+</BaseLayout>

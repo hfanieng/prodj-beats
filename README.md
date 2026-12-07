@@ -448,7 +448,7 @@ Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutz
 
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
 Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
-`http://<LAN-Adresse>:4325/`. Der Tab **Lighting** führt zur Vorschau mit
+`http://<LAN-Adresse>:4325/decks/`. Der Tab **Lighting** führt zur Vorschau mit
 Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`. Über
 **DMX Control** in derselben festen Navigation öffnest du die Lichtsteuerung
 unter `http://<LAN-Adresse>:4325/dmx/`.
@@ -876,7 +876,7 @@ The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed b
 the preview and Art-Net using a manually selected lead deck.
 
 The web app uses port **4325**. Open the address printed in the terminal.
-On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
+On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/decks/`
 for the live decks. The **Lighting** tab opens the preview and Art-Net output
 status at `http://<LAN-address>:4325/lighting/`. **DMX Control** in the same fixed
 navigation opens the controls at `http://<LAN-address>:4325/dmx/`. The standard

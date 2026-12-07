@@ -153,7 +153,7 @@ scheduling live in `src/infrastructure/event-sources.ts`.
 
 - Default UI: same-origin `/events`, proxied by the dev server to the local
   bridge at `ws://127.0.0.1:8787/events`. Production hosting needs the same proxy.
-- `http://localhost:4325/?source=replay`: built-in fixtures at 20× speed,
+- `http://localhost:4325/decks/?source=replay`: built-in fixtures at 20× speed,
   without a bridge. Completion preserves the result; restarting resets state.
 - `npm run fixture:replay`: synchronous fixture replay through that same path.
 - `npm run fixture:replay -- /absolute/path/events.jsonl`: replay a version 2
