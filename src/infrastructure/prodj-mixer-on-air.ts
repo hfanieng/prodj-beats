@@ -32,6 +32,9 @@ export class ProdjMixerOnAir {
     const previous = this.devices.get(payload.player);
     if (!payload.active && (!previous || previous.payload.address !== payload.address)) return;
     if (previous?.payload.active && payload.active && previous.payload.address === payload.address && previous.payload.name === payload.name) return;
+    if (payload.active && previous && previous.payload.address !== payload.address) {
+      this.emit({ ...previous, ms: now, payload: { ...previous.payload, active: false } });
+    }
     const event: DeviceEvent = { type: 'device', version: 2, ms: now, payload };
     if (payload.active) this.devices.set(payload.player, event);
     else this.devices.delete(payload.player);
