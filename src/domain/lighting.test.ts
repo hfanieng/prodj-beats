@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barAccent, lightingFrame, lightingProfile } from './lighting';
+import { decodeMonitorUniverse, encodeMonitorUniverse } from './lighting-patch';
 import { ProDjLinkSession } from '../application/session';
 
 const source = { id: 10, player: 1, slot: 'USB_SLOT' };
@@ -307,4 +308,77 @@ test('beat peak and waveform brightness both preserve the phrase fade', () => {
   assert.ok(Math.abs(state.phraseLevel - 0.8) < 1e-9);
   assert.ok(Math.abs(intensity({ ...state, dynamics }) / unmodulated - 0.6 * 0.8) < 1e-9);
   assert.ok(Math.abs(intensity({ ...state, dynamics, beatBrightness: undefined }) / unmodulated - 0.5 * 0.9 * 0.8) < 1e-9);
+});
+
+test('a long verse keeps its mirrored colours across beat 17 while the dimmers move', () => {
+  const { session, emit, beat } = setup();
+  structure(emit, 'verse-1');
+  beat(1, 1);
+  const first = session.snapshot().lighting.spots.map(spot => spot.color);
+  for (let n = 2; n <= 33; n++) {
+    beat((n - 1) % 4 + 1, n);
+    assert.deepEqual(session.snapshot().lighting.spots.map(spot => spot.color), first);
+  }
+  assert.deepEqual(first, [...first].reverse());
+  assert.notDeepEqual(first[0], first[3]);
+});
+
+test('a two-beat colour fade continues through the next movement step', () => {
+  const { session, emit } = setup();
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 4, kind: 'intro' }, { startBeat: 5, beats: 8, kind: 'chorus' }
+  ] });
+  const send = (n: number) => session.applyRaw({ type: 'beat', version: 2, ms: n * 500,
+    payload: { player: 1, tempo: 120, beatWithinBar: (n - 1) % 4 + 1, trackBeat: n } }).lighting;
+  const initial = send(1).spots[0]!.color;
+  const change = send(5);
+  const target = change.spots[0]!.color;
+  assert.notDeepEqual(initial, target);
+  assert.deepEqual(lightingFrame(change, 2500).spots[0]!.color, initial);
+  const next = send(6);
+  assert.deepEqual(lightingFrame(next, 3000).spots[0]!.color, initial.map((v, i) => (v + target[i]!) / 2));
+  assert.deepEqual(lightingFrame(next, 3500).spots[0]!.color, target);
+});
+
+test('chorus and drop accent successive mirrored pairs on beats one and three', () => {
+  for (const kind of ['chorus', 'drop']) {
+    const { session, emit, beat } = setup();
+    structure(emit, kind);
+    const pairs = [['L4', 'R1'], ['L3', 'R2'], ['L2', 'R3'], ['L1', 'R4']];
+    for (let n = 1; n <= 8; n++) {
+      beat((n - 1) % 4 + 1, n);
+      const state = session.snapshot().lighting;
+      const frame = lightingFrame(state, state.animation.at + 0.55 * state.animation.duration);
+      const white = decodeMonitorUniverse(encodeMonitorUniverse(frame)).filter(spot => spot.values[3] > 0);
+      assert.deepEqual(white.map(spot => spot.id), n % 2 ? pairs[(n - 1) / 2] : []);
+      assert.ok(white.every(spot => spot.values[3] > 0.6 * 65535 && spot.values.slice(0, 3).every(v => v === 0)));
+      assert.ok(encodeMonitorUniverse(lightingFrame(state, state.animation.at + 3 * state.animation.duration)).every(v => v === 0));
+    }
+  }
+});
+
+test('every patched spot keeps RGB and white exclusive through phrase changes and beat accents', () => {
+  const { session, emit } = setup();
+  const kinds = ['intro', 'verse-1', 'break', 'chorus', 'bridge', 'drop', 'outro'];
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid',
+    phrases: kinds.map((kind, index) => ({ kind, startBeat: 1 + index * 8, beats: 8 })) });
+  for (const [index, kind] of kinds.entries()) {
+    const litWhite = new Set<string>();
+    for (let beat = 0; beat < 8; beat++) {
+      const n = index * 8 + beat + 1;
+      const state = session.applyRaw({ type: 'beat', version: 2, ms: n * 500,
+        payload: { player: 1, tempo: 120, beatWithinBar: beat % 4 + 1, trackBeat: n } }).lighting;
+      for (let ms = 0; ms < 500; ms += 10) {
+        const frame = lightingFrame(state, n * 500 + ms);
+        for (const { id, values: [r, g, b, w] } of decodeMonitorUniverse(encodeMonitorUniverse(frame))) {
+          if (!w) continue;
+          assert.equal(r + g + b, 0, `${kind}, beat ${n}, ${ms} ms, ${id}`);
+          if (beat >= 2) litWhite.add(id);
+        }
+      }
+    }
+    if (kind === 'break') assert.equal(litWhite.size, 8);
+    if (kind === 'intro' || kind === 'outro') assert.deepEqual([...litWhite].sort(), ['L2', 'R3']);
+    if (kind === 'verse-1' || kind === 'bridge') assert.deepEqual([...litWhite].sort(), ['L3', 'R2']);
+  }
 });

@@ -4,7 +4,7 @@ import DeckSongStructure from './DeckSongStructure';
 import { CachedEventSource } from '../application/cached-event-source';
 import ConnectionDiagnostics from './ConnectionDiagnostics';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { connectedDevices, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
+import { connectedDevices, lightingTempoDeck, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
 import { playbackTime, formatTime } from '../domain/playback-time';
 import type { MixerEvent } from '../domain/events';
 import type { DeckState } from '../domain/deck';
@@ -12,47 +12,47 @@ import type { DeckState } from '../domain/deck';
 import { observeSession, type EventSource, type SourceStatus } from '../application/event-source';
 import { DjayOscBrowserSource, WebSocketEventSource, ReplayEventSource, resolveLightingBank } from '../infrastructure/event-sources';
 import { fixtureEvents } from '../infrastructure/fixtures';
-import { liveInputConfig } from '../domain/live-input';
+import { liveInputConfig, viewSource } from '../domain/live-input';
 import { djayKeyLabel } from '../domain/djay-key';
 import type { DjayDeckReadout, DjayLightingInput } from '../domain/lighting-output-status';
+import { useInputOverview } from './useInputOverview';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
 export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>('connecting');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState<string | null>(null);
   const [djayInput, setDjayInput] = useState<DjayLightingInput>();
 
-  const replay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay';
-  const leader = import.meta.env.DEV && !source && !replay ? liveInputConfig(import.meta.env).leader : null;
-  const selected = useMemo<EventSource>(() => source ?? (replay ? new ReplayEventSource(fixtureEvents, 1)
-    : leader !== null ? new DjayOscBrowserSource() : new WebSocketEventSource()), [source, replay, leader]);
+  const overview = useInputOverview();
+  const config = liveInputConfig(import.meta.env.DEV ? import.meta.env : {});
+  useEffect(() => setQuery(window.location.search), []);
+  const selection = viewSource(query ?? '', config.source);
+  const osc = selection === 'djay-osc';
+  const leader = osc ? (overview ? overview.leader : config.leader) : null;
+  const selected = useMemo<EventSource>(() => {
+    if (source) return source;
+    if (selection === 'replay') return new ReplayEventSource(fixtureEvents, 1);
+    return selection === 'djay-osc' ? new DjayOscBrowserSource() : new WebSocketEventSource();
+  }, [source, selection]);
 
   useEffect(() => {
+    if (query === null) return;
     return observeSession(new CachedEventSource(selected, resolveLightingBank), session, setSnapshot, setStatus);
-  }, [session, selected]);
+  }, [query, session, selected]);
   useEffect(() => {
-    if (view === 'decks' && leader !== null) return observeLightingOutput(output => setDjayInput(output?.djayInput));
-  }, [view, leader]);
+    if (query !== null && view === 'decks' && osc) return observeLightingOutput(output => setDjayInput(output?.djayInput));
+  }, [query, view, osc]);
 
-  // The static HTML has no query string. Update the link targets after hydration.
-  useEffect(() => setQuery(replay ? '?source=replay' : ''), [replay]);
-  const navigation = (
-    <nav class="monitor-nav" aria-label="Monitor-Ansichten">
-      <a href={`/${query}`} aria-current={view === 'decks' ? 'page' : undefined}>Decks</a>
-      <a href={`/lighting/${query}`} aria-current={view === 'lighting' ? 'page' : undefined}>Lighting</a>
-    </nav>
-  );
+  // Static HTML has no query string. Wait for this tab's source before subscribing.
+  if (query === null) return <p role="status">Ansicht wird geladen …</p>;
+
   if (view === 'lighting') {
     return (
-      <>
-        <h1 class="sr-only">ProDJ Beats Lighting</h1>
-        {navigation}
-        <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
-          timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
-          replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
-      </>
+      <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
+        timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
+        selection={selection} overview={overview} tempoDeck={lightingTempoDeck(snapshot, osc ? leader : undefined)} />
     );
   }
 
@@ -61,24 +61,21 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.player === leader || deck.device?.active));
 
   return (
-    <>
-      <h1 class="sr-only">ProDJ Beats Monitor</h1>
-      {navigation}
-
-      <section class="deck-grid" aria-label="Player">
+    <section class="deck-grid" aria-label="Player">
+      <div class="deck-primary">
         <div class="players-grid">
-          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
+          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={osc} leader={leader}
             readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
         </div>
-        <aside class="mixer-column" aria-label="Mixer">
-          <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
-          {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
-          {mixers.map((event) => (
-            <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
-          ))}
-        </aside>
-      </section>
-    </>
+        {!osc && <ConnectionDiagnostics connection={snapshot.connection} />}
+      </div>
+      <aside class="mixer-column" aria-label="Mixer">
+        <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} osc={osc} leader={leader} />
+        {mixers.map((event) => (
+          <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
+        ))}
+      </aside>
+    </section>
   );
 }
 
@@ -103,28 +100,28 @@ function ConnectionSummary({ snapshot, status, osc }: { snapshot: SessionSnapsho
   );
 }
 
-function OnAirCard({ channels, snapshot, status, leader }: { channels: number[] | null; snapshot: SessionSnapshot; status: SourceStatus; leader: number | null }) {
+function OnAirCard({ channels, snapshot, status, osc, leader }: { channels: number[] | null; snapshot: SessionSnapshot; status: SourceStatus; osc: boolean; leader: number | null }) {
   const master = masterTempo(snapshot);
   return (
-    <article class="deck-card mixer-card on-air-card" aria-label={leader === null ? 'Mixer on-air channels' : 'djay OSC input'}>
-      <header><h2>{leader === null ? 'Mixer' : 'djay Pro OSC'}</h2></header>
-      <ConnectionSummary snapshot={snapshot} status={status} osc={leader !== null} />
+    <article class="deck-card mixer-card on-air-card" aria-label={!osc ? 'Mixer on-air channels' : 'djay OSC input'}>
+      <header><h2>{!osc ? 'Mixer' : 'djay Pro OSC'}</h2></header>
+      <ConnectionSummary snapshot={snapshot} status={status} osc={osc} />
       <dl class="facts">
-        <Fact label={leader === null ? 'Master BPM' : 'Lead BPM'} value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} fullWidth />
-        <Fact label={leader === null ? 'Tempo source' : 'Lead deck (manual)'} value={leader !== null ? `Deck ${leader}` : master ? `Player ${master.player}` : '-'} fullWidth />
+        <Fact label={!osc ? 'Master BPM' : 'Lead BPM'} value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} />
+        <Fact label={!osc ? 'Tempo source' : 'Lead deck (manual)'} value={osc ? (leader === null ? 'Not configured' : `Deck ${leader}`) : master ? `Player ${master.player}` : '-'} />
         <div class="fact--wide">
           <dt>Beat in bar</dt>
           <BeatDisplay current={master?.beatWithinBar} />
         </div>
         <Fact label="Base BPM" value={master?.bpm?.toFixed(2) ?? '-'} />
-        {leader === null && <>
+        {!osc && <>
           <Fact label="Pitch" value={master?.pitchPercent == null ? '-' : `${master.pitchPercent > 0 ? '+' : ''}${master.pitchPercent.toFixed(2)} %`} />
           <Fact label="Sync" value={master?.synced == null ? '-' : master.synced ? master.bpmOnlySynced === true ? 'BPM sync' : master.bpmOnlySynced === false ? 'Beat sync' : 'Synced' : 'Off'} fullWidth />
           {master?.handoff != null && <Fact label="Master handoff" value={`To Player ${master.handoff}`} fullWidth />}
           <Fact label="On-air channels" value={channels === null ? '-' : channels.length ? channels.map(channel => `CH ${channel}`).join(', ') : 'None'} fullWidth />
         </>}
       </dl>
-      {leader === null && <p class="mixer-note">{channels === null ? 'Waiting for on-air data from the bridge.' : 'Reported mixer channel state; independent of track playback.'}</p>}
+      {!osc && <p class="mixer-note">{channels === null ? 'Waiting for on-air data from the bridge.' : 'Reported mixer channel state; independent of track playback.'}</p>}
     </article>
   );
 }
@@ -155,8 +152,7 @@ function MixerCard({ event, device }: { event: MixerEvent; device: DeckState['de
   );
 }
 
-function DeckCardView({ deck, leader, readout, level }: { deck: DeckState; leader: number | null; readout?: DjayDeckReadout; level?: number | null }) {
-  const osc = leader !== null;
+function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; osc: boolean; leader: number | null; readout?: DjayDeckReadout; level?: number | null }) {
   const time = playbackTime(deck);
   const duration = deck.track?.duration;
   const progress = time.playingMs !== null && duration != null && duration > 0 ? Math.min(1, time.playingMs / duration) : null;

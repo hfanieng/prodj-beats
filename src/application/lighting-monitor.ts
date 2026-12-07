@@ -1,7 +1,7 @@
-import { observeSession, type EventSource } from './event-source';
-import { ProDjLinkSession } from './session';
+import type { EventSource } from './event-source';
+import { ObservedInput } from './input-status';
 import { lightingFrame } from '../domain/lighting';
-import { encodeMonitorUniverse } from '../domain/lighting-patch';
+import { DmxControl } from './dmx-control';
 
 export interface MonitorSink {
   send(portAddress: number, data: Uint8Array): Promise<void>;
@@ -10,30 +10,27 @@ export interface MonitorSink {
 
 /** One owner, independent of browser tabs. The sampling clock never creates beats. */
 export class LightingMonitor {
-  private readonly session = new ProDjLinkSession();
-  private snapshot = this.session.snapshot();
+  readonly input: ObservedInput;
   private eventMs = 0;
   private receivedAt = 0;
   private inFlight: Promise<void> | null = null;
   private closing: Promise<void> | null = null;
-  private readonly unsubscribe: () => void;
 
   constructor(source: EventSource, private readonly sink: MonitorSink,
-    private readonly now = () => performance.now()) {
-    this.unsubscribe = observeSession(source, this.session, snapshot => {
-      this.snapshot = snapshot;
+    private readonly now = () => performance.now(), private readonly control = new DmxControl()) {
+    this.input = new ObservedInput(source, snapshot => {
       const ms = snapshot.lastEvent?.ms;
       if (ms != null && ms >= this.eventMs) {
         this.eventMs = ms;
         this.receivedAt = this.now();
       }
-    }, () => {});
+    });
   }
 
   async tick(): Promise<void> {
     if (this.closing || this.inFlight) return;
     const time = this.eventMs + Math.max(0, this.now() - this.receivedAt);
-    const data = encodeMonitorUniverse(lightingFrame(this.snapshot.lighting, time));
+    const data = this.control.frame(() => lightingFrame(this.input.snapshot.lighting, time));
     const sending = this.sink.send(0, data);
     this.inFlight = sending;
     try { await sending; }
@@ -42,7 +39,7 @@ export class LightingMonitor {
 
   close(): Promise<void> {
     if (!this.closing) {
-      this.unsubscribe();
+      this.input.close();
       this.closing = (async () => {
         try {
           await this.inFlight?.catch(() => {});

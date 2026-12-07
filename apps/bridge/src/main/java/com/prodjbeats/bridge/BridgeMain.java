@@ -6,7 +6,7 @@ public final class BridgeMain {
 
     public static void main(String[] args) throws Exception {
         BridgeConfig config = BridgeConfig.fromArgs(args);
-        EventBroadcaster broadcaster = new EventBroadcaster(config.eventLogPath());
+        EventBroadcaster broadcaster = new EventBroadcaster(config.eventLogPath(), config.changesOnly());
         BridgeWebSocketServer webSocketServer = new BridgeWebSocketServer(config.host(), config.port(), broadcaster);
 
         BeatLinkAdapter adapter = new BeatLinkAdapter(broadcaster);
@@ -22,6 +22,7 @@ public final class BridgeMain {
 
         System.out.printf("ProDJ Beats bridge listening on ws://%s:%d/events%n", config.host(), config.port());
         System.out.printf("ProDJ Beats event log writing to %s%n", config.eventLogPath());
+        if (config.changesOnly()) System.out.println("Terminal hides repeated status updates. The event log remains complete.");
         Thread.currentThread().join();
     }
 }

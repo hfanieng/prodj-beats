@@ -119,8 +119,13 @@ Messgrundlage. Fehlende OSC-Werte bleiben im Eventvertrag optional.
 
 ## OSC-Pilot in ProDJ Beats
 
-In `.env.local` die Eingangsquelle für Vorschau und Art-Net gemeinsam wählen.
-`PUBLIC_PRODJ_DJAY_LEAD_DECK` legt das Führungsdeck fest (`1` bis `4`).
+Auf der Startseite djay Pro OSC für Decks oder Lighting öffnen. Beide Live-Quellen
+werden parallel beobachtet. Die Auswahl gilt für den jeweiligen Browser-Tab.
+
+In `.env.local` legt `PUBLIC_PRODJ_LIVE_SOURCE` die Quelle des Art-Net-Senders und
+die Vorgabe für direkte Aufrufe ohne Quellenauswahl fest. Für die OSC-Lichtvorschau
+`PUBLIC_PRODJ_DJAY_LEAD_DECK` setzen (`1` bis `4`). Die OSC-Decks sind auch ohne
+Führungsdeck sichtbar. Für Art-Net aus OSC ist das Führungsdeck erforderlich.
 
 ```dotenv
 PUBLIC_PRODJ_LIVE_SOURCE=djay-osc
@@ -168,7 +173,7 @@ npm run dev
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
   Auf `/lighting/` stehen zusätzlich der Live-Pegel vor dem Fader je Deck,
   die Crossfader-Position und der aktuelle und nächste Abschnitt von Deck 1.
-- **Quellwechsel:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
+- **Art-Net-Quelle:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig
   gewählten Live-Quelle.

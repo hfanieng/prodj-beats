@@ -23,10 +23,22 @@ Regelkopien oder historischen Aufgabenstände in Tool-Anweisungen pflegen.
 - Issue-Texte kompakt halten: Checklisten für Arbeitspakete und Akzeptanzkriterien vor Ziel und Hintergrund führen, bestehende Checklisten erhalten und Ergebnisse sowie offene Punkte einarbeiten. Bestätigungen nicht vorwegnehmen.
 - Befehle, die der Nutzer selbst ausführen soll, direkt im Chat in einem kopierbaren Markdown-Codeblock mit Sprachkennung `sh` ausgeben. Vollständige Befehle ohne Shell-Prompt liefern und das Arbeitsverzeichnis nennen.
 
+## Projektvision
+
+**ProDJ Beats – Orchestrating Music, Light & Visuals.** DJ und Light Jockey (LJ)
+gestalten den Abend gemeinsam und gleichberechtigt. Bei Produktentscheidungen,
+Bedienung und Texten beide Perspektiven berücksichtigen. Automatisierung soll
+beiden helfen, ihre musikalischen und visuellen Ideen umzusetzen.
+
+Die [Projektvision](README.md#ziel-und-scope) verbindet automatische Trackanalyse,
+Harmonic Mixing, Harmonic Lighting und Video-Visuals. In Planung und Dokumentation
+das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen.
+
 ## Projekt und Architektur
 
 - KISS/DRY: vorhandene zentrale Flüsse erweitern, keine parallelen Implementierungen oder neuen Frameworks ohne konkreten Bedarf.
 - Astro/Preact rendert die UI. Reine TypeScript-Domain und Application halten Eventvertrag, Session und Zustandswechsel. Java/beat-link bleibt hinter der Bridge-Grenze.
+- Lichtmuster, Timing, Überblendungen und Helligkeit zentral für Live und Replay berechnen, unabhängig von Gerätemikrofonen und eingebauten Musikprogrammen. Ausgabeadapter übersetzen diese Werte und werden nur ausdrücklich aktiviert. Track-Waveforms beschreiben relative Dynamik und erlauben keine Messung des hörbaren Mixer-Ausgangs.
 - Live und Replay verwenden dieselbe EventSource-Schnittstelle, denselben Parser und dieselbe Session. Keine direkte WebSocket-Verarbeitung in UI-Komponenten.
 - Eventvertrag v2 beibehalten: `beatWithinBar` = 1–4, `trackBeat` = absolute 1-basierte Position; unbekannte Werte bleiben `null`. Die Werte niemals austauschen oder schätzen.
 - Tracks über `{ id, player, slot }` zuordnen. Trackwechsel, Entladen und Verbindungsverlust müssen abhängige Daten bereinigen; verspätete fremde Assets dürfen den Zustand nicht überschreiben.

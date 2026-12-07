@@ -1,4 +1,5 @@
 import type { Rgbw16 } from './fixture-profile';
+import type { DmxControlState } from './dmx-control';
 
 export interface SentFixture {
   id: string;
@@ -39,4 +40,8 @@ export interface LightingOutputStatus {
   /** Last successful UDP payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;
   djayInput?: DjayLightingInput;
+  dmx?: {
+    control: DmxControlState;
+    loopback: { lastFrame: SentFixture[] | null; failed: boolean };
+  };
 }

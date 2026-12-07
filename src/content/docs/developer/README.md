@@ -153,8 +153,9 @@ scheduling live in `src/infrastructure/event-sources.ts`.
 
 - Default UI: same-origin `/events`, proxied by the dev server to the local
   bridge at `ws://127.0.0.1:8787/events`. Production hosting needs the same proxy.
-- `http://localhost:4325/?source=replay`: built-in fixtures at 20× speed,
+- `http://localhost:4325/decks/?source=replay` uses built-in fixtures at recorded speed,
   without a bridge. Completion preserves the result; restarting resets state.
+  The legacy link `/?source=replay` redirects to the same Decks view.
 - `npm run fixture:replay`: synchronous fixture replay through that same path.
 - `npm run fixture:replay -- /absolute/path/events.jsonl`: replay a version 2
   bridge recording. CLI replay does not wait between events.
@@ -167,6 +168,22 @@ phrase boundaries, backwards seeks, source parity, timing and cancellation.
 Bridge tests use synthetic callbacks and retained snapshots; they do not
 establish physical player compatibility.
 
+
+## Source selection and reception
+
+The development server observes the bridge and djay OSC in separate sessions.
+`/api/inputs/events` streams changes to their readiness and the configured
+Art-Net source. Only the configured session feeds the sender. The landing
+page links to `/decks/` and `/lighting/` with a per-tab `source` query parameter.
+
+Bridge reconnect snapshots and retained OSC events carry optional
+`restored: true` in the v2 envelope. Their timestamps support state restoration.
+A fresh lighting indication requires a live beat within two seconds on the
+current master or configured OSC lead, a known bar position and a synced
+lighting state. Pause is shown separately. Bridge deck status expires after
+seven seconds to allow for the five-second diagnostics cycle. OSC transport
+expires after 1.5 seconds. Meter or fader traffic alone can indicate OSC
+reception while the deck and lighting views are still waiting.
 
 ## Development process ownership
 
@@ -192,7 +209,7 @@ Playing time displays track position as `m:ss`. Remaining time is track duration
 minus position, clamped at zero. The remaining value turns red at exactly
 20,000 ms or less; unknown duration/position shows `-` without a warning.
 This is remaining track content, not a pitch-adjusted wall-clock countdown.
-The replay fixtures include a seek to 20 seconds before the end.
+The browser fixtures run for 32 beats across four phrases.
 
 
 `position.payload.playbackStatus` optionally carries `playing`, `paused`,

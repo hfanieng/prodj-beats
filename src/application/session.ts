@@ -162,6 +162,11 @@ export class ProDjLinkSession {
   }
 }
 
+export function lightingTempoDeck(snapshot: SessionSnapshot, player = snapshot.lighting.player) {
+  const deck = snapshot.decks.find(deck => deck.player === player);
+  return { player, title: deck?.track?.title?.trim() || null };
+}
+
 export function masterTempo(snapshot: SessionSnapshot) {
   const master = snapshot.master?.payload;
   return master?.player == null ? null : master;

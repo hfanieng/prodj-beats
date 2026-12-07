@@ -6,6 +6,7 @@ import { LightingMonitor } from '../application/lighting-monitor';
 import type { EventObserver } from '../application/event-source';
 import { fixtureEvents } from './fixtures';
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
+import { DmxControl } from '../application/dmx-control';
 
 const config = { ARTNET_SHOWTEC_ENABLED: 'true', ARTNET_SHOWTEC_ADDRESS: '192.0.2.19', ARTNET_LOCAL_ADDRESS: '192.0.2.10' };
 function harness() {
@@ -124,7 +125,59 @@ test('a failed loopback send does not suppress the Showtec frame', async () => {
   await assert.rejects(output.send(0, new Uint8Array(512)), /\[Protokol\] monitor failed/);
   assert.equal(h.sent[0]!.universe, 1);
   assert.equal(output.status().state, 'sending');
+  assert.deepEqual(output.monitorStatus(), { lastFrame: null, failed: true });
   await output.close();
+});
+
+test('one sender switches modes, applies spot and group levels and honors blackout in both modes', async () => {
+  const h = harness();
+  const output = await LightingOutput.open(config, h.open);
+  const control = new DmxControl();
+  let observer!: EventObserver;
+  const monitor = new LightingMonitor({ subscribe(value) { observer = value; return () => {}; } }, output, () => 0, control);
+  const latest = () => {
+    const monitorFrame = h.sent.at(-2)!;
+    const hardwareFrame = h.sent.at(-1)!;
+    assert.deepEqual([monitorFrame.universe, hardwareFrame.universe], [0, 1]);
+    assert.deepEqual(monitorFrame.data, hardwareFrame.data);
+    assert.deepEqual(output.monitorStatus().lastFrame, decodeMonitorUniverse(monitorFrame.data));
+    return monitorFrame.data;
+  };
+  assert.equal(control.apply({ type: 'level', target: 'L1', parameter: 'red', value: 100 }), false);
+  for (const event of fixtureEvents) {
+    observer.event(event);
+    await monitor.tick();
+    if (latest().some(value => value > 0)) break;
+  }
+  const automatic = latest();
+  assert.ok(automatic.some(value => value > 0));
+  control.apply({ type: 'blackout', value: true });
+  await monitor.tick();
+  assert.ok(latest().every(value => value === 0));
+  control.apply({ type: 'mode', value: 'manual' });
+  control.apply({ type: 'level', target: 'left', parameter: 'green', value: 100 });
+  control.apply({ type: 'level', target: 'left', parameter: 'intensity', value: 50 });
+  control.apply({ type: 'level', target: 'L1', parameter: 'blue', value: 100 });
+  control.apply({ type: 'master', value: 50 });
+  await monitor.tick();
+  assert.ok(latest().every(value => value === 0));
+  control.apply({ type: 'blackout', value: false });
+  await monitor.tick();
+  const manual = latest();
+  assert.deepEqual([...manual.subarray(0, 8)], [0, 0, 64, 0, 64, 0, 0, 0]);
+  assert.deepEqual([...manual.subarray(8, 16)], [0, 0, 0, 0, 64, 0, 0, 0]);
+  assert.ok(manual.slice(32).every(value => value === 0));
+  observer.status('offline');
+  await monitor.tick();
+  assert.deepEqual(latest(), manual);
+  control.apply({ type: 'mode', value: 'automatic' });
+  await monitor.tick();
+  assert.ok(latest().every(value => value === 0));
+  control.apply({ type: 'mode', value: 'manual' });
+  await monitor.tick();
+  assert.deepEqual(latest(), manual);
+  await monitor.close();
+  assert.ok(latest().every(value => value === 0));
 });
 
 test('reports both destinations when loopback and Showtec fail on the same frame', async () => {
