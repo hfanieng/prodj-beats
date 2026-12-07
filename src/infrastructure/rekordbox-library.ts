@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync, statSync, realpathSync, readdirSync } from 'node:fs';
-import { resolve, sep, delimiter } from 'node:path';
+import { readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { phraseSchema } from '../domain/events';
+import { separateSongStructure } from './prodj-extended-analysis';
 import type { LightingDatabase } from './lighting-database';
 
 const query = `SELECT c.MasterDBID AS masterDbId, c.MasterSongID AS songId,
@@ -49,14 +49,9 @@ export function analysisFile(root: string, relative: string): string | null {
 }
 
 export function readAnalysisFiles(paths: string[]) {
-  if (!paths.length) return new Map<string, z.infer<typeof phraseSchema>[]>();
-  const jars = readdirSync('apps/bridge/lib').filter(file => file.endsWith('.jar')).map(file => resolve('apps/bridge/lib', file));
-  const result = spawnSync('java', ['-cp', [resolve('apps/bridge/build/classes'), ...jars].join(delimiter),
-    'com.prodjbeats.bridge.AnalysisIndex'], { input: paths.join('\n') + '\n', encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 });
-  if (result.error || result.status !== 0) throw new Error('Analysis indexer failed; run npm run bridge:build first');
-  const schema = z.object({ path: z.string(), phrases: z.array(phraseSchema) });
-  return new Map(result.stdout.trim().split('\n').map(line => {
-    const row = schema.parse(JSON.parse(line)); return [row.path, row.phrases];
+  return new Map(paths.map(path => {
+    const { structure } = separateSongStructure(readFileSync(path), { requireComplete: true });
+    return [path, structure?.phrases ?? []];
   }));
 }
 

@@ -49,6 +49,37 @@ test('library joins exact IDs and canonical analysis to multiple lighting banks,
   assert.deepEqual(readFileSync(s.target), before); assert.deepEqual(readFileSync(s.library), original);
 });
 
+test('default library sync uses the live PSSI layout and preserves legacy phrase fingerprints', t => {
+  const s = setup(t);
+  const pssi = Buffer.alloc(32 + 2 * 24);
+  pssi.write('PSSI');
+  pssi.writeUInt32BE(32, 4);
+  pssi.writeUInt32BE(pssi.length, 8);
+  pssi.writeUInt32BE(24, 12);
+  pssi.writeUInt16BE(2, 16);
+  pssi.writeUInt16BE(3, 18); // Low mood distinguishes verse-1b from verse-1.
+  pssi.writeUInt16BE(33, 26);
+  pssi.writeUInt16BE(1, 34);
+  pssi.writeUInt16BE(3, 36);
+  pssi.writeUInt16BE(17, 58);
+  pssi.writeUInt16BE(5, 60);
+  const file = (sections: Buffer[]) => {
+    const header = Buffer.alloc(12);
+    header.write('PMAI');
+    header.writeUInt32BE(12, 4);
+    const buffer = Buffer.concat([header, ...sections]);
+    buffer.writeUInt32BE(buffer.length, 8);
+    return buffer;
+  };
+  writeFileSync(join(s.analyses, 'one.EXT'), file([pssi]));
+  writeFileSync(join(s.analyses, 'two.EXT'), file([pssi, pssi]));
+
+  assert.equal(syncLibrary(s.cache, s.library, s.analyses).analysedTracks, 1);
+  const phrases = [{ startBeat: 1, beats: 16, kind: 'verse-1b' }, { startBeat: 17, beats: 16, kind: 'verse-2' }];
+  assert.equal(s.cache.resolveBank({ title: 'One', artist: 'Synthetic', durationMs: 120000, phrases })?.bank, 'cool');
+  assert.equal(s.cache.resolveBank({ title: 'Two', artist: 'Synthetic', durationMs: 120000, phrases }), null);
+});
+
 test('duplicate metadata/fingerprints remain ambiguous; missing analyses remove generated stale matches', t => {
   const s = setup(t);
   const library = new DatabaseSync(s.library); library.exec("UPDATE djmdContent SET Title='One' WHERE MasterSongID='789'"); library.close();

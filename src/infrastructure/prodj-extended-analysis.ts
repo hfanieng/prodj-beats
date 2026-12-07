@@ -5,12 +5,12 @@ const mask = [0xcb, 0xe1, 0xee, 0xfa, 0xe5, 0xee, 0xad, 0xee, 0xe9, 0xd2, 0xe9, 
 const moods = ['', 'high', 'mid', 'low'];
 const banks = ['default', 'cool', 'natural', 'hot', 'subtle', 'warm', 'vivid', 'club-1', 'club-2'];
 const kinds = [[], ['', 'intro', 'up', 'down', '', 'chorus', 'outro'],
-  ['', 'intro', 'verse 1', 'verse 2', 'verse 3', 'verse 4', 'verse 5', 'verse 6', 'bridge', 'chorus', 'outro'],
-  ['', 'intro', 'verse 1', 'verse 1', 'verse 1', 'verse 2', 'verse 2', 'verse 2', 'bridge', 'chorus', 'outro']];
+  ['', 'intro', 'verse-1', 'verse-2', 'verse-3', 'verse-4', 'verse-5', 'verse-6', 'bridge', 'chorus', 'outro'],
+  ['', 'intro', 'verse-1', 'verse-1b', 'verse-1c', 'verse-2', 'verse-2b', 'verse-2c', 'bridge', 'chorus', 'outro']];
 
 type PhraseStructure = Omit<StructureEvent['payload'], 'player' | 'source'>;
 
-function decodePssi(tag: Buffer): PhraseStructure | undefined {
+function decodePssi(tag: Buffer, requireComplete: boolean): PhraseStructure | undefined {
   const entryBytes = tag.readUInt32BE(12);
   const count = tag.readUInt16BE(16);
   if (entryBytes !== 24 || tag.length < 32 + count * entryBytes) return;
@@ -30,11 +30,14 @@ function decodePssi(tag: Buffer): PhraseStructure | undefined {
     if (startBeat > 0 && end > startBeat) phrases.push({ startBeat, beats: end - startBeat,
       kind: kinds[mood][body.readUInt16BE(offset + 4)] || 'unknown' });
   }
+  if (requireComplete && (!count || phrases.length !== count)) return;
   return { mood: moods[mood], bank, phrases };
 }
 
 /** 0.28.5 misreads the nested PSSI body. Leave other sections to its ANLZ parser. */
-export function separateSongStructure(raw: Buffer): { remainder: Buffer; structure?: PhraseStructure } {
+export function separateSongStructure(raw: Buffer, { requireComplete = false } = {}): {
+  remainder: Buffer; structure?: PhraseStructure;
+} {
   if (raw.length < 12 || raw.toString('latin1', 0, 4) !== 'PMAI') return { remainder: raw };
   const start = raw.readUInt32BE(4);
   const end = raw.readUInt32BE(8);
@@ -47,8 +50,9 @@ export function separateSongStructure(raw: Buffer): { remainder: Buffer; structu
     const length = raw.readUInt32BE(offset + 8);
     if (length < 12 || offset + length > end) return { remainder: raw };
     const section = raw.subarray(offset, offset + length);
-    if (length >= 32 && section.toString('latin1', 0, 4) === 'PSSI') {
-      structure ??= decodePssi(section);
+    if (section.toString('latin1', 0, 4) === 'PSSI') {
+      if (requireComplete && (separated || length < 32)) return { remainder: raw };
+      if (length >= 32) structure ??= decodePssi(section, requireComplete);
       separated = true;
     } else sections.push(section);
     offset += length;

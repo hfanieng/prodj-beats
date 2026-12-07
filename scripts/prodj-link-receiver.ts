@@ -15,7 +15,7 @@ const virtualPlayer = 3;
 const xdjs = [1, 2, 33];
 
 async function receive() {
-  if (!iface) throw new Error('PRODJ_LINK_INTERFACE must name an Ethernet interface with an IPv4 address.');
+  if (ifaceName && !iface) throw new Error('PRODJ_LINK_INTERFACE must name an Ethernet interface with an IPv4 address.');
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -24,7 +24,7 @@ async function receive() {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 
-  // Share the existing bridge endpoint so the dev proxy and both consumers use the same path.
+  // The dev proxy and server-side consumers share this local endpoint.
   const ws = new WebSocketServer({ host: '127.0.0.1', port: 8787, path: '/events', maxPayload: 1024 });
   const udp = createSocket({ type: 'udp4', reuseAddr: true });
   const publish = (event: ProDjLinkEvent) => {
@@ -52,9 +52,9 @@ async function receive() {
     if (event.type === 'device' && !event.payload.active) decks.lost(event.payload.player, event.ms);
   });
   const diagnostics = (now: number): DiagnosticsEvent => ({ type: 'diagnostics', version: 2, ms: now,
-    payload: { running: link?.isConnected() ?? false, address: iface.address, interfaceName: ifaceName,
-      interfaceLabel: ifaceName, player: link?.virtualDevice?.id ?? null, sendingStatus: false,
-      interfaces: [{ name: ifaceName, label: ifaceName, addresses: [iface.address] }], statuses: decks.statuses() } });
+    payload: { running: link?.isConnected() ?? false, address: iface?.address ?? null, interfaceName: ifaceName || null,
+      interfaceLabel: ifaceName || null, player: link?.virtualDevice?.id ?? null, sendingStatus: iface ? false : null,
+      interfaces: iface ? [{ name: ifaceName, label: ifaceName, addresses: [iface.address] }] : [], statuses: decks.statuses() } });
   let timer: ReturnType<typeof setInterval> | undefined;
   let bound = false;
   let nextDiagnostics = 0;
@@ -67,6 +67,13 @@ async function receive() {
       const now = Date.now();
       for (const event of [...state.snapshot(now), ...decks.snapshot(now), diagnostics(now)]) client.send(JSON.stringify(event));
     });
+
+    if (!iface) {
+      console.info('[Pro DJ Link] Set PRODJ_LINK_INTERFACE to enable XDJ-XZ reception. OSC and replay are available.');
+      if (!signal.aborted) await once(signal, 'abort');
+      signal.throwIfAborted();
+      return;
+    }
 
     const network = link = await alphatheta.bringOnline({
       iface, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats', connectMethod: 'active', fullStartup: true

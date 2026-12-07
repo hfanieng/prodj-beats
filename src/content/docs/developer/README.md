@@ -292,6 +292,13 @@ and `waveformData` with `restored: true` for the same Deck 1 track on USB 1.
 The v2 session accepted all 22 phrases and 4871 waveform samples at 50 ms for
 the track loaded during this run.
 
+A Deck 2 run delivered track metadata, cover art, 28 phrases, 7775 waveform
+samples, beats and advancing position through `/events`. The deck reported media
+owner 1 and `SD_SLOT`. The source-slot byte in the original XDJ-XZ packets was
+`0x02`, matching the adapter output. The media owner's status reported the SD
+slot present and the USB slot empty. The USB 2 case (`0x03`/`USB_SLOT`) remains
+unverified on this setup.
+
 ## Version 2 event contract and lifecycle
 
 - `beatWithinBar`: 1–4, or `null` when unknown. `trackBeat`: absolute 1-based

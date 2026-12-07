@@ -1,4 +1,4 @@
-// Astro runs in this process; Java is its only child. Neither service detaches.
+// Astro runs in this process and the Pro DJ Link receiver is its only child.
 export async function runDevelopment({ startWeb, startBridge, signals = process, log = console.error }) {
   const web = await startWeb();
   let bridge;

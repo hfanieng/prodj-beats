@@ -35,10 +35,10 @@ test('bridge failure stops the web server and preserves the failure code', async
   assert.deepEqual(f.killed, []);
 });
 
-test('missing Java executable stops the web server', async () => {
+test('receiver spawn failure stops the web server', async () => {
   const f = fixture();
   await Promise.resolve();
-  f.bridge.emit('error', new Error('spawn java ENOENT'));
+  f.bridge.emit('error', new Error('spawn node ENOENT'));
   assert.equal(await f.running, 1);
   assert.equal(f.stopped(), 1);
 });
@@ -50,7 +50,7 @@ test('web startup failure never starts a bridge', async () => {
   }), /Port occupied/);
 });
 
-test('failed web cleanup still waits for Java to exit', async () => {
+test('failed web cleanup still waits for the receiver to exit', async () => {
   const signals = new EventEmitter();
   const bridge = new EventEmitter();
   const killed = [];
