@@ -10,6 +10,7 @@ const hardwareStatus = {
   disabled: 'Deaktiviert', ready: 'Bereit', sending: 'UDP gesendet', error: 'Ausgabefehler', closed: 'Beendet'
 };
 const parameters = Object.keys(DMX_PARAMETERS) as DmxParameter[];
+const faderLabels: Record<DmxParameter, string> = { red: 'R', green: 'G', blue: 'B', white: 'W', intensity: 'Dimmer' };
 
 export default function DmxConsole() {
   const [query, setQuery] = useState('');
@@ -67,14 +68,8 @@ export default function DmxConsole() {
     <>
       <MonitorNav view="dmx" query={query} />
       <div class="dmx-console">
-        <header class="dmx-header">
-          <div>
-            <h1>DMX Control</h1>
-            <p role="status">{control ? `Art-Net · ${manual ? 'Handbetrieb' : 'Automatik'}${control.blackout ? ' · Blackout aktiv' : ''}`
-              : status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
-                : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>
-            {error && <p class="dmx-error" role="alert">{error}</p>}
-          </div>
+        <h1 class="sr-only">DMX Control</h1>
+        <div class="dmx-toolbar">
           <div class="dmx-actions">
             <div class="dmx-modes" role="group" aria-label="Ausgabemodus">
               <button type="button" disabled={!control} aria-pressed={control?.mode === 'automatic'}
@@ -85,37 +80,31 @@ export default function DmxConsole() {
             <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
               onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
           </div>
-        </header>
+          {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
+            : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
+          {error && <p class="dmx-error" role="alert">{error}</p>}
+        </div>
 
-        <section class="dmx-master" aria-label="Gesamthelligkeit">
-          <DmxSlider id="dmx-master" label="Master-Dimmer" level={control?.master} disabled={!control}
-            change={value => send({ type: 'master', value })} />
+        <section class="dmx-group-grid" aria-label="Master und Gruppen">
+          <fieldset class="dmx-fixture dmx-master">
+            <legend>Master</legend>
+            <DmxSlider id="dmx-master" label="Master-Dimmer" shortLabel="Dimmer" level={control?.master} disabled={!control}
+              change={value => send({ type: 'master', value })} />
+          </fieldset>
+          {Object.entries(DMX_GROUPS).map(([group, label]) => (
+            <FixtureControls key={group} target={group} title={label} control={control} disabled={!manual} send={send} />
+          ))}
         </section>
 
-        <section aria-labelledby="dmx-groups">
-          <h2 id="dmx-groups">Gruppen</h2>
-          <div class="dmx-group-grid">
-            {Object.entries(DMX_GROUPS).map(([group, label]) => (
-              <FixtureControls key={group} target={group} title={label} control={control} disabled={!manual} send={send} />
-            ))}
-          </div>
+        <section class="dmx-spot-grid" aria-label="Spots">
+          {MONITOR_PATCH.map(({ id, startAddress }) => (
+            <FixtureControls key={id} target={id} title={id} address={startAddress} control={control} disabled={!manual} send={send} />
+          ))}
         </section>
 
-        <section aria-labelledby="dmx-spots">
-          <h2 id="dmx-spots">Spots</h2>
-          <div class="dmx-spot-grid">
-            {MONITOR_PATCH.map(({ id, startAddress }) => (
-              <FixtureControls key={id} target={id} title={id} address={startAddress} control={control} disabled={!manual} send={send} />
-            ))}
-          </div>
-        </section>
-
-        <section class="dmx-output" aria-labelledby="dmx-output">
+        <section class="dmx-output" aria-label="Gesendete DMX-Werte">
           <div class="dmx-output-header">
-            <div>
-              <h2 id="dmx-output">Gesendete DMX-Werte</h2>
-              <p>{loopback?.failed ? 'Protokol: Ausgabefehler' : 'Protokol: Universe 0'} · Showtec NET-2: {status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
-            </div>
+            <p>{loopback?.failed ? 'Protokol: Ausgabefehler' : 'Protokol: Universe 0'} · Showtec NET-2: {status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
             <label for="dmx-universe">Ausgang</label>
             <select id="dmx-universe" value={destination} onChange={event => setDestination(event.currentTarget.value)}>
               <option value="loopback">Protokol · Universe 0</option>
@@ -140,16 +129,17 @@ function FixtureControls({ target, title, address, control, disabled, send }: {
       {parameters.map(parameter => {
         const level = control?.spots[spots[0]!]![parameter];
         const mixed = spots.some(index => control?.spots[index]![parameter] !== level);
-        return <DmxSlider key={parameter} id={`dmx-${target}-${parameter}`} label={DMX_PARAMETERS[parameter]}
-          context={title} level={level} mixed={mixed} disabled={disabled}
+        return <DmxSlider key={parameter} id={`dmx-${target}-${parameter}`}
+          label={parameter === 'intensity' ? 'Dimmer' : DMX_PARAMETERS[parameter]}
+          shortLabel={faderLabels[parameter]} context={title} level={level} mixed={mixed} disabled={disabled}
           change={value => send({ type: 'level', target, parameter, value })} />;
       })}
     </fieldset>
   );
 }
 
-function DmxSlider({ id, label, context, level, mixed, disabled, change }: {
-  id: string; label: string; context?: string; level?: number; mixed?: boolean; disabled?: boolean;
+function DmxSlider({ id, label, shortLabel, context, level, mixed, disabled, change }: {
+  id: string; label: string; shortLabel: string; context?: string; level?: number; mixed?: boolean; disabled?: boolean;
   change: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<number>();
@@ -158,9 +148,12 @@ function DmxSlider({ id, label, context, level, mixed, disabled, change }: {
   const valueText = value === undefined ? '–' : mixed && draft === undefined ? 'Gemischt' : `${value} %`;
   return (
     <div class="dmx-slider">
-      <label for={id}>{label}{context && <span class="sr-only"> · {context}</span>}</label>
+      <label for={id} title={label}>
+        <span aria-hidden="true">{shortLabel}</span>
+        <span class="sr-only">{label}{context && ` · ${context}`}</span>
+      </label>
       <input id={id} type="range" min={0} max={100} value={value ?? 0}
-        disabled={disabled} aria-valuetext={valueText}
+        disabled={disabled} aria-orientation="vertical" aria-valuetext={valueText}
         onInput={event => {
           const next = event.currentTarget.valueAsNumber;
           setDraft(next);
