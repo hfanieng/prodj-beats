@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DMX_GROUPS, DMX_PARAMETERS, dmxTargetIndices, type DmxCommand, type DmxControlState, type DmxParameter } from '../domain/dmx-control';
-import { APE_LABS_RGBW_16, splitDmx16 } from '../domain/fixture-profile';
-import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
+import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
+import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import { observeLightingOutput, sendDmxCommand } from '../infrastructure/lighting-status-source';
-import MonitorNav from './MonitorNav';
 
 const hardwareStatus = {
   disabled: 'Deaktiviert', ready: 'Bereit', sending: 'UDP gesendet', error: 'Ausgabefehler', closed: 'Beendet'
@@ -13,24 +12,20 @@ const parameters = Object.keys(DMX_PARAMETERS) as DmxParameter[];
 const faderLabels: Record<DmxParameter, string> = { red: 'R', green: 'G', blue: 'B', white: 'W', intensity: 'Dimmer' };
 
 export default function DmxConsole() {
-  const [query, setQuery] = useState('');
   const [status, setStatus] = useState<LightingOutputStatus | null>();
   const [error, setError] = useState('');
   const [blackoutPending, setBlackoutPending] = useState(false);
-  const [destination, setDestination] = useState('loopback');
+  const [monitoring, setMonitoring] = useState('protokol');
   const pending = useRef<DmxCommand[]>([]);
   const sending = useRef(false);
 
   useEffect(() => {
-    setQuery(window.location.search);
     if (import.meta.env.DEV) return observeLightingOutput(setStatus);
     setStatus(null);
   }, []);
 
   const control = status?.dmx?.control;
   const manual = control?.mode === 'manual';
-  const loopback = status?.dmx?.loopback;
-  const showHardware = destination === 'hardware';
 
   async function send(command: DmxCommand) {
     // Keep group and spot edits in order. Blackout can take effect without waiting for edits.
@@ -65,27 +60,46 @@ export default function DmxConsole() {
   }
 
   return (
-    <>
-      <MonitorNav view="dmx" query={query} />
-      <div class="dmx-console">
-        <h1 class="sr-only">DMX Control</h1>
-        <div class="dmx-toolbar">
-          <div class="dmx-actions">
-            <div class="dmx-modes" role="group" aria-label="Ausgabemodus">
-              <button type="button" disabled={!control} aria-pressed={control?.mode === 'automatic'}
-                onClick={() => send({ type: 'mode', value: 'automatic' })}>Automatik</button>
-              <button type="button" disabled={!control} aria-pressed={manual}
-                onClick={() => send({ type: 'mode', value: 'manual' })}>Handbetrieb</button>
-            </div>
-            <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
-              onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
+    <div class="dmx-console">
+      <aside class="dmx-sidebar" aria-label="DMX-Steuerung und Ausgabe">
+        <div class="dmx-actions">
+          <div class="dmx-modes" role="group" aria-label="Ausgabemodus">
+            <button type="button" disabled={!control} aria-pressed={control?.mode === 'automatic'}
+              onClick={() => send({ type: 'mode', value: 'automatic' })}>Automatik</button>
+            <button type="button" disabled={!control} aria-pressed={manual}
+              onClick={() => send({ type: 'mode', value: 'manual' })}>Manuell</button>
           </div>
-          {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
-            : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
-          {error && <p class="dmx-error" role="alert">{error}</p>}
+          <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
+            onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
         </div>
+        {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
+          : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
+        {error && <p class="dmx-error" role="alert">{error}</p>}
+        <section class="dmx-output" aria-label="Ausgabe und Monitoring">
+          <div class="dmx-field">
+            <label for="dmx-interface">Ausgabe</label>
+            <select id="dmx-interface" aria-describedby="dmx-interface-status">
+              <option>{status?.device ?? 'Showtec NET-2'}</option>
+            </select>
+            <p id="dmx-interface-status" role="status">{status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
+          </div>
+          <div class="dmx-field">
+            <label for="dmx-monitoring">Monitoring</label>
+            <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
+              onChange={event => setMonitoring(event.currentTarget.value)}>
+              <option value="protokol">Protokol</option>
+              <option value="other">Andere App</option>
+            </select>
+            <p id="dmx-monitoring-setup">{monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
+              <span>127.0.0.1:6454 · Universe 0</span>
+            </p>
+          </div>
+        </section>
+      </aside>
 
-        <section class="dmx-group-grid" aria-label="Master und Gruppen">
+      <div class="dmx-faders">
+        <header class="page-hero dmx-group-grid" aria-label="Master und Gruppen">
+          <h1 class="sr-only">DMX Control</h1>
           <fieldset class="dmx-fixture dmx-master">
             <legend>Master</legend>
             <DmxSlider id="dmx-master" label="Master-Dimmer" shortLabel="Dimmer" level={control?.master} disabled={!control}
@@ -94,27 +108,14 @@ export default function DmxConsole() {
           {Object.entries(DMX_GROUPS).map(([group, label]) => (
             <FixtureControls key={group} target={group} title={label} control={control} disabled={!manual} send={send} />
           ))}
-        </section>
-
+        </header>
         <section class="dmx-spot-grid" aria-label="Spots">
           {MONITOR_PATCH.map(({ id, startAddress }) => (
             <FixtureControls key={id} target={id} title={id} address={startAddress} control={control} disabled={!manual} send={send} />
           ))}
         </section>
-
-        <section class="dmx-output" aria-label="Gesendete DMX-Werte">
-          <div class="dmx-output-header">
-            <p>{loopback?.failed ? 'Protokol: Ausgabefehler' : 'Protokol: Universe 0'} · Showtec NET-2: {status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
-            <label for="dmx-universe">Ausgang</label>
-            <select id="dmx-universe" value={destination} onChange={event => setDestination(event.currentTarget.value)}>
-              <option value="loopback">Protokol · Universe 0</option>
-              <option value="hardware">Showtec NET-2 · Universe 1</option>
-            </select>
-          </div>
-          <SentValues frame={showHardware ? status?.lastFrame : loopback?.lastFrame} />
-        </section>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -161,30 +162,6 @@ function DmxSlider({ id, label, shortLabel, context, level, mixed, disabled, cha
         }}
         onBlur={() => setDraft(undefined)} />
       <span class="dmx-slider-value" aria-hidden="true">{valueText}</span>
-    </div>
-  );
-}
-
-function SentValues({ frame }: { frame?: SentFixture[] | null }) {
-  if (!frame) return <p>Für diesen Ausgang liegt noch kein gesendeter Frame vor.</p>;
-  return (
-    <div class="dmx-table">
-      <table>
-        <caption>Letzter gesendeter Frame · DMX-Kanalpaar und Werte (grob / fein)</caption>
-        <thead><tr><th scope="col">Spot</th><th scope="col">Rot</th><th scope="col">Blau</th>
-          <th scope="col">Grün</th><th scope="col">Warmweiß</th></tr></thead>
-        <tbody>
-          {frame.map(({ id, startAddress, values }) => (
-            <tr key={id}><th scope="row">{id}</th>
-              {[0, 2, 1, 3].map(channel => {
-                const [coarse, fine] = APE_LABS_RGBW_16.channels[channel]!;
-                const [high, low] = splitDmx16(values[channel]!);
-                return <td key={channel}><span>{startAddress + coarse!}/{startAddress + fine!}</span> {high} / {low}</td>;
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

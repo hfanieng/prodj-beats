@@ -1,12 +1,17 @@
 ---
 import '../styles/app.css';
+import MonitorNav, { type MonitorView } from '../components/MonitorNav';
 
 interface Props {
+  view: MonitorView;
+  heading?: string;
   title?: string;
   description?: string;
 }
 
 const {
+  view,
+  heading,
   title = 'ProDJ Beats',
   description = 'Astro SPA fuer ProDJ Link Live-Daten.'
 } = Astro.props;
@@ -23,8 +28,15 @@ const {
   </head>
   <body>
     <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
-    <main id="inhalt">
+    <header class="site-header">
+      <MonitorNav view={view} client:load />
+    </header>
+    <main id="inhalt" class="app-shell" tabindex="-1">
+      {heading && <header class="page-hero"><h1>{heading}</h1></header>}
       <slot />
     </main>
+    <footer class="site-footer">
+      <span>ProDJ Beats</span>
+    </footer>
   </body>
 </html>

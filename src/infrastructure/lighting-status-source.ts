@@ -47,6 +47,6 @@ export async function sendDmxCommand(command: DmxCommand): Promise<void> {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command), signal: AbortSignal.timeout(3000)
   }).catch(() => { throw new Error('DMX-Sender nicht erreichbar. Prüfe die Verbindung.'); });
-  if (response.status === 409) throw new Error('Wechsle für Spot- und Gruppenregler in den Handbetrieb.');
+  if (response.status === 409) throw new Error('Wähle „Manuell“, um Spot- und Gruppenregler zu bedienen.');
   if (!response.ok) throw new Error('Änderung konnte nicht übernommen werden.');
 }

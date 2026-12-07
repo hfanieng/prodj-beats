@@ -81,8 +81,8 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - Acht virtuelle RGBW-Spots: links und rechts je vier, synchron zum Tempo-Master.
 - Effektive Lighting-Bank mit Herkunft: Player / ProDJ Link oder SQLite-Cache,
   einschließlich ursprünglicher Player-Bank.
-- Optionale Art-Net-Ausgabe mit Senderstatus; die GUI zeigt per SSE bis zu 30 Hz
-  die Farben und 16-Bit-/Grob-/Fein-Werte desselben gesendeten Frames.
+- Optionale Art-Net-Ausgabe mit Senderstatus in der GUI und externem Monitoring
+  der DMX-Kanalwerte.
 - Verbundene Geräte und deren vom Netzwerk gemeldete Adressen.
 - Aufklappbare Verbindungsdiagnose: Bridge-Adapter, Playernummer, Statussenden
   und Empfang von Ankündigungen, Status, Beats und Metadaten.
@@ -185,7 +185,7 @@ keinen Sender und meldet dessen Status als nicht verfügbar.
 
 #### DMX Control
 
-Unter `/dmx/` steuert der LJ im **Handbetrieb** RGBW und Helligkeit je Spot
+Unter `/dmx/` steuert der LJ im Modus **Manuell** RGBW und Helligkeit je Spot
 oder für die Gruppen Links und Rechts. Gruppenregler setzen den jeweiligen
 Wert an allen Spots der Gruppe. Der Handbetrieb arbeitet auch ohne DJ-Quelle.
 Beim Wechsel zu **Automatik** übernimmt die konfigurierte Live-Quelle wieder.
@@ -195,11 +195,14 @@ ein Null-Frame an die geöffneten Ziele.
 
 Modus und Regler gelten für den gemeinsamen Dev-Sender und bleiben bis zum
 Neustart erhalten. Der Sender startet in Automatik mit Master-Dimmer 100 %,
-aufgehobenem Blackout und dunklen manuellen Spots. Der letzte gesendete Frame
-lässt sich für Protokol (Universe 0) und das separat freigegebene Showtec-Ziel
-(Universe 1) als DMX-Grob-/Feinwerte anzeigen. Die Regler stehen im statischen
-Build nicht zur Verfügung. [vLight](https://github.com/kryops/vlight) diente
-als Bedienvorbild.
+aufgehobenem Blackout und dunklen manuellen Spots. **Ausgabe** zeigt das
+serverseitig konfigurierte Interface und dessen Status. Zurzeit steht der
+Showtec NET-2 auf Universe 1 zur Verfügung. Die Hardware-Freigabe erfolgt über
+die Serverkonfiguration. Unter **Monitoring** lässt sich Protokol oder eine
+andere Art-Net-App auswählen. Diese empfängt die DMX-Kanalwerte auf dem
+Dev-Rechner unter `127.0.0.1:6454` (Universe 0). Die Regler stehen im statischen
+Build nicht zur Verfügung. [vLight](https://github.com/kryops/vlight) diente als
+Bedienvorbild.
 
 Vorschau und Ausgabe verwenden dasselbe Ape-Labs-RGBW-16-Bit-Profil mit der
 DMX-Reihenfolge Rot grob/fein, Blau grob/fein, Grün grob/fein, Warmweiß grob/fein.
@@ -209,24 +212,11 @@ Warmweiß wird nur angenähert; eine gemessene LED-/Display-Farbkalibrierung ist
 damit nicht gegeben. Die Hardware-Werte werden durch die Bildschirmumrechnung
 nicht verändert.
 
-Unter jedem Spot stehen die zuletzt erfolgreich per UDP gesendeten **TX16-Werte
-R/G/B/W (0–65535)**. Sie werden aus den gesendeten DMX-Bytes zurückgelesen, nicht
-aus der aktuellen Browseranimation geschätzt. Darunter stehen je Farbe die
-zugehörigen **Grob/Fein-Bytes (je 0–255)**, zum Beispiel `16905` und `66/9`.
-Diese zusätzliche Anzeige verändert keine Ausgabewerte. Der bestehende Dev-Server
-überträgt vollständige Sender-Snapshots über SSE unter
-`/api/lighting-output/events` mit bis zu 30 Hz. Bei aktiver Live-Ausgabe zeigen
-Spotfarben und Kanalwerte denselben erfolgreich gesendeten Frame. Langsame
-Browser behalten nur den neuesten ausstehenden Stand; alte Frames werden nicht
-aufgestaut. Nach Verbindungsverlust wird der Senderstatus als nicht verfügbar
-angezeigt; der Browser verbindet sich automatisch neu. Ohne Hardware-Frame und
-im Replay bleibt die gemeinsame Software-Vorschau aktiv. Browser-Replay steuert
-den Live-Sender nicht, auch nicht bei einfacher Wiedergabegeschwindigkeit.
-Der JSON-Snapshot unter `/api/lighting-output` bleibt für Diagnosen erhalten.
-Vor dem ersten erfolgreichen Hardware-Senden stehen Striche; bei Fehlern bleiben
-die letzten Werte mit Fehlerstatus sichtbar. Auch im Browser-Replay beschreiben
-diese Werte ausschließlich den separaten Live-Sender. UDP-Erfolg ist weiterhin
-keine Bestätigung des physischen Leuchtenzustands.
+Lighting zeigt die Software-Vorschau der automatischen Lichtberechnung. Die
+gesendeten DMX-Kanalwerte sind in der externen Art-Net-App sichtbar. Der Dev-Server
+überträgt den Senderstatus über SSE unter `/api/lighting-output/events`. Nach
+Verbindungsverlust verbindet sich der Browser automatisch neu. Der JSON-Snapshot
+unter `/api/lighting-output` steht für Diagnosen zur Verfügung.
 
 Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
 Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
@@ -459,7 +449,9 @@ Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutz
 Die Web-App läuft auf Port **4325**. Öffne die vom Terminal angezeigte Adresse.
 Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
 `http://<LAN-Adresse>:4325/`. Der Tab **Lighting** führt zur Vorschau mit
-Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`.
+Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`. Über
+**DMX Control** in derselben festen Navigation öffnest du die Lichtsteuerung
+unter `http://<LAN-Adresse>:4325/dmx/`.
 Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
 Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
 Bei Verwendung eines eigenen Hostnamens prüfe die
@@ -541,8 +533,8 @@ device and loaded track, the interface shows:
 - Eight virtual RGBW spots: four on each side, synchronised to the tempo master.
 - Effective lighting bank with its origin: player / ProDJ Link or SQLite cache,
   retaining the original player bank.
-- Optional Art-Net output with sender status; SSE updates the GUI at up to 30 Hz
-  with colors and 16-bit/coarse/fine values from the same transmitted frame.
+- Optional Art-Net output with sender status in the GUI and external monitoring
+  of DMX channel values.
 - Connected devices and their network-reported addresses.
 - Expandable connection diagnostics: bridge adapter, player number, own status
   sending and reception of announcements, status, beats and metadata.
@@ -651,10 +643,12 @@ Blackout sends zero frames until released in the console.
 
 The development sender shares settings across all browsers until restart. It
 starts in Automatic at 100% master dimmer, with blackout released and manual
-spots dark. The last sent coarse/fine DMX values are available for the Protokol
-monitor (Universe 0) and the explicitly enabled Showtec destination (Universe 1).
-Controls are unavailable in static builds. [vLight](https://github.com/kryops/vlight)
-inspired the controls.
+spots dark. The **Output** dropdown shows the server-configured interface and
+its status. The Showtec NET-2 uses Universe 1 and is enabled in the server
+configuration. Use the **Monitoring** dropdown for Protokol or another Art-Net
+app listening on `127.0.0.1:6454` (Universe 0) on the development computer.
+Controls are unavailable in static builds.
+[vLight](https://github.com/kryops/vlight) inspired the controls.
 
 Preview and output use the same Ape Labs RGBW 16-bit fixture profile, with DMX
 channel order red coarse/fine, blue coarse/fine, green coarse/fine and warm white
@@ -663,23 +657,11 @@ then converts the resulting linear levels to sRGB for display. Warm white is an
 approximation, not a measured LED/display calibration. This display conversion
 does not change hardware values.
 
-Each spot shows the last successfully UDP-sent **TX16 R/G/B/W values
-(0–65535)**, decoded from transmitted DMX bytes rather than estimated from the
-browser animation. Below each color, **coarse/fine bytes (0–255 each)** provide a
-direct comparison with Protokol, for example `16905` and `66/9`. This additional
-display does not change output values. The existing development server streams
-complete sender snapshots via SSE at `/api/lighting-output/events`, up to 30 Hz.
-During live hardware output, spot colors and channel values use the same
-successfully sent frame. Slow clients retain only the latest pending snapshot;
-old frames do not accumulate. A disconnected stream clears sender status and
-reconnects automatically. Without hardware frames, and during replay, the shared
-software preview remains active. Browser replay never controls the live sender,
-including replay at normal speed. The JSON snapshot at `/api/lighting-output`
-remains available for diagnostics.
-Dashes indicate no successful hardware send yet; errors retain
-the last successful values alongside error status. Browser replay still shows
-the separate live sender's values. UDP success does not confirm physical fixture
-state.
+Lighting displays the software preview of the automatic lighting calculation.
+Use the external Art-Net app to view the transmitted DMX channel values. The
+development server streams sender status via SSE at `/api/lighting-output/events`.
+The browser reconnects automatically after a disconnect. The JSON snapshot at
+`/api/lighting-output` remains available for diagnostics.
 
 For `default` or unknown banks, phrases retain the established color pairs:
 blue and green for intro/outro, yellow and red for chorus,
@@ -893,7 +875,9 @@ the preview and Art-Net using a manually selected lead deck.
 The web app uses port **4325**. Open the address printed in the terminal.
 On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
 for the live decks. The **Lighting** tab opens the preview and Art-Net output
-status at `http://<LAN-address>:4325/lighting/`. Both views work when djay sends
+status at `http://<LAN-address>:4325/lighting/`. **DMX Control** in the same fixed
+navigation opens the controls at `http://<LAN-address>:4325/dmx/`. Both Decks and
+Lighting work when djay sends
 OSC locally to the development server and support `?source=replay` for fixture
 playback. If using
 a custom hostname, check `allowedHosts` in `astro.config.mjs`.

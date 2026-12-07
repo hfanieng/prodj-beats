@@ -3,8 +3,6 @@ import LiveDeckMonitor from '../components/LiveDeckMonitor';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout title="ProDJ Beats | ProDJ Link Monitor">
-  <div class="app-shell">
-    <LiveDeckMonitor client:load />
-  </div>
+<BaseLayout view="decks" heading="Decks" title="ProDJ Beats | ProDJ Link Monitor">
+  <LiveDeckMonitor client:load />
 </BaseLayout>

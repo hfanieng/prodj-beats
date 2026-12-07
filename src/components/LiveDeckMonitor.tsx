@@ -16,13 +16,11 @@ import { liveInputConfig } from '../domain/live-input';
 import { djayKeyLabel } from '../domain/djay-key';
 import type { DjayDeckReadout, DjayLightingInput } from '../domain/lighting-output-status';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
-import MonitorNav from './MonitorNav';
 
 export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>('connecting');
-  const [query, setQuery] = useState('');
   const [djayInput, setDjayInput] = useState<DjayLightingInput>();
 
   const replay = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('source') === 'replay';
@@ -37,18 +35,11 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
     if (view === 'decks' && leader !== null) return observeLightingOutput(output => setDjayInput(output?.djayInput));
   }, [view, leader]);
 
-  // The static HTML has no query string. Update the link targets after hydration.
-  useEffect(() => setQuery(replay ? '?source=replay' : ''), [replay]);
-  const navigation = <MonitorNav view={view} query={query} />;
   if (view === 'lighting') {
     return (
-      <>
-        <h1 class="sr-only">ProDJ Beats Lighting</h1>
-        {navigation}
-        <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
-          timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
-          replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
-      </>
+      <LightingPreview lighting={snapshot.lighting} eventMs={snapshot.lastEvent?.ms ?? 0}
+        timeScale={selected.timeScale ?? 1} running={status === 'live' || status === 'replay'}
+        replay={status === 'replay' || status === 'complete'} leadDeck={leader} />
     );
   }
 
@@ -57,24 +48,19 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.player === leader || deck.device?.active));
 
   return (
-    <>
-      <h1 class="sr-only">ProDJ Beats Monitor</h1>
-      {navigation}
-
-      <section class="deck-grid" aria-label="Player">
-        <div class="players-grid">
-          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
-            readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
-        </div>
-        <aside class="mixer-column" aria-label="Mixer">
-          <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
-          {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
-          {mixers.map((event) => (
-            <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
-          ))}
-        </aside>
-      </section>
-    </>
+    <section class="deck-grid" aria-label="Player">
+      <div class="players-grid">
+        {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
+          readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
+      </div>
+      <aside class="mixer-column" aria-label="Mixer">
+        <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
+        {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
+        {mixers.map((event) => (
+          <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
+        ))}
+      </aside>
+    </section>
   );
 }
 

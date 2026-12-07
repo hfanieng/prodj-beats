@@ -1,4 +1,11 @@
-export default function MonitorNav({ view, query = '' }: { view: 'decks' | 'lighting' | 'dmx'; query?: string }) {
+import { useEffect, useState } from 'preact/hooks';
+
+export type MonitorView = 'decks' | 'lighting' | 'dmx';
+
+export default function MonitorNav({ view }: { view: MonitorView }) {
+  const [query, setQuery] = useState('');
+  // Static pages share the same header. Carry source selection through navigation.
+  useEffect(() => setQuery(window.location.search), []);
   return (
     <nav class="monitor-nav" aria-label="Monitor-Ansichten">
       <a href={`/${query}`} aria-current={view === 'decks' ? 'page' : undefined}>Decks</a>
