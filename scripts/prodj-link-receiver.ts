@@ -40,7 +40,7 @@ async function receive() {
     if (!network?.isConnected()) return null;
     try {
       await network.startupReady;
-      return await loadProdjTrackAssets(network.db, status);
+      return await loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
     }
     catch {
       console.warn(`[Pro DJ Link] Track assets unavailable for player ${status.deviceId}.`);

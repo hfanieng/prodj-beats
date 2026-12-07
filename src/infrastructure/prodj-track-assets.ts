@@ -1,5 +1,6 @@
-import type { CDJStatus, ConnectedProlinkNetwork, WaveformHD } from 'alphatheta-connect';
+import alphatheta, { type CDJStatus, type ConnectedProlinkNetwork, type Device, type Track, type WaveformHD } from 'alphatheta-connect';
 import type { TrackAssets } from './prodj-deck-events';
+import { separateSongStructure } from './prodj-extended-analysis';
 
 export function waveformPeaks(frames: WaveformHD) {
   // Match the v2 envelope used by beat-link: peak per 50 ms from 150 frames/s.
@@ -15,17 +16,25 @@ export function waveformPeaks(frames: WaveformHD) {
   return { sampleMs: 50 as const, heights };
 }
 
-export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], status: CDJStatus.State): Promise<TrackAssets | null> {
+async function extended(track: Track, device: Device | undefined, slot: number) {
+  if (!device || !track.analyzePath || (slot !== alphatheta.MediaSlot.SD && slot !== alphatheta.MediaSlot.USB)) return null;
+  const raw = await alphatheta.fetchFile({ device, slot, path: `${track.analyzePath}.EXT` });
+  const { remainder, structure } = separateSongStructure(raw);
+  const analysis = await alphatheta.loadAnlz(track, 'EXT', async () => remainder).catch(() => null);
+  return { structure, waveformHd: analysis?.waveformHd };
+}
+
+export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], status: CDJStatus.State,
+  device: Device | undefined): Promise<TrackAssets | null> {
   const lookup = { deviceId: status.trackDeviceId, trackSlot: status.trackSlot, trackType: status.trackType };
   const track = await db.getMetadata({ ...lookup, trackBPM: status.trackBPM, trackId: status.trackId });
   if (!track || track.id !== status.trackId) return null;
 
   const options = { ...lookup, track };
   const [analysis, thumbnail] = await Promise.all([
-    db.getTrackAnalysis(options).catch(() => null),
+    extended(track, device, status.trackSlot).catch(() => null),
     db.getArtworkThumbnail(options).catch(() => null)
   ]);
-  const structure = analysis?.songStructure;
   const frames = analysis?.waveformHd ?? track.waveformHd;
   const tempo = status.trackBPM ?? (track.tempo > 1000 ? track.tempo / 100 : track.tempo);
   return {
@@ -37,12 +46,7 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
       year: track.year && Number.isInteger(track.year) && track.year > 0 ? track.year : null,
       cues: []
     },
-    structure: structure ? { bank: structure.bank.replace(/_/g, '-'), mood: structure.mood,
-      phrases: structure.phrases.flatMap((phrase, index) => {
-        const end = structure.phrases[index + 1]?.beat ?? structure.endBeat;
-        return Number.isInteger(phrase.beat) && Number.isInteger(end) && phrase.beat > 0 && end > phrase.beat
-          ? [{ startBeat: phrase.beat, beats: end - phrase.beat, kind: phrase.phraseType }] : [];
-      }) } : undefined,
+    structure: analysis?.structure,
     waveform: frames ? waveformPeaks(frames) : undefined,
     jpg: thumbnail?.[0] === 0xff && thumbnail[1] === 0xd8 ? thumbnail.toString('base64') : undefined
   };

@@ -90,7 +90,7 @@ export class ProdjDeckEvents {
     }
     if (status.isMaster || this.master?.payload.player === player) this.updateMaster(status.isMaster ? status : null, now);
     this.updatePosition(entry, now);
-    if (entry.pending && now - entry.pending.at <= beatMatchMs && this.matches(entry, entry.pending.packet)) {
+    if (entry.pending && now - entry.pending.at <= beatMatchMs && this.matches(entry, entry.pending.packet, now)) {
       this.publishBeat(entry, entry.pending.packet, now, true);
     }
   }
@@ -100,7 +100,7 @@ export class ProdjDeckEvents {
     if (!entry || now - entry.receivedAt > statusTimeoutMs) {
       this.emit({ type: 'beat', version: 2, ms: now, payload: { player: packet.player,
         beatWithinBar: packet.withinBar, trackBeat: null, master: null, onAir: null, tempo: packet.tempo } });
-    } else if (this.matches(entry, packet)) {
+    } else if (this.matches(entry, packet, now)) {
       this.publishBeat(entry, packet, now, true);
     } else {
       // On XDJ-XZ the status for the current beat usually arrives just after its impulse.
@@ -141,8 +141,8 @@ export class ProdjDeckEvents {
     return events.map(event => ({ ...event, ms: now, restored: true }));
   }
 
-  private matches(entry: DeckInput, packet: BeatPacket) {
-    return packet.withinBar !== null && entry.status.beatInMeasure === packet.withinBar;
+  private matches(entry: DeckInput, packet: BeatPacket, now: number) {
+    return now - entry.receivedAt <= beatMatchMs && packet.withinBar !== null && entry.status.beatInMeasure === packet.withinBar;
   }
 
   private publishBeat(entry: DeckInput, packet: BeatPacket, now: number, matched: boolean) {
@@ -185,7 +185,7 @@ export class ProdjDeckEvents {
       if (this.decks.get(player) !== entry || !assets) return;
       const source = entry.track.payload.source;
       if (!source) return;
-      const ms = Date.now();
+      const ms = Math.max(Date.now(), entry.receivedAt);
       entry.grid = assets.grid;
       entry.track = { type: 'track', version: 2, ms, payload: { ...assets.metadata, player, source } };
       this.emit(entry.track);

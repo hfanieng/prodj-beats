@@ -270,6 +270,28 @@ On-Air reports in 30 seconds. The session saw `[1, 2] → [2] → [1, 2] → [1]
 A new WebSocket client received `[1]` with `restored: true`. When both channels
 were active again, Safari Decks showed `CH 1, CH 2`, matching the current v2 report.
 
+The TypeScript receiver also maps XDJ-XZ deck status and beat impulses to v2.
+It associates a beat impulse with the matching bar position in a recent status
+packet. It publishes `trackBeat: null` if that status is unavailable. Track
+identity uses the reported ID, media owner and slot. The receiver maps the
+reported absolute beat through the current track's beat grid to publish a
+position at beat resolution. It does not derive XDJ-XZ playhead position from
+CDJ-3000 absolute-position packets. Track-scoped requests discard results after
+an unload, change or reconnect.
+
+On the XDJ-XZ, the expanded `/events` receiver delivered Deck 1 metadata and
+artwork from USB 1, tempo master, absolute track beats and advancing beat-grid
+positions. The loaded track's EXT file exposed a nested PSSI layout that
+`alphatheta-connect@0.28.5` could not decode. A narrow parser handles that tag
+and leaves the remaining sections to the library. Reading the real export after
+the change recovered 32 phrases and 9740 samples of the v2 waveform envelope.
+Rekordbox database reads use the native SQLite dependency. On the tested Mac
+it built successfully with the SDK selected by `xcrun --sdk macosx --show-sdk-path`.
+After restarting the receiver, a browser-proxy WebSocket received `structure`
+and `waveformData` with `restored: true` for the same Deck 1 track on USB 1.
+The v2 session accepted all 22 phrases and 4871 waveform samples at 50 ms for
+the track loaded during this run.
+
 ## Version 2 event contract and lifecycle
 
 - `beatWithinBar`: 1–4, or `null` when unknown. `trackBeat`: absolute 1-based

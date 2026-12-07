@@ -5,6 +5,7 @@ import alphatheta, { type CDJStatus } from 'alphatheta-connect';
 import { ProDjLinkSession } from '../application/session';
 import type { ProDjLinkEvent } from '../domain/events';
 import { decodeProdjBeat, ProdjDeckEvents, type TrackAssets } from './prodj-deck-events';
+import { separateSongStructure } from './prodj-extended-analysis';
 import { waveformPeaks } from './prodj-track-assets';
 
 const status: CDJStatus.State = { deviceId: 1, trackId: 7, trackDeviceId: 1,
@@ -76,4 +77,36 @@ test('converts 150 waveform frames per second to the existing peak envelope', ()
   const frames = Array.from({ length: 16 }, (_, height) => ({ height, color: [0, 0, 0] as [number, number, number] }));
   assert.deepEqual(waveformPeaks(frames), { sampleMs: 50, heights: [7, 14, 15] });
   assert.equal(waveformPeaks([]), undefined);
+});
+
+test('reads nested XDJ-XZ song structure and retains the other EXT tags for the library parser', () => {
+  const phrase = Buffer.alloc(32 + 2 * 24);
+  phrase.write('PSSI');
+  phrase.writeUInt32BE(32, 4);
+  phrase.writeUInt32BE(phrase.length, 8);
+  phrase.writeUInt32BE(24, 12);
+  phrase.writeUInt16BE(2, 16);
+  phrase.writeUInt16BE(2, 18);
+  phrase.writeUInt16BE(17, 26);
+  phrase[30] = 4;
+  phrase.writeUInt16BE(1, 34);
+  phrase.writeUInt16BE(1, 36);
+  phrase.writeUInt16BE(9, 58);
+  phrase.writeUInt16BE(9, 60);
+  const waveform = Buffer.alloc(24);
+  waveform.write('PWV5');
+  waveform.writeUInt32BE(24, 4);
+  waveform.writeUInt32BE(24, 8);
+  const header = Buffer.alloc(28);
+  header.write('PMAI');
+  header.writeUInt32BE(28, 4);
+  header.writeUInt32BE(header.length + phrase.length + waveform.length, 8);
+  const input = Buffer.concat([header, waveform, phrase]);
+  const { remainder, structure } = separateSongStructure(input);
+  assert.deepEqual(structure, { mood: 'mid', bank: 'subtle', phrases: [
+    { startBeat: 1, beats: 8, kind: 'intro' }, { startBeat: 9, beats: 8, kind: 'chorus' }
+  ] });
+  assert.equal(remainder.readUInt32BE(8), remainder.length);
+  assert.deepEqual(remainder.subarray(28), waveform);
+  assert.equal(separateSongStructure(input.subarray(0, -1)).structure, undefined);
 });
