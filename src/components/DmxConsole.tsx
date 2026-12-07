@@ -62,49 +62,51 @@ export default function DmxConsole() {
   return (
     <div class="dmx-console">
       <aside class="dmx-sidebar" aria-label="DMX-Steuerung und Ausgabe">
-        <div class="dmx-actions">
-          <div class="dmx-modes" role="group" aria-label="Ausgabemodus">
-            <button type="button" disabled={!control} aria-pressed={control?.mode === 'automatic'}
-              onClick={() => send({ type: 'mode', value: 'automatic' })}>Automatik</button>
-            <button type="button" disabled={!control} aria-pressed={manual}
-              onClick={() => send({ type: 'mode', value: 'manual' })}>Manuell</button>
+        <div class="dmx-master-controls">
+          <div class="dmx-fixture-title"><strong>Master</strong></div>
+          <DmxSlider id="dmx-master" label="Master-Dimmer" shortLabel="Dimmer" level={control?.master} disabled={!control}
+            change={value => send({ type: 'master', value })} />
+          <div class="dmx-actions">
+            <div class="dmx-modes" role="group" aria-label="Ausgabemodus">
+              <button type="button" disabled={!control} aria-pressed={control?.mode === 'automatic'}
+                onClick={() => send({ type: 'mode', value: 'automatic' })}>Automatik</button>
+              <button type="button" disabled={!control} aria-pressed={manual}
+                onClick={() => send({ type: 'mode', value: 'manual' })}>Manuell</button>
+            </div>
+            <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
+              onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
           </div>
-          <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
-            onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
         </div>
-        {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
-          : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
-        {error && <p class="dmx-error" role="alert">{error}</p>}
-        <section class="dmx-output" aria-label="Ausgabe und Monitoring">
-          <div class="dmx-field">
-            <label for="dmx-interface">Ausgabe</label>
-            <select id="dmx-interface" aria-describedby="dmx-interface-status">
-              <option>{status?.device ?? 'Showtec NET-2'}</option>
-            </select>
-            <p id="dmx-interface-status" role="status">{status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
-          </div>
-          <div class="dmx-field">
-            <label for="dmx-monitoring">Monitoring</label>
-            <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
-              onChange={event => setMonitoring(event.currentTarget.value)}>
-              <option value="protokol">Protokol</option>
-              <option value="other">Andere App</option>
-            </select>
-            <p id="dmx-monitoring-setup">{monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
-              <span>127.0.0.1:6454 · Universe 0</span>
-            </p>
-          </div>
-        </section>
+        <div class="dmx-settings">
+          {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
+            : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
+          {error && <p class="dmx-error" role="alert">{error}</p>}
+          <section class="dmx-output" aria-label="Ausgabe und Monitoring">
+            <div class="dmx-field">
+              <label for="dmx-interface">Ausgabe</label>
+              <select id="dmx-interface" aria-describedby="dmx-interface-status">
+                <option>{status?.device ?? 'Showtec NET-2'}</option>
+              </select>
+              <p id="dmx-interface-status" role="status">{status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
+            </div>
+            <div class="dmx-field">
+              <label for="dmx-monitoring">Monitoring</label>
+              <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
+                onChange={event => setMonitoring(event.currentTarget.value)}>
+                <option value="protokol">Protokol</option>
+                <option value="other">Andere App</option>
+              </select>
+              <p id="dmx-monitoring-setup">{monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
+                <span>127.0.0.1:6454 · Universe 0</span>
+              </p>
+            </div>
+          </section>
+        </div>
       </aside>
 
       <div class="dmx-faders">
-        <header class="page-hero dmx-group-grid" aria-label="Master und Gruppen">
+        <header class="page-hero dmx-group-grid" aria-label="Gruppen">
           <h1 class="sr-only">DMX Control</h1>
-          <fieldset class="dmx-fixture dmx-master">
-            <legend>Master</legend>
-            <DmxSlider id="dmx-master" label="Master-Dimmer" shortLabel="Dimmer" level={control?.master} disabled={!control}
-              change={value => send({ type: 'master', value })} />
-          </fieldset>
           {Object.entries(DMX_GROUPS).map(([group, label]) => (
             <FixtureControls key={group} target={group} title={label} control={control} disabled={!manual} send={send} />
           ))}
@@ -126,7 +128,11 @@ function FixtureControls({ target, title, address, control, disabled, send }: {
   const spots = dmxTargetIndices(target);
   return (
     <fieldset class="dmx-fixture" disabled={disabled}>
-      <legend>{title}{address !== undefined && <span>DMX {address}–{address + APE_LABS_RGBW_16.channelCount - 1}</span>}</legend>
+      <legend class="sr-only">{title}</legend>
+      <div class="dmx-fixture-title">
+        <strong aria-hidden="true">{title}</strong>
+        {address !== undefined && <span>DMX {address}–{address + APE_LABS_RGBW_16.channelCount - 1}</span>}
+      </div>
       {parameters.map(parameter => {
         const level = control?.spots[spots[0]!]![parameter];
         const mixed = spots.some(index => control?.spots[index]![parameter] !== level);
@@ -153,14 +159,16 @@ function DmxSlider({ id, label, shortLabel, context, level, mixed, disabled, cha
         <span aria-hidden="true">{shortLabel}</span>
         <span class="sr-only">{label}{context && ` · ${context}`}</span>
       </label>
-      <input id={id} type="range" min={0} max={100} value={value ?? 0}
-        disabled={disabled} aria-orientation="vertical" aria-valuetext={valueText}
-        onInput={event => {
-          const next = event.currentTarget.valueAsNumber;
-          setDraft(next);
-          change(next);
-        }}
-        onBlur={() => setDraft(undefined)} />
+      <div class="dmx-slider-track">
+        <input id={id} type="range" min={0} max={100} value={value ?? 0}
+          disabled={disabled} aria-orientation="vertical" aria-valuetext={valueText}
+          onInput={event => {
+            const next = event.currentTarget.valueAsNumber;
+            setDraft(next);
+            change(next);
+          }}
+          onBlur={() => setDraft(undefined)} />
+      </div>
       <span class="dmx-slider-value" aria-hidden="true">{valueText}</span>
     </div>
   );
