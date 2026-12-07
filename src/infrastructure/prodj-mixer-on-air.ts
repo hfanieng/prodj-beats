@@ -15,7 +15,7 @@ export function decodeMixerOnAir(packet: Buffer) {
   const fourChannels = (subtype === 0 || subtype === 2) && length === 9;
   const sixChannels = subtype === 3 && length === 17;
   if ((!fourChannels && !sixChannels) || packet.length < 0x24 + length) return;
-  const offsets = sixChannels ? [0x24, 0x25, 0x26, 0x27, 0x2e, 0x2f] : [0x24, 0x25, 0x26, 0x27];
+  const offsets = sixChannels ? [0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e] : [0x24, 0x25, 0x26, 0x27];
   return { player: packet[0x21], channels: offsets.flatMap((offset, index) => packet[offset] ? [index + 1] : []) };
 }
 
