@@ -49,13 +49,15 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
 
   return (
     <section class="deck-grid" aria-label="Player">
-      <div class="players-grid">
-        {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
-          readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
+      <div class="deck-primary">
+        <div class="players-grid">
+          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} leader={leader}
+            readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
+        </div>
+        {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
       </div>
       <aside class="mixer-column" aria-label="Mixer">
         <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} leader={leader} />
-        {leader === null && <ConnectionDiagnostics connection={snapshot.connection} />}
         {mixers.map((event) => (
           <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
         ))}
@@ -92,8 +94,8 @@ function OnAirCard({ channels, snapshot, status, leader }: { channels: number[] 
       <header><h2>{leader === null ? 'Mixer' : 'djay Pro OSC'}</h2></header>
       <ConnectionSummary snapshot={snapshot} status={status} osc={leader !== null} />
       <dl class="facts">
-        <Fact label={leader === null ? 'Master BPM' : 'Lead BPM'} value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} fullWidth />
-        <Fact label={leader === null ? 'Tempo source' : 'Lead deck (manual)'} value={leader !== null ? `Deck ${leader}` : master ? `Player ${master.player}` : '-'} fullWidth />
+        <Fact label={leader === null ? 'Master BPM' : 'Lead BPM'} value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} />
+        <Fact label={leader === null ? 'Tempo source' : 'Lead deck (manual)'} value={leader !== null ? `Deck ${leader}` : master ? `Player ${master.player}` : '-'} />
         <div class="fact--wide">
           <dt>Beat in bar</dt>
           <BeatDisplay current={master?.beatWithinBar} />

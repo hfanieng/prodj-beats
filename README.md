@@ -452,6 +452,9 @@ Für die Live-Decks auf einem zweiten Rechner oder Tablet im selben LAN öffne
 Art-Net-Ausgabestatus unter `http://<LAN-Adresse>:4325/lighting/`. Über
 **DMX Control** in derselben festen Navigation öffnest du die Lichtsteuerung
 unter `http://<LAN-Adresse>:4325/dmx/`.
+Die Standardansichten passen bei einer Browserfläche von 1920 × 1080 ohne
+Scrollen. Bei zusätzlichem Inhalt oder kleinerem Fenster scrollt nur der
+Inhaltsbereich. Header und Footer bleiben sichtbar.
 Beide Ansichten laufen im Browser, auch wenn djay OSC lokal an den Dev-Server sendet.
 Beide Ansichten unterstützen `?source=replay` für die Demo mit Fixtures.
 Bei Verwendung eines eigenen Hostnamens prüfe die
@@ -876,8 +879,10 @@ The web app uses port **4325**. Open the address printed in the terminal.
 On a second computer or tablet on the same LAN, open `http://<LAN-address>:4325/`
 for the live decks. The **Lighting** tab opens the preview and Art-Net output
 status at `http://<LAN-address>:4325/lighting/`. **DMX Control** in the same fixed
-navigation opens the controls at `http://<LAN-address>:4325/dmx/`. Both Decks and
-Lighting work when djay sends
+navigation opens the controls at `http://<LAN-address>:4325/dmx/`. The standard
+views fit a 1920 × 1080 browser viewport without scrolling. With extra content
+or a smaller window, scrolling stays inside the content area and the header
+and footer remain visible. Both Decks and Lighting work when djay sends
 OSC locally to the development server and support `?source=replay` for fixture
 playback. If using
 a custom hostname, check `allowedHosts` in `astro.config.mjs`.
