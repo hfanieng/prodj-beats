@@ -86,7 +86,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const senderName = sender ? sourceNames[sender] : 'unbekannt';
   const control = output?.dmx?.control;
   const readiness = selection === 'replay' ? null : overview?.inputs[selection];
-  const synced = lighting?.status === 'synced' && (selection === 'replay' || readiness?.lighting === 'ready');
+  const synced = lighting?.status === 'synced' && (selection === 'replay' || !import.meta.env.DEV || readiness?.lighting === 'ready');
   const label = synced ? 'Synced' : lighting?.status === 'paused' ? 'Paused' : 'Waiting for sync';
   const { player, title } = tempoDeck;
   const tempoSource = selection === 'djay-osc' ? (player === null ? 'Kein Führungsdeck konfiguriert' : `djay OSC · Deck ${player}`)
