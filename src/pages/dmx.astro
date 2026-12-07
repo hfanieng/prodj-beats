@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import DmxConsole from '../components/DmxConsole';
+import '../styles/dmx.css';
+---
+
+<BaseLayout title="ProDJ Beats | DMX Control" description="Manuelle Lichtsteuerung und Art-Net-Kanalwerte.">
+  <div class="app-shell">
+    <DmxConsole client:load />
+  </div>
+</BaseLayout>

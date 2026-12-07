@@ -1,6 +1,6 @@
 import { isIPv4 } from 'node:net';
 import type { MonitorSink } from '../application/lighting-monitor';
-import type { LightingOutputStatus } from '../domain/lighting-output-status';
+import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
 import { ArtNetAdapter, type ArtNetDestination } from './art-net';
 
@@ -11,6 +11,7 @@ export class LightingOutput implements MonitorSink {
   private hardware?: MonitorSink;
   private closed = false;
   private readonly state: LightingOutputStatus;
+  private readonly monitor = { lastFrame: null as SentFixture[] | null, failed: false };
 
   private constructor(private readonly loopback: MonitorSink, address: string | null) {
     this.state = { device: 'Showtec NET-2', address, universe: 1, state: 'disabled', sentFrames: 0, lastSentMs: null, error: null, lastFrame: null };
@@ -40,13 +41,18 @@ export class LightingOutput implements MonitorSink {
 
   status(): LightingOutputStatus { return structuredClone(this.state); }
 
+  monitorStatus() { return structuredClone(this.monitor); }
+
   async send(portAddress: number, data: Uint8Array): Promise<void> {
     if (this.closed) throw new Error('Lighting output is closed');
+    const frame = decodeMonitorUniverse(data);
     // A monitor failure must not prevent the hardware destination (and vice versa).
     const [loopback, hardware] = await Promise.allSettled([
       this.loopback.send(portAddress, data),
-      this.hardware && this.state.state !== 'error' ? this.sendHardware(data) : Promise.resolve()
+      this.hardware && this.state.state !== 'error' ? this.sendHardware(data, frame) : Promise.resolve()
     ]);
+    this.monitor.failed = loopback.status === 'rejected';
+    if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
     const failures: Error[] = [];
     if (loopback.status === 'rejected') {
       failures.push(new Error(`[Protokol] ${errorMessage(loopback.reason)}`, { cause: loopback.reason }));
@@ -58,9 +64,8 @@ export class LightingOutput implements MonitorSink {
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
-  private async sendHardware(data: Uint8Array) {
+  private async sendHardware(data: Uint8Array, frame: SentFixture[]) {
     try {
-      const frame = decodeMonitorUniverse(data);
       await this.hardware!.send(1, data);
       this.state.state = 'sending';
       this.state.sentFrames++;

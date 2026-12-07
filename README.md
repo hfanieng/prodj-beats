@@ -172,8 +172,9 @@ Zum Deaktivieren `ARTNET_SHOWTEC_ENABLED=false` setzen. Änderungen am Sender
 laden; keinen zweiten Prozess starten. Der Sender verwendet einen freien lokalen
 UDP-Port, sodass Protokol weiterhin 6454 belegen kann. Er sendet mit 30 Hz,
 nutzt dieselbe Session und Lighting-Berechnung und sendet beim regulären Beenden
-einen Null-Frame an die geöffneten Ziele. Verbindungsverlust zur Bridge erzeugt
-Blackout. Ein UDP-Fehler stoppt weitere Showtec-Sendeversuche bis zum Neustart;
+einen Null-Frame an die geöffneten Ziele. In der Automatik erzeugt ein
+Verbindungsverlust zur Bridge einen Null-Frame. Ein UDP-Fehler stoppt weitere
+Showtec-Sendeversuche bis zum Neustart;
 bei Netzwerkausfall oder hartem Prozessabbruch ist Blackout nicht garantiert.
 
 Die GUI liest den tatsächlichen Senderstatus über den bestehenden Dev-Server:
@@ -181,6 +182,24 @@ deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Framezähler und Fehler
 gehören zum Live-Sender; Replay im Browser aktiviert oder steuert ihn nicht.
 UDP-Erfolg bestätigt keinen Empfang am Controller. Der statische Build enthält
 keinen Sender und meldet dessen Status als nicht verfügbar.
+
+#### DMX Control
+
+Unter `/dmx/` steuert der LJ im **Handbetrieb** RGBW und Helligkeit je Spot
+oder für die Gruppen Links und Rechts. Gruppenregler setzen den jeweiligen
+Wert an allen Spots der Gruppe. Der Handbetrieb arbeitet auch ohne DJ-Quelle.
+Beim Wechsel zu **Automatik** übernimmt die konfigurierte Live-Quelle wieder.
+Master-Dimmer und Blackout wirken in beiden Modi. Blackout sendet Null-Frames,
+bis er in der Konsole aufgehoben wird. Beim regulären Beenden geht ebenfalls
+ein Null-Frame an die geöffneten Ziele.
+
+Modus und Regler gelten für den gemeinsamen Dev-Sender und bleiben bis zum
+Neustart erhalten. Der Sender startet in Automatik mit Master-Dimmer 100 %,
+aufgehobenem Blackout und dunklen manuellen Spots. Der letzte gesendete Frame
+lässt sich für Protokol (Universe 0) und das separat freigegebene Showtec-Ziel
+(Universe 1) als DMX-Grob-/Feinwerte anzeigen. Die Regler stehen im statischen
+Build nicht zur Verfügung. [vLight](https://github.com/kryops/vlight) diente
+als Bedienvorbild.
 
 Vorschau und Ausgabe verwenden dasselbe Ape-Labs-RGBW-16-Bit-Profil mit der
 DMX-Reihenfolge Rot grob/fein, Blau grob/fein, Grün grob/fein, Warmweiß grob/fein.
@@ -611,8 +630,9 @@ is sent. Set `ARTNET_SHOWTEC_ENABLED=false` to disable it. Reload sender changes
 by restarting the shared foreground `npm run dev` in VS Code; do not start a
 second process. An ephemeral local UDP port avoids conflicts with Protokol on
 6454. Output runs at 30 Hz using the shared session and lighting calculation.
-Orderly shutdown sends a zero frame to open destinations; bridge disconnects
-produce blackout. A UDP error stops further Showtec sends until restart.
+Orderly shutdown sends a zero frame to open destinations. Bridge disconnects
+produce zero frames in Automatic mode. A UDP error stops further Showtec sends
+until restart.
 Network failure or abrupt process termination cannot guarantee blackout.
 
 The GUI reads actual sender status from the existing development server:
@@ -620,6 +640,21 @@ disabled, ready, UDP sent, error or closed. Frame counts and errors describe the
 live sender; browser replay neither activates nor controls it. UDP success does
 not confirm controller receipt. Static builds contain no sender and show its
 status as unavailable.
+
+#### DMX Control
+
+Open `/dmx/` for manual RGBW and intensity per spot or for the Left and Right
+groups. Group sliders set the selected parameter on every spot in the group.
+Manual mode works without a DJ source. Switching to Automatic restores the
+configured live source. Master dimmer and blackout apply in both modes.
+Blackout sends zero frames until released in the console.
+
+The development sender shares settings across all browsers until restart. It
+starts in Automatic at 100% master dimmer, with blackout released and manual
+spots dark. The last sent coarse/fine DMX values are available for the Protokol
+monitor (Universe 0) and the explicitly enabled Showtec destination (Universe 1).
+Controls are unavailable in static builds. [vLight](https://github.com/kryops/vlight)
+inspired the controls.
 
 Preview and output use the same Ape Labs RGBW 16-bit fixture profile, with DMX
 channel order red coarse/fine, blue coarse/fine, green coarse/fine and warm white

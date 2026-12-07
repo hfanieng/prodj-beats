@@ -16,6 +16,7 @@ import { liveInputConfig } from '../domain/live-input';
 import { djayKeyLabel } from '../domain/djay-key';
 import type { DjayDeckReadout, DjayLightingInput } from '../domain/lighting-output-status';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
+import MonitorNav from './MonitorNav';
 
 export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
@@ -38,12 +39,7 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
 
   // The static HTML has no query string. Update the link targets after hydration.
   useEffect(() => setQuery(replay ? '?source=replay' : ''), [replay]);
-  const navigation = (
-    <nav class="monitor-nav" aria-label="Monitor-Ansichten">
-      <a href={`/${query}`} aria-current={view === 'decks' ? 'page' : undefined}>Decks</a>
-      <a href={`/lighting/${query}`} aria-current={view === 'lighting' ? 'page' : undefined}>Lighting</a>
-    </nav>
-  );
+  const navigation = <MonitorNav view={view} query={query} />;
   if (view === 'lighting') {
     return (
       <>

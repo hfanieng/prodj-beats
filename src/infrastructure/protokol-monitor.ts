@@ -7,6 +7,8 @@ import { phraseSchema } from '../domain/events';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
 import { LightingMonitor } from '../application/lighting-monitor';
+import { DmxControl } from '../application/dmx-control';
+import { handleDmxControl } from './dmx-control-api';
 import { LightingOutput } from './lighting-output';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -69,15 +71,21 @@ export function protokolMonitor(): Plugin[] {
       });
       server.httpServer?.once('close', () => cache?.close());
       const sink = await LightingOutput.open(env);
-      const lightingStatus = (now = Date.now()) => ({ ...sink.status(), ...(osc ? { djayInput: osc.lightingInput(now) } : {}) });
+      const control = new DmxControl();
+      const lightingStatus = (now = Date.now()) => ({
+        ...sink.status(), dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
+        ...(osc ? { djayInput: osc.lightingInput(now) } : {})
+      });
       server.middlewares.use('/api/lighting-output', (request, response) => {
+        const path = request.url?.split('?')[0];
+        if (path === '/control') { void handleDmxControl(request, response, control); return; }
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
-        if (request.url?.split('?')[0] === '/events') { stream.connect(response, lightingStatus()); return; }
+        if (path === '/events') { stream.connect(response, lightingStatus()); return; }
         response.setHeader('Content-Type', 'application/json');
         response.setHeader('Cache-Control', 'no-store');
         response.end(JSON.stringify(lightingStatus()));
       });
-      monitor = new LightingMonitor(osc ?? new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null), sink);
+      monitor = new LightingMonitor(osc ?? new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null), sink, undefined, control);
       const reported = new Set<string>();
       timer = setInterval(() => {
         const now = Date.now();

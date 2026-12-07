@@ -23,6 +23,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     : lighting?.player != null ? `Player ${lighting.player}` : 'No tempo master';
   const outputDevice = output?.device ?? import.meta.env.PUBLIC_LIGHTING_DEVICE?.trim();
   const outputAddress = output?.address ?? import.meta.env.PUBLIC_LIGHTING_ADDRESS?.trim();
+  const control = output?.dmx?.control;
   const outputLabel = output ? output.state === 'sending' && (output.lastSentMs == null || Date.now() - output.lastSentMs > 5000)
     ? 'Keine aktuellen UDP-Frames' : ({ disabled: 'Ausgabe deaktiviert', ready: 'Sender bereit', sending: 'UDP gesendet · Geräteempfang unbestätigt', error: 'Senderfehler · Ausgabe gestoppt', closed: 'Sender beendet' }[output.state] ?? 'Status unbekannt') : 'Senderstatus nicht verfügbar';
   return (
@@ -34,7 +35,9 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
           {outputDevice && <p class="mixer-note">Port 1: Output · Universe {output?.universe ?? 1} | Port 2: Input</p>}
           <p class="mixer-note"><span role="status">{outputLabel}</span>{output?.sentFrames ? ` · ${output.sentFrames} Frames` : ''}</p>
           {output?.error && <p class="mixer-note">{output.error}</p>}
-          {replay && <p class="mixer-note">Replay-Vorschau · Hardware-Sender verwendet ausschließlich Live-Daten</p>}
+          {control && <p class="mixer-note">Art-Net · {control.mode === 'manual' ? 'Handbetrieb' : 'Automatik'}
+            {control.blackout ? ' · Blackout aktiv' : ''}</p>}
+          {replay && <p class="mixer-note">Replay-Vorschau · Art-Net-Ausgabe läuft separat</p>}
         </div>
         <span class={`status ${lighting?.status === 'synced' ? 'status--active' : ''}`}>{label}</span>
       </header>
