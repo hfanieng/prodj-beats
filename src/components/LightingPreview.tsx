@@ -111,7 +111,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
                 return (
                   <div class="lighting-spot" key={spot.id} data-spot={spot.id} data-lit={active.length ? 'true' : 'false'}>
                     <SpotLens address={address} values={values} />
-                    <span>{spot.id}<span class="sr-only">, DMX-Startadresse {address ?? 'unbekannt'}, {active.join(', ') || 'aus'}</span></span>
+                    <span>{spot.id}<span class="sr-only">, DMX-Startadresse {address ?? 'unbekannt'}, {channels.map((channel, index) => `${channel.name} ${Math.round(values[index]! / 65535 * 100)} Prozent`).join(', ')}</span></span>
                 </div>
                 );
               })}</div>
