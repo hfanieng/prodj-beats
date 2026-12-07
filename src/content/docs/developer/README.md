@@ -119,6 +119,121 @@ npm run bridge:run
 Without `beat-link` JARs, the bridge starts and publishes a `sys` event that
 explains the missing runtime dependencies.
 
+### TypeScript receiver evaluation
+
+[Issue #3](https://github.com/hfanieng/prodj-beats/issues/3) evaluates
+[`alphatheta-connect`](https://github.com/chrisle/alphatheta-connect) on the
+XDJ-XZ. The upstream [all-in-one notes](https://github.com/chrisle/alphatheta-connect/blob/main/docs/ALL_IN_ONE_UNITS.md)
+map USB 1 to the protocol's SD slot and USB 2 to its USB slot. Start with
+passive capture to observe traffic alongside the running Java bridge. It does
+not bind the Pro DJ Link UDP ports or announce another player. The test below
+compares traffic before the Java bridge exits and after a fresh passive start.
+
+An isolated installation on macOS arm64 (MacBook Air M4, Node 26.5.0) found
+two packaging problems in the published `alphatheta-connect@0.28.5`:
+
+- The manifest contains `file:../` references to `metadata-connect` and
+  `onelibrary-connect`. The initial install returned successfully, then the
+  import failed. Adding the published `metadata-connect@1.2.2` and
+  `onelibrary-connect@1.1.6` to the isolated project allowed it to import.
+- The published bundle replaces the `cap` import with a Webpack missing-module
+  stub. `cap@0.2.1` built and loaded using the installed Xcode macOS SDK, but
+  `bringOnlinePassive` still failed. Restoring the native `require('cap')` in
+  the isolated copy reached packet capture on the active Ethernet interface.
+  macOS returned `Permission denied` for `/dev/bpf0`.
+
+With capture permission on `en5` and Java running alongside it, a 12-second
+TypeScript probe captured 26 datagrams on the announcement port, 35 on the
+beat port and 128 on the status port. It recognized XDJ-XZ device IDs 1, 2 and
+33 (mixer), decoded status for both decks and reported slot `2` (physical USB 1).
+A separate 12-second Java reference run recognized the same devices and
+reported `SD_SLOT` for deck 1, plus 16 live beat, 48 position, 88 master and
+19 On-Air events. The TypeScript datagram counts group packets by destination
+port and cannot be compared directly with Java's decoded event counts.
+
+The TypeScript probe reported zero decoded On-Air events. In `0.28.5`,
+`PassiveStatusEmitter` runs the On-Air decoder only on the adapter's status
+stream (UDP 50002). The XDJ-XZ's standard
+[Channels On Air packet](https://djl-analysis.deepsymmetry.org/djl-analysis/packets.html#_port_50001_packets)
+is sent to UDP 50001, which the adapter routes to its beat stream. Track slot
+USB 2, decoded beat and position semantics, and metadata still need hardware
+verification on the Mac Studio.
+
+The follow-up probe feeds only Channels On Air packets from UDP 50001 into
+the existing library decoder and reports the active channels per mixer ID.
+Synthetic packets verified the routing and the four- and six-channel formats.
+With ChmodBPF, the live probe could open `en5` as the regular user. In the first
+simultaneous 12-second run Java published 20 On-Air events while the TypeScript
+decoder rejected all 20 captured On-Air datagrams. `cap` already subtracts the
+eight-byte UDP header from its reported length. The library subtracted it a
+second time, leaving 37 of the 45 bytes. The XDJ-XZ also sent subtype `0x02`
+with declared length `0x0009`, while the library accepted subtype `0x00` and
+required at least 46 bytes for the four-channel format.
+
+After correcting both checks in the isolated test copy, another simultaneous
+12-second run yielded 19 live On-Air events in each path. Both paths reported
+channels 1 and 2 active throughout, and the passive probe identified mixer 33.
+No fader transitions were observed in that window. The corrections are in the
+test copy of the package.
+
+A simultaneous 30-second test with manual fader moves produced 55 live On-Air
+events and 12 state changes in each path. Both paths reported the same ordered
+changes between `[1, 2]`, `[2]` and `[1]`. Local receive timestamps for the
+matching changes differed by at most 1 ms. The restored Java event was excluded.
+
+For the standalone check, the Java bridge was stopped with `SIGTERM`. The
+shared starter also shut down Astro, and ports 8787 and 4325 were closed. From
+three seconds after the bridge exited, the ongoing 24-second capture still
+decoded status for both decks and 28 On-Air events. A fresh 12-second passive
+capture later saw XDJ-XZ announcements for IDs 1, 2 and 33 and 16 beat packets,
+with no decoded deck status or On-Air events. An additional 18-second capture
+confirmed that no deck-status or On-Air datagrams arrived, while the XDJ-XZ
+sent 27 announcements and 22 beat packets. The passive mode demonstrated
+discovery and beat reception without Java. It has not demonstrated standalone
+deck status or On-Air in this setup.
+
+With Java still stopped, `alphatheta-connect@0.28.5` joined the XDJ-XZ network
+on `en5` as virtual player 5. During the 18-second keep-alive run the active
+receiver decoded 114 status events for deck 1 and 85 for deck 2. With the full
+startup sequence it decoded 148 and 114 status events respectively in 24 seconds.
+Deck 1 reported USB 1 (`2`), and both decks reported `isOnAir: true` in both
+runs. A parallel passive capture of the same interface saw no mixer Channels
+On Air datagrams on UDP 50001 in either run. The active status emitter produced
+no mixer On-Air events. The per-deck flags and mixer channel events therefore
+need separate comparisons.
+
+Two subsequent 30-second active runs exercised the channel faders with Java
+stopped. Deck 1 switched `true → false → true` while deck 2 remained `true`.
+In the run focused on deck 2, its flag switched `false → true → false → true`
+while deck 1 remained `true`. These flags reproduce the channel sets observed
+in the earlier Java run (`[1, 2]`, `[2]` and `[1]`). The runs were recorded at
+different times, so this comparison does not establish timing parity. No
+separate mixer On-Air datagrams arrived on UDP 50001 in either active run.
+
+A standalone active probe passed candidate `onAir` events through the existing
+v2 parser and session. With fresh flags for both decks the probe reported
+`[1, 2]`. Deliberately withholding deck 2 status from the evaluator while both
+decks continued sending changed the result to `null` once the probe's two-second
+freshness window expired. A fresh deck 2 report restored `[1, 2]`.
+
+During a physical XDJ-XZ LAN disconnect the probe reported `null` about
+1.9 seconds after the last deck status. The library then reported devices 1,
+2 and 33 disconnected about 8.6 seconds after that last status. On reconnect
+all three devices reappeared, and fresh flags for both decks restored `[1, 2]`.
+The probe's freshness window was a test parameter. The deck flags cover those
+two decks only. For the existing session-wide mixer contract, channels without
+deck status remain unknown, and two inactive deck flags alone cannot establish
+an empty mixer channel set.
+
+The installed packages `alphatheta-connect@0.28.5`, `cap@0.2.1`,
+`metadata-connect@1.2.2`, `onelibrary-connect@1.1.6` and the unbuilt
+`better-sqlite3-multiple-ciphers@12.11.1` declare MIT. Their license notices
+must be retained when redistributed. The resolved npm manifests also declare
+ISC, Apache-2.0, BSD-3-Clause, 0BSD and dual-license choices for
+`expand-template` and `rc`. Check notices for the final dependency tree and
+any bundled native code if the library is adopted. The test packages are
+installed outside the project manifests.
+
 ## Version 2 event contract and lifecycle
 
 - `beatWithinBar`: 1–4, or `null` when unknown. `trackBeat`: absolute 1-based
