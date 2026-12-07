@@ -225,6 +225,24 @@ two decks only. For the existing session-wide mixer contract, channels without
 deck status remain unknown, and two inactive deck flags alone cannot establish
 an empty mixer channel set.
 
+A sequential wire comparison on `en5` captured the actual virtual player ID,
+registration and keep-alive destinations, and XDJ-XZ mixer output. Java's
+beat-link allocated player 3. It broadcast its 54-byte keep-alives and received
+52 mixer On-Air broadcasts on UDP 50001, including changes between `[1, 2]`,
+`[2]` and `[1]`. After Java stopped, an eight-second control capture saw
+XDJ-XZ announcements with no deck status or mixer On-Air packets.
+
+TypeScript then joined as player 3 with the full startup sequence. It sent
+registration and 55-byte keep-alives by unicast to the XDJ-XZ. Two independent
+30-second runs received 50 and 49 mixer On-Air broadcasts respectively, as
+well as status for both decks. The tested mixer state stayed at `[1, 2]` in
+both TypeScript runs. The UDP 50001 probe decoded the mixer events. The active
+library status emitter published zero mixer On-Air events. Earlier runs with
+player 5 emitted no mixer On-Air packets from the XDJ-XZ. The change to
+player 3 also changes keep-alive bytes, so this comparison establishes a
+working configuration with player 3 and full startup. Isolating the effective
+registration field and comparing TypeScript mixer transitions remain open.
+
 The installed packages `alphatheta-connect@0.28.5`, `cap@0.2.1`,
 `metadata-connect@1.2.2`, `onelibrary-connect@1.1.6` and the unbuilt
 `better-sqlite3-multiple-ciphers@12.11.1` declare MIT. Their license notices
@@ -232,7 +250,25 @@ must be retained when redistributed. The resolved npm manifests also declare
 ISC, Apache-2.0, BSD-3-Clause, 0BSD and dual-license choices for
 `expand-template` and `rc`. Check notices for the final dependency tree and
 any bundled native code if the library is adopted. The test packages are
-installed outside the project manifests.
+installed outside the project manifests for the earlier packet captures.
+
+The opt-in TypeScript dev receiver exposes the same loopback WebSocket endpoint
+as Java (`127.0.0.1:8787/events`). It waits for the XDJ-XZ decks and mixer, joins
+as player 3 with full startup, and uses a shared UDP 50001 socket for mixer
+broadcasts. The adapter checks the announced mixer's address and republishes
+the complete v2 channel set. Device loss and five seconds without a mixer report
+publish `channels: null`. A valid report with all channel flags off publishes
+`channels: []`. New clients receive recent state with `restored: true`.
+
+The pilot depends on `alphatheta-connect` and `ws` (both MIT). npm overrides
+resolve the published package's two `file:` dependencies to the tested registry
+versions. Packet reception uses `node:dgram`, independent of the optional `cap`
+module and the previous bundle fixes. Java remains the default receiver.
+
+A hardware run through the normal Astro `/events` proxy received 52 fresh v2
+On-Air reports in 30 seconds. The session saw `[1, 2] → [2] → [1, 2] → [1]`.
+A new WebSocket client received `[1]` with `restored: true`. When both channels
+were active again, Safari Decks showed `CH 1, CH 2`, matching the current v2 report.
 
 ## Version 2 event contract and lifecycle
 

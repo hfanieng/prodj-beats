@@ -493,6 +493,19 @@ die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
 Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
 `npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
 
+Für den experimentellen Mixer-On-Air-Empfang am XDJ-XZ im VS-Code-Terminal:
+
+```sh
+PRODJ_LINK_RECEIVER=typescript PRODJ_LINK_INTERFACE=en5 npm run dev
+```
+
+`en5` bezeichnet das Ethernet-Interface zum XDJ-XZ. Der Pilot verwendet die
+freie Player-ID 3. Er liefert Geräte, Mixer-On-Air, Deckstatus, Beats, Tempo-Master
+und Trackdaten über `/events`. Position und Track-Assets hängen von den gelesenen
+Rekordbox-Analysedaten ab. Der Empfang benötigt weder JDK noch BPF-Zugriff. Die
+Rekordbox-Abfragen verwenden ein natives SQLite-Modul. Java bleibt bis zur
+vollständigen Hardware-Abnahme der Standardempfänger.
+
 Im gemeinsamen Terminal zeigt die Bridge Position, Mixer, Master, On Air und
 Diagnosen beim ersten Empfang und bei Änderungen. Bei pausierten Decks bleiben
 identische Statusmeldungen still. Beats, Warnungen und Fehler bleiben sichtbar.
@@ -986,6 +999,19 @@ npm run dev
 bridge and runs **the web app and Java bridge together in the foreground**.
 Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
 is equivalent. Do not run a separate bridge alongside this command.
+
+For experimental XDJ-XZ mixer On-Air reception, run the following in the VS Code terminal:
+
+```sh
+PRODJ_LINK_RECEIVER=typescript PRODJ_LINK_INTERFACE=en5 npm run dev
+```
+
+Set `en5` to the Ethernet interface connected to the XDJ-XZ. The pilot uses
+free player ID 3 and publishes devices, mixer On-Air, deck status, beats, tempo
+master and track data over `/events`. Position and track assets depend on the
+available rekordbox analysis data. Reception requires neither a JDK nor BPF
+access. Rekordbox lookups use a native SQLite module. Java remains the default
+receiver pending the full hardware comparison.
 
 In the shared terminal, the bridge prints position, mixer, master, on-air and
 diagnostic updates on first receipt and when they change. Repeated idle updates
