@@ -1,21 +1,21 @@
 ---
 title: Developer Notes
-description: Architecture notes for the ProDJ Beats Astro app and Java bridge.
+description: Architecture notes for the ProDJ Beats Astro app and TypeScript receiver.
 ---
 
 # Developer Notes
 
-ProDJ Beats is split into a TypeScript application core and a Java bridge. The
-core app owns event contracts, validation, state reduction and UI rendering. The
-bridge owns ProDJ Link network integration and forwards normalized JSON events
+ProDJ Beats uses a TypeScript application core and a separate TypeScript receiver.
+The core owns event contracts, validation, state reduction and UI rendering. The
+receiver integrates Pro DJ Link and forwards normalized JSON events
 over a local WebSocket endpoint.
 
 ## Event Flow
 
 ```mermaid
 flowchart LR
-  Hardware["ProDJ Link hardware"] --> Bridge["apps/bridge Java sidecar"]
-  Bridge --> WebSocket["ws://127.0.0.1:8787/events"]
+  Hardware["ProDJ Link hardware"] --> Receiver["TypeScript receiver"]
+  Receiver --> WebSocket["ws://127.0.0.1:8787/events"]
   Fixtures["Fixture replay"] --> Parser["EventParser + Zod schemas"]
   WebSocket --> Parser
   Parser --> Session["ProDjLinkSession"]
@@ -52,24 +52,15 @@ classDiagram
     +updateArtwork(event) void
   }
 
-  class BridgeMain {
-    +main(args) void
-  }
-
-  class BeatLinkAdapter {
-    +start() void
-  }
-
-  class BridgeWebSocketServer {
-    +start() void
-    +stop() void
+  class ProdjDeckEvents {
+    +status(packet, time) void
+    +beat(packet, time) void
+    +snapshot(time) DeckEvent[]
   }
 
   EventParser --> ProDjLinkSession
   ProDjLinkSession "1" --> "1..*" Deck
-  BridgeMain --> BeatLinkAdapter
-  BridgeMain --> BridgeWebSocketServer
-  BeatLinkAdapter --> BridgeWebSocketServer : publishes canonical events
+  ProdjDeckEvents ..> EventParser : publishes v2 events through WebSocket
 ```
 
 ## Canonical Event Envelope
@@ -100,26 +91,12 @@ should adapt into that contract instead of adding UI-specific event shapes.
 - `src/domain`: pure TypeScript models, schemas and parser classes.
 - `src/application`: session-level use cases and reducers.
 - `src/infrastructure`: fixtures and future browser transport adapters.
-- `apps/bridge`: Java sidecar for `beat-link` integration.
+- `scripts/prodj-link-receiver.ts`: TypeScript receiver and local WebSocket server.
 - `src/content/docs`: prepared documentation content for future Starlight pages.
 
-## Bridge Notes
+## TypeScript receiver
 
-The Java bridge is intentionally buildable without vendored JARs. Runtime
-dependencies belong in `apps/bridge/lib/` and are ignored by Git. This keeps the
-repository cross-platform and avoids committing binary runtime artifacts.
-
-The bridge can be checked without hardware:
-
-```bash
-npm run bridge:build
-npm run bridge:run
-```
-
-Without `beat-link` JARs, the bridge starts and publishes a `sys` event that
-explains the missing runtime dependencies.
-
-### TypeScript receiver evaluation
+### Historical hardware evaluation
 
 [Issue #3](https://github.com/hfanieng/prodj-beats/issues/3) evaluates
 [`alphatheta-connect`](https://github.com/chrisle/alphatheta-connect) on the
@@ -252,18 +229,18 @@ ISC, Apache-2.0, BSD-3-Clause, 0BSD and dual-license choices for
 any bundled native code if the library is adopted. The test packages are
 installed outside the project manifests for the earlier packet captures.
 
-The opt-in TypeScript dev receiver exposes the same loopback WebSocket endpoint
-as Java (`127.0.0.1:8787/events`). It waits for the XDJ-XZ decks and mixer, joins
+The TypeScript receiver exposes the established loopback WebSocket endpoint
+(`127.0.0.1:8787/events`). It waits for the XDJ-XZ decks and mixer, joins
 as player 3 with full startup, and uses a shared UDP 50001 socket for mixer
 broadcasts. The adapter checks the announced mixer's address and republishes
 the complete v2 channel set. Device loss and five seconds without a mixer report
 publish `channels: null`. A valid report with all channel flags off publishes
 `channels: []`. New clients receive recent state with `restored: true`.
 
-The pilot depends on `alphatheta-connect` and `ws` (both MIT). npm overrides
+The receiver depends on `alphatheta-connect` and `ws` (both MIT). npm overrides
 resolve the published package's two `file:` dependencies to the tested registry
 versions. Packet reception uses `node:dgram`, independent of the optional `cap`
-module and the previous bundle fixes. Java remains the default receiver.
+module and the previous bundle fixes. It is the default receiver.
 
 A hardware run through the normal Astro `/events` proxy received 52 fresh v2
 On-Air reports in 30 seconds. The session saw `[1, 2] → [2] → [1, 2] → [1]`.
@@ -299,6 +276,12 @@ owner 1 and `SD_SLOT`. The source-slot byte in the original XDJ-XZ packets was
 slot present and the USB slot empty. The USB 2 case (`0x03`/`USB_SLOT`) remains
 unverified on this setup.
 
+The switch to TypeScript was approved with the remaining hardware acceptance
+deferred. The Cue/Loop runs on Deck 2 did not show a jump in `/events`; the
+parallel packet capture in the second run showed only normal playback.
+USB 2, cue jumps, loops, track changes and reconnection are still open for
+the expanded live path. See [Issue #3](https://github.com/hfanieng/prodj-beats/issues/3).
+
 ## Version 2 event contract and lifecycle
 
 - `beatWithinBar`: 1–4, or `null` when unknown. `trackBeat`: absolute 1-based
@@ -320,7 +303,7 @@ unverified on this setup.
   Snapshot envelopes use the connection timestamp so cached metadata and assets
   form one coherent initial state rather than appearing stale on arrival.
 - Version 1 logs are intentionally rejected: their `beat` field was ambiguous.
-  Bridge and frontend must be updated together; use new version 2 recordings.
+  Receiver and frontend must be updated together; use new version 2 recordings.
   Identity is scoped to the source media session; remounting different media
   with reused IDs needs an explicit unload/device-loss transition.
 
@@ -342,11 +325,11 @@ scheduling live in `src/infrastructure/event-sources.ts`.
 - The replay adapter defaults to recorded timing; `speed=0` disables waiting.
   Unsubscribe cancels pending replay/reconnect timers and ignores late sockets.
 
-Run `npm test`, `npm run check`, `npm run bridge:test` and `npm run build`.
+Run `npm test`, `npm run check`, `npm run fixture:replay` and `npm run build`.
 Tests cover identity changes, stale assets, unload, disconnect/reconnect,
 phrase boundaries, backwards seeks, source parity, timing and cancellation.
-Bridge tests use synthetic callbacks and retained snapshots; they do not
-establish physical player compatibility.
+Receiver tests use synthetic packets and retained snapshots. Hardware compatibility
+is verified separately.
 
 
 ## Source selection and reception
@@ -360,122 +343,40 @@ Bridge reconnect snapshots and retained OSC events carry optional
 `restored: true` in the v2 envelope. Their timestamps support state restoration.
 A fresh lighting indication requires a live beat within two seconds on the
 current master or configured OSC lead, a known bar position and a synced
-lighting state. Pause is shown separately. Bridge deck status expires after
-seven seconds to allow for the five-second diagnostics cycle. OSC transport
+lighting state. Pause is shown separately. The receiver expires deck status after five seconds. The web session
+also tracks the freshness of receiver diagnostics. OSC transport
 expires after 1.5 seconds. Meter or fader traffic alone can indicate OSC
 reception while the deck and lighting views are still waiting.
 
 ## Development process ownership
 
-`npm run dev` / `npm start` use `scripts/dev.mjs` to run Astro in the foreground
-and spawn the Java bridge directly. Logs are inherited by the same VS Code
-terminal. `Ctrl+C`, Java startup failure, or bridge exit closes both services.
-The shared `bridge-command.mjs` performs the build and classpath preparation;
-`bridge:run` is only for standalone diagnostics. Agents reuse the user's
-services and must not start their own instances for verification.
-
+`npm run dev` / `npm start` run Astro and the TypeScript receiver in the
+foreground through `scripts/dev.mjs`. Configure live reception with
+`PRODJ_LINK_INTERFACE=en5 npm run dev` and use the Ethernet interface connected
+to the XDJ-XZ. Without an interface setting, the local receiver reports
+inactive and the app supports djay OSC and replay. Both processes log to the
+same VS Code terminal. `Ctrl+C` or receiver failure closes both services.
+Changes to the receiver require restarting the combined command. Use the
+existing services for verification.
 
 ## Playback time
 
-The optional v2 `position` event carries `{ player, source, positionMs }`.
-The bridge starts beat-link `TimeFinder` and samples its `getTimeFor(player)`
-position every 250 ms, including during pauses. It verifies the position's
-beat-grid source against the loaded track before publishing. Unavailable
-positions are `null`; time is never derived from current BPM or wall time in
-the browser. Position is cleared with the track and retained in reconnect
-snapshots. Live and replay use the same position reducer.
+The receiver maps the absolute beat in the latest deck status to the loaded
+track's beat grid. The v2 `position` event carries `positionMs: null` if either
+value is unavailable. The UI shows elapsed and remaining track time as `m:ss`
+and highlights known remaining time at or below 20 seconds. The receiver maps
+the reported playback status separately to allow pause and cue updates between
+beats. A loop maps to v2 `playing`. Track change, unload and loss clear the
+track position, and reconnect snapshots use the same live and replay reducer.
 
-Playing time displays track position as `m:ss`. Remaining time is track duration
-minus position, clamped at zero. The remaining value turns red at exactly
-20,000 ms or less; unknown duration/position shows `-` without a warning.
-This is remaining track content, not a pitch-adjusted wall-clock countdown.
-The browser fixtures run for 32 beats across four phrases.
+## Mixer and On-Air
 
+The XDJ-XZ announces its mixer as device 33. The receiver decodes the complete
+On-Air channel set from packets on UDP 50001 and checks that the sender matches
+the announced mixer. The report describes channel state independently of deck
+playback and audio level. `[]` means all reported channels are off, and `null`
+means the state is unknown. The UI shows `None` and `-` respectively.
 
-`position.payload.playbackStatus` optionally carries `playing`, `paused`,
-`cued`, `ended`, `stopped`, or `unknown`. It is sampled from the latest
-`CdjStatus`, guarded by track source identity, independently of beat packets
-so a pause updates the UI too. Missing status stays unknown; it is not inferred
-from an unchanged time. It clears on track change and disconnect. The UI shows
-this track status next to device connectivity only when a track is loaded.
-
-### Mixer status
-
-The v2 `mixer` event comes from beat-link `MixerStatus` updates, separately from
-player beats. Its payload contains `player` (logical mixer device number),
-`bpm` (reported BPM divided by 100), `tempo` (effective BPM), `pitchPercent`,
-`master`, `synced`, `beatWithinBar`, `beatMeaningful`, and `masterHandoff`
-(target device number, or `null` when no handoff is reported). Unknown values
-remain `null`; the BPM sentinel `65535` is not displayed as a tempo.
-
-The monitor places mixer status in a third column after Players 1 and 2 and
-stacks cards on small screens. Device announcements provide the name and LAN
-address. Mixer device 33 is never rendered as a player deck. Status is cached
-for WebSocket reconnects and cleared on device loss or transport disconnect.
-Replay exercises the same parser and session reducer.
-
-These values are not Beat FX settings. Tempo-master status does not identify
-the selected FX channel, and a mixer beat marked non-meaningful is displayed
-with its reliability flag rather than treated as a synchronized beat.
-
-Mixer reception diagnostics use the existing beat-link update listener and VS Code
-logs. The first decoded status per device/type reports the class, packet length
-and source address. An announced device without any decoded status after 15
-seconds is reported once, after services become ready. This distinguishes an
-announcement from actual status reception; it cannot prove absence of packets
-on the wire. Device loss clears the diagnostic markers.
-
-`npm run bridge:test` uses the installed runtime JARs to pass a synthetic 56-byte
-mixer packet through the real beat-link decoder and registered bridge listener.
-This test opens no sockets and does not establish live XDJ-XZ packet reception.
-A passive capture on the connected interface is needed to distinguish packets
-not sent from packets rejected before listener delivery; macOS requires BPF
-capture permissions (normally `sudo tcpdump`).
-
-### Standard player number comparison
-
-Before starting `VirtualCdj`, the bridge enables `setUseStandardPlayerNumber(true)`
-and resets the requested device number to `0` (automatic allocation). beat-link
-observes existing announcements, skips occupied numbers, and handles the claim
-protocol. No fixed deck number is assigned: with decks 1 and 2 present, the
-expected choice is 3 unless the mixer assigns another channel. If 1–4 are all
-occupied, beat-link may choose a free nonstandard number; the registration log
-marks this fallback, so it is not mistaken for a successful standard-number test.
-
-The bridge does not enable its own status sending, sync, or tempo-master control.
-The registration diagnostic reports the actual number, local address and
-`isSendingStatus()` value. Changes require the user to restart the combined
-`npm run dev` command in VS Code. Hardware reception of mixer status remains to
-be verified after restart; number selection alone is not evidence of support.
-
-Regression tests exercise the installed beat-link allocator with synthetic
-announcements: occupied 1/2, occupied 1/2/3, all standard numbers occupied, and
-all candidate numbers occupied. No discovery or virtual-player service is
-started, and no socket is bound or used to send traffic.
-
-### Channels on air
-
-The bridge subscribes once to beat-link's existing `BeatFinder.addOnAirListener`.
-The v2 `onAir` event contains `{ channels: [1, 2] }`, an empty array when no
-channel is reported audible, or `null` when the state is unknown. Supported
-channel numbers are 1–6, including the extended six-channel packet variant.
-This describes reported mixer audibility, independently of deck playing/paused
-state. It does not measure audio level.
-
-The listener exposes only the channel set, not the source address or mixer
-number. The event is therefore session-wide and displayed separately in the
-Mixer column, without assigning it to a specific mixer. Missing `MixerStatus`
-packets do not prevent on-air display. The UI shows `None` for an empty report
-and `-` for unknown state.
-
-Any device loss conservatively invalidates the channel set in the bridge cache
-and emits an explicit unknown event. On-air callbacks are ignored while there
-are no announced devices. Fresh reports restore state; browser transport loss
-and session/replay reset also clear it. Timestamps reject older reports after
-invalidation. New WebSocket subscribers receive the latest valid on-air state.
-
-Tests cover the real beat-link decoder/listener path without starting services,
-channel changes, silence, extended channel 6, device loss and cached reconnects,
-as well as the shared live/replay reducer and transport disconnect handling.
-Java changes require a user-controlled restart of `npm run dev` before hardware
-verification.
+Deck status supplies tempo-master information. The TypeScript receiver does
+not publish separate v2 `mixer` status or target-deck handoffs. The parser and
+session still support these fields for existing recordings.

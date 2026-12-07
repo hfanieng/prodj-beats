@@ -85,12 +85,11 @@ setups are excluded. Tests contain synthetic data only.
 Im Projektordner, nach dem Import der Lighting-Snapshots:
 
 ```sh
-npm run bridge:build
 npm run lighting:sync -- /path/to/snapshot/master.db /path/to/rekordbox/share
 ```
 
-Der erste Befehl kompiliert auch den Offline-Indexer; er startet keine Bridge.
-Bei verschlüsselten Bibliothekskopien benötigt der zweite Befehl das vorhandene
+Der Offline-Abgleich startet keine Netzwerkdienste.
+Bei verschlüsselten Bibliothekskopien benötigt er das vorhandene
 `sqlcipher` und den Schlüssel in der Umgebungsvariable `REKORDBOX_DB_KEY`.
 Optional wählt `SQLCIPHER_BINARY` das SQLCipher-Programm. Keine Schlüssel in
 Repository-Dateien, Befehlsargumenten oder Logs speichern. Unverschlüsselte
@@ -100,8 +99,8 @@ verwenden; aktive WAL-/Journaldateien werden abgewiesen.
 Der Abgleich verbindet `djmdContent.MasterDBID` und `MasterSongID` mit den
 Lighting-Einträgen und liest Künstler, Titel, Dauer sowie `AnalysisDataPath`.
 Unterhalb des angegebenen Analyse-Verzeichnisses wird die passende `.EXT` gelesen.
-Der vorhandene crate-digger-Parser und die Phrasennormalisierung der Java-Bridge
-bilden den identischen kanonischen Fingerabdruck. Mehrdeutige Bibliotheks-IDs,
+Der gemeinsame TypeScript-PSSI-Parser erzeugt dieselben kanonischen
+Phrasen-Fingerabdrücke wie der bisherige Offline-Indexer. Mehrdeutige Bibliotheks-IDs,
 fehlende Metadaten/Analysen, defekte Analysen und Pfade außerhalb dieses
 Verzeichnisses werden nicht als Zuordnung übernommen. Auch nach dem Abgleich
 bleiben identische Metadaten plus Phrasen mehrerer Bibliothekseinträge mehrdeutig.
@@ -118,8 +117,8 @@ nutzen. Bereits pro Subscription zwischengespeicherte Ergebnisse benötigen eine
 Neustart des gemeinsamen Dev-Prozesses, insbesondere frühere Nichttreffer.
 
 From the repository root, run the commands above after importing lighting snapshots.
-The offline Java indexer uses the same crate-digger parser and phrase normalization
-as the live bridge, without starting network services. Encrypted library snapshots
+The offline sync uses the live TypeScript PSSI parser and preserves the previous
+canonical phrase fingerprints. It starts no network services. Encrypted library snapshots
 require the existing SQLCipher CLI and `REKORDBOX_DB_KEY` environment variable;
 plain SQLite snapshots use Node directly. Never store keys in the repository or logs.
 The sync joins library `MasterDBID`/`MasterSongID` to lighting entries, with exact
@@ -131,5 +130,5 @@ created before the first sync. Original files and hardware are never modified.
 New tracks use the updated cache on load; restart the shared dev process to clear
 previous per-subscription lookup results, including earlier misses.
 
-Parser reference: [crate-digger](https://github.com/Deep-Symmetry/crate-digger).
+Parser reference: [ANLZ song structure](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html#_song_structure_tag).
 Library schema reference: [pyrekordbox master database](https://pyrekordbox.readthedocs.io/en/latest/tutorial/db6.html).
