@@ -146,9 +146,10 @@ export class ProdjDeckEvents {
   }
 
   private publishBeat(entry: DeckInput, packet: BeatPacket, now: number, matched: boolean) {
+    const at = entry.pending?.packet === packet ? entry.pending.at : now;
     entry.pending = undefined;
     const { status, track } = entry;
-    entry.beat = { type: 'beat', version: 2, ms: now, payload: { player: packet.player,
+    entry.beat = { type: 'beat', version: 2, ms: at, payload: { player: packet.player,
       beatWithinBar: packet.withinBar, trackBeat: matched && track.payload.source ? reportedBeat(status.beat) : null,
       master: status.isMaster, onAir: status.isOnAir, tempo: packet.tempo } };
     this.emit(entry.beat);
