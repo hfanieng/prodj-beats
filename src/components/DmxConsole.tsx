@@ -4,14 +4,14 @@ import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import { observeLightingOutput, sendDmxCommand } from '../infrastructure/lighting-status-source';
+import ArtNetOverview from './ArtNetOverview';
+import { useInputOverview } from './useInputOverview';
 
-const hardwareStatus = {
-  disabled: 'Deaktiviert', ready: 'Bereit', sending: 'UDP gesendet', error: 'Ausgabefehler', closed: 'Beendet'
-};
 const parameters = Object.keys(DMX_PARAMETERS) as DmxParameter[];
 const faderLabels: Record<DmxParameter, string> = { red: 'R', green: 'G', blue: 'B', white: 'W', intensity: 'Dimmer' };
 
 export default function DmxConsole() {
+  const overview = useInputOverview(true);
   const [status, setStatus] = useState<LightingOutputStatus | null>();
   const [error, setError] = useState('');
   const [blackoutPending, setBlackoutPending] = useState(false);
@@ -87,7 +87,6 @@ export default function DmxConsole() {
               <select id="dmx-interface" aria-describedby="dmx-interface-status">
                 <option>{status?.device ?? 'Showtec NET-2'}</option>
               </select>
-              <p id="dmx-interface-status" role="status">{status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
             </div>
             <div class="dmx-field">
               <label for="dmx-monitoring">Monitoring</label>
@@ -101,6 +100,7 @@ export default function DmxConsole() {
               </p>
             </div>
           </section>
+          <ArtNetOverview overview={overview} />
         </div>
       </aside>
 

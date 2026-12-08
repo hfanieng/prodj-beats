@@ -1,0 +1,56 @@
+.landing {
+  display: grid;
+  align-content: center;
+  gap: clamp(1.25rem, 3.5vh, 3rem);
+  min-block-size: 100%;
+  max-inline-size: 74rem;
+  margin-inline: auto;
+  padding-block: 2rem;
+}
+
+.landing-hero h1 {
+  font-size: clamp(2.75rem, 7vw, 6rem);
+  letter-spacing: -0.055em;
+}
+
+.landing-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--color-border);
+}
+
+.landing-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: 0.65rem;
+  min-block-size: 11rem;
+  padding: clamp(1rem, 2.4vw, 2rem);
+  background: var(--color-surface-panel);
+  text-decoration: none;
+}
+
+.landing-card + .landing-card { border-inline-start: 1px solid var(--color-border); }
+.landing-card h2 { font-size: clamp(1.25rem, 2.4vw, 2rem); }
+.landing-card p { color: var(--color-text-subtle); }
+.landing-card > span { justify-self: end; color: var(--color-accent); font-size: 1.4rem; }
+.landing-card:hover { background: var(--color-surface-elevated); }
+
+.landing-replay {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 44px;
+  color: var(--color-accent);
+  text-underline-offset: 0.24em;
+}
+
+.landing a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+
+@media (max-width: 700px) {
+  .landing-views { grid-template-columns: minmax(0, 1fr); }
+  .landing-card { min-block-size: 0; grid-template: auto auto / 1fr auto; }
+  .landing-card + .landing-card { border-inline-start: 0; border-block-start: 1px solid var(--color-border); }
+  .landing-card > span { grid-area: 1 / 2 / span 2; align-self: center; }
+}

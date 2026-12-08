@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ConnectionsOverview from '../components/ConnectionsOverview';
+import '../styles/artnet-overview.css';
+import '../styles/connections.css';
+---
+
+<BaseLayout view="connections" title="ProDJ Beats | Connections"
+  description="Verbindungsstatus für Pro DJ Link, djay Pro OSC und Art-Net.">
+  <h1 class="sr-only">Connections</h1>
+  <ConnectionsOverview client:load />
+</BaseLayout>

@@ -1,0 +1,56 @@
+.connection-choice {
+  display: grid;
+  gap: 0.2rem;
+  margin-block-end: 0.6rem;
+}
+
+.connection-choice label { font-weight: 600; }
+
+.connection-choice select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.connection-choice select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+.connections-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  max-inline-size: var(--container);
+}
+
+.connections-grid > section {
+  min-inline-size: 0;
+  padding: clamp(0.75rem, 1.5vw, 1.25rem);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-panel);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.connections-grid h2 {
+  margin-block-end: 0.65rem;
+  font-size: 1.25rem;
+}
+
+.connections-grid p, .connections-grid li span {
+  color: var(--color-text-subtle);
+}
+
+.connections-card ul { list-style: none; margin: 0; padding: 0; }
+.connections-card > ul { margin-block-start: 0.5rem; }
+.connections-card > ul > li { padding-block: 0.45rem; border-block-start: 1px solid var(--color-border); }
+.connections-card li span { display: block; }
+.connections-card li li { font-size: 0.85rem; }
+
+@media (max-width: 700px) {
+  .connections-grid { grid-template-columns: minmax(0, 1fr); }
+}

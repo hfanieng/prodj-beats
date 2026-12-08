@@ -119,7 +119,7 @@ Messgrundlage. Fehlende OSC-Werte bleiben im Eventvertrag optional.
 
 ## OSC-Pilot in ProDJ Beats
 
-Auf der Startseite djay Pro OSC für Decks oder Lighting öffnen. Beide Live-Quellen
+In Connections die Quelle djay Pro OSC wählen und danach Decks oder Lighting öffnen. Beide Live-Quellen
 werden parallel beobachtet. Die Auswahl gilt für den jeweiligen Browser-Tab.
 
 In `.env.local` legt `PUBLIC_PRODJ_LIVE_SOURCE` die Quelle des Art-Net-Senders und

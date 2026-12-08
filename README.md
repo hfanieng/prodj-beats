@@ -501,24 +501,29 @@ Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann diese
 Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
-Die Startseite zeigt für Pro DJ Link und djay Pro OSC getrennt, ob Daten
-ankommen und ob der Master bzw. das Führungsdeck aktuelle Beats liefert.
-Auch bei fehlenden Daten kannst du **Decks** (`/decks/`) oder **Lighting**
-(`/lighting/`) öffnen. Die URL hält die Auswahl je Tab fest
-(`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`).
-Der bisherige Link `/?source=replay` öffnet die Deck-Demo. Die Art-Net-Karte
-und der feste Header führen zu **DMX Control** (`/dmx/`). Beim Wechsel zwischen
-den Ansichten bleibt die Quellenauswahl im Tab erhalten. Die Automatikquelle
-für die Art-Net-Ausgabe wird serverseitig konfiguriert.
+Die Startseite verlinkt direkt auf **Decks** (`/decks/`), **Lighting**
+(`/lighting/`) und **DMX Control** (`/dmx/`). In Decks findest du
+Empfangsstatus und verfügbare Player. Lighting zeigt Tempoquelle,
+Synchronisation und die konfigurierte Art-Net-Automatikquelle. Im Header öffnet
+**Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
+Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
+
+In Connections wählst du die Quelle für Decks und Lighting in der passenden
+Verbindungskarte. Replay steht in der Pro-DJ-Link-Karte unter Demo. Die Auswahl gilt pro Tab
+und steht in der URL
+(`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`). Die
+Navigation zwischen beiden Ansichten übernimmt die Auswahl. Der bisherige
+Link `/?source=replay` öffnet weiterhin die Deck-Demo. Die serverseitige
+Konfiguration bestimmt unabhängig davon die Quelle für die Art-Net-Ausgabe.
 
 Die Standardansichten passen bei einer Browserfläche von 1920 × 1080 ohne
 Scrollen. Bei zusätzlichem Inhalt oder kleinerem Fenster scrollt nur der
 Inhaltsbereich. Header und Footer bleiben sichtbar.
 
-**Art-Net auf der Startseite.** Quelle, konfiguriertes Ziel und UDP-Versand
+**Art-Net in DMX Control.** Quelle, konfiguriertes Ziel und UDP-Versand
 stehen getrennt von den Antworten der Netzwerkgeräte. Bei gesetzter
-`ARTNET_LOCAL_ADDRESS` fragt der Dev-Server während einer geöffneten
-Startseite alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
+`ARTNET_LOCAL_ADDRESS` fragt der Dev-Server bei geöffnetem
+DMX Control oder Connections alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
 im zugehörigen IPv4-Subnetz nach Geräten. Die Suche läuft auch bei deaktivierter
 Hardwareausgabe. Sie ändert weder Routing noch Lichtwerte oder das Sendeziel.
 Für ältere Geräte mit Broadcast-Antworten benötigt sie UDP 6454 für jeweils
@@ -990,22 +995,29 @@ The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed b
 the preview and Art-Net using a manually selected lead deck.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
-The landing page shows reception and readiness for Pro DJ Link and djay Pro
-OSC independently. Open **Decks** (`/decks/`) or **Lighting** (`/lighting/`)
-even while waiting for data. Each tab keeps its selection in the URL using
-`?source=prodj-link`, `?source=djay-osc` or `?source=replay`. The original
-`/?source=replay` link opens the deck demo. The Art-Net card and fixed header link
-to **DMX Control** (`/dmx/`). Navigation keeps each tab's source selection.
-The server configuration determines the automatic source for Art-Net output.
+The landing page links directly to **Decks** (`/decks/`), **Lighting**
+(`/lighting/`) and **DMX Control** (`/dmx/`). Decks shows reception and
+available players. Lighting shows the tempo source, sync state and the
+configured Art-Net automation source. **Connections** (`/connections/`) in
+the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
+devices with their status.
+
+Choose the source for Decks and Lighting in the corresponding Connections card.
+Replay appears under Demo in the Pro DJ Link card. Each tab keeps its selection in the URL
+(`?source=prodj-link`, `?source=djay-osc` or `?source=replay`). Navigation
+between the two views carries the selection. The original `/?source=replay`
+link still opens the deck demo. Art-Net output uses the automatic source
+configured on the server.
+
 The standard views fit a 1920 × 1080 browser viewport without scrolling.
 With extra content or a smaller window, scrolling stays inside the content
 area and the header and footer remain visible.
 For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
-**Art-Net on the landing page.** Source, configured destination and UDP transmission
+**Art-Net in DMX Control.** Source, configured destination and UDP transmission
 are shown separately from discovered devices. With `ARTNET_LOCAL_ADDRESS` set,
 the dev server sends [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf) to
-the corresponding IPv4 subnet every 30 seconds while the landing page is open,
+the corresponding IPv4 subnet every 30 seconds while DMX Control or Connections is open,
 even when hardware output is disabled. Discovery changes no routing, DMX values
 or destinations. Each scan needs UDP 6454 for three seconds to receive legacy
 broadcast replies. The page reports a conflict if another listener such as

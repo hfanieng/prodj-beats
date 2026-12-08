@@ -113,7 +113,7 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   const config = liveInputConfig({ PUBLIC_PRODJ_DJAY_LEAD_DECK: '3' });
   assert.deepEqual(config, { source: 'prodj-link', leader: 3 });
   for (const source of ['prodj-link', 'djay-osc', 'replay'] as const) {
-    for (const view of ['decks', 'lighting'] as const) {
+    for (const view of ['decks', 'lighting', 'connections'] as const) {
       const url = new URL(viewUrl(view, source), 'http://localhost:4325');
       assert.equal(url.pathname, '/' + view + '/');
       assert.equal(viewSource(url.search, config.source), source);
@@ -145,5 +145,26 @@ test('overview expires live beat details without estimating track position', () 
   assert.equal(live.decks[0]?.beatWithinBar, 1);
   assert.equal(live.decks[0]?.trackBeat, null);
   assert.equal(assessInput(input, 2100).decks[0]?.tempo, null);
+  input.close();
+});
+
+test('connections groups physical devices by IP, includes the mixer and drops lost players', () => {
+  const { input, emit, observer } = bridge();
+  const controller = { name: 'XDJ-XZ', address: '192.0.2.1' };
+  for (const player of [1, 2, 33]) emit('device', 1, { player, active: true, ...controller });
+  emit('device', 1, { player: 4, active: true, name: 'CDJ-3000', address: '192.0.2.4' });
+  emit('beat', 2, beat);
+  assert.deepEqual(assessInput(input, 3).devices, [
+    { ...controller, players: [
+      { number: 1, current: true }, { number: 2, current: false }, { number: 33, current: false }
+    ] },
+    { name: 'CDJ-3000', address: '192.0.2.4', players: [{ number: 4, current: false }] }
+  ]);
+  emit('device', 4, { player: 2, active: false, ...controller });
+  assert.deepEqual(assessInput(input, 2002).devices[0]?.players, [
+    { number: 1, current: false }, { number: 33, current: false }
+  ]);
+  observer.status('offline');
+  assert.deepEqual(assessInput(input, 2003).devices, []);
   input.close();
 });

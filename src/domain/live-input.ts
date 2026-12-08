@@ -8,7 +8,7 @@ export function viewSource(search: string, fallback: LiveSource): ViewSource {
   return source === 'prodj-link' || source === 'djay-osc' || source === 'replay' ? source : fallback;
 }
 
-export function viewUrl(view: 'decks' | 'lighting', source: ViewSource) {
+export function viewUrl(view: 'decks' | 'lighting' | 'connections', source: ViewSource) {
   return `/${view}/?source=${source}`;
 }
 

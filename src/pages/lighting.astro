@@ -3,6 +3,7 @@ import LiveDeckMonitor from '../components/LiveDeckMonitor';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout view="lighting" heading="Lighting" title="ProDJ Beats | Lighting" description="Live-Lighting-Vorschau.">
+<BaseLayout view="lighting" title="ProDJ Beats | Lighting" description="Live-Lighting-Vorschau.">
+  <h1 class="sr-only">Lighting</h1>
   <LiveDeckMonitor view="lighting" client:load />
 </BaseLayout>

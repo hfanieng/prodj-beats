@@ -87,10 +87,14 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const control = output?.dmx?.control;
   const readiness = selection === 'replay' ? null : overview?.inputs[selection];
   const synced = lighting?.status === 'synced' && (selection === 'replay' || !import.meta.env.DEV || readiness?.lighting === 'ready');
-  const label = synced ? 'Synced' : lighting?.status === 'paused' ? 'Paused' : 'Waiting for sync';
   const { player, title } = tempoDeck;
-  const tempoSource = selection === 'djay-osc' ? (player === null ? 'Kein Führungsdeck konfiguriert' : `djay OSC · Deck ${player}`)
-    : player != null ? `Player ${player}` : 'No tempo master';
+  const tempoPlayer = player ?? readiness?.leader ?? null;
+  const tempoSource = selection === 'djay-osc' ? (tempoPlayer === null ? 'Kein Führungsdeck konfiguriert' : `Deck ${tempoPlayer}`)
+    : tempoPlayer !== null ? `Player ${tempoPlayer}` : 'Warte auf Tempo-Master';
+  const label = synced ? 'Synchronisiert'
+    : readiness?.lighting === 'paused' || lighting?.status === 'paused' ? 'Pausiert'
+    : readiness?.lighting === 'stale' ? 'Keine aktuellen Beats'
+    : readiness?.lighting === 'no-leader' ? 'Warte auf Tempoquelle' : 'Warte auf Beats';
   const outputDevice = output?.device ?? import.meta.env.PUBLIC_LIGHTING_DEVICE?.trim();
   const outputAddress = output?.address ?? import.meta.env.PUBLIC_LIGHTING_ADDRESS?.trim();
   const outputLabel = output ? output.state === 'sending' && (output.lastSentMs == null || Date.now() - output.lastSentMs > 5000)
@@ -125,7 +129,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         <section>
           <header>
             <h2>Analyse</h2>
-            <span class={`status ${synced ? 'status--active' : ''}`}>{label}</span>
+            <span class={`status ${synced ? 'status--active' : ''}`} role="status">{label}</span>
           </header>
           <dl>
             <div><dt>Vorschau</dt><dd>{sourceNames[selection]}</dd></div>

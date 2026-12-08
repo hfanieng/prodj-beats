@@ -17,6 +17,7 @@ import { djayKeyLabel } from '../domain/djay-key';
 import type { DjayDeckReadout, DjayLightingInput } from '../domain/lighting-output-status';
 import { useInputOverview } from './useInputOverview';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
+import DeckReception from './DeckReception';
 
 export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: EventSource; view?: 'decks' | 'lighting' }) {
   const session = useMemo(() => new ProDjLinkSession(), []);
@@ -61,21 +62,24 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   const decks = snapshot.decks.filter((deck) => deck.player >= 1 && deck.player <= 6 && (deck.player <= 2 || deck.player === leader || deck.device?.active));
 
   return (
-    <section class="deck-grid" aria-label="Player">
-      <div class="deck-primary">
-        <div class="players-grid">
-          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={osc} leader={leader}
-            readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
+    <>
+      <DeckReception selection={selection} overview={overview} />
+      <section class="deck-grid" aria-label="Player">
+        <div class="deck-primary">
+          <div class="players-grid">
+            {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={osc} leader={leader}
+              readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
+          </div>
+          {!osc && <ConnectionDiagnostics connection={snapshot.connection} />}
         </div>
-        {!osc && <ConnectionDiagnostics connection={snapshot.connection} />}
-      </div>
-      <aside class="mixer-column" aria-label="Mixer">
-        <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} osc={osc} leader={leader} />
-        {mixers.map((event) => (
-          <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
-        ))}
-      </aside>
-    </section>
+        <aside class="mixer-column" aria-label="Mixer">
+          <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} osc={osc} leader={leader} />
+          {mixers.map((event) => (
+            <MixerCard key={event.payload.player} event={event} device={snapshot.decks.find((deck) => deck.player === event.payload.player)?.device ?? null} />
+          ))}
+        </aside>
+      </section>
+    </>
   );
 }
 

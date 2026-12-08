@@ -1,0 +1,17 @@
+.artnet-overview {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-panel);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.artnet-overview h2 { margin-block-end: 0.25rem; font-size: 0.95rem; }
+.artnet-overview summary { color: var(--color-accent); }
+.artnet-overview summary { min-block-size: 44px; line-height: 44px; cursor: pointer; }
+.artnet-overview summary:focus-visible { outline: 2px solid var(--color-accent); }
+.artnet-nodes, .artnet-nodes ul { list-style: none; padding: 0; margin: 0; }
+.artnet-nodes > li { padding-block: 0.35rem; border-block-start: 1px solid var(--color-border); }
+.artnet-nodes > li > :is(strong, span) { display: block; }
+.artnet-nodes .signal-live { color: var(--color-accent); }

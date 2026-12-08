@@ -336,8 +336,14 @@ is verified separately.
 
 The development server observes the bridge and djay OSC in separate sessions.
 `/api/inputs/events` streams changes to their readiness and the configured
-Art-Net source. Only the configured session feeds the sender. The landing
-page links to `/decks/` and `/lighting/` with a per-tab `source` query parameter.
+Art-Net source. Only the configured session feeds the sender. The source chooser in Connections sets the
+`source` query parameter for Decks and Lighting. The header carries that
+selection between workspaces. Decks shows reception and recognized players.
+Lighting shows the selected tempo source and sync status. Both use the same
+status stream. DMX Control and Connections subscribe with `discover=1` to show Art-Net
+devices alongside the configured sender. Connections uses the same stream to
+show OSC deck status and announced Pro DJ Link devices grouped by address. The landing page links to the
+workspaces and preserves the legacy `/?source=replay` entry.
 
 Bridge reconnect snapshots and retained OSC events carry optional
 `restored: true` in the v2 envelope. Their timestamps support state restoration.
