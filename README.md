@@ -165,47 +165,22 @@ Untersuchungsthema; eine Integration ist noch nicht umgesetzt.
 
 ### Lighting-Vorschau
 
-Die Kopfzeile zeigt „Software Analyse“ sowie das konfigurierte Gerät für den
-Hardware-Output mit IP-Adresse. Dafür lokal in `.env.local`
-`PUBLIC_LIGHTING_DEVICE=Showtec NET-2` und `PUBLIC_LIGHTING_ADDRESS=<Controller-IP>`
-setzen. Die Datei bleibt außerhalb von Git; die Werte sind im Browser sichtbar.
-Port 1 ist als Output, Port 2 als Input vorgesehen. Diese Anzeige aktiviert keine
-Hardware-Ausgabe und bestätigt weder Verbindung noch Empfang von Lichtdaten.
+Lighting zeigt rechts im Footer IP-Adresse, Universum und Senderstatus
+des in **Connections** gewählten Art-Net-Ziels.
 
-#### Optionales Showtec-Ziel (standardmäßig deaktiviert)
+#### Physische Art-Net-Ausgabe
 
-Der bestehende zentrale Sender kann zusätzlich zum lokalen Protokol-Monitor
-identische Frames per Unicast an einen Showtec NET-2 senden: UDP 6454,
-**Port-Address / Universe 1**, passend zu Port 1 mit Network 0 / Primary 1.
-Port 2 bleibt Input; das Projekt liest dessen Eingang noch nicht ein.
-Die acht Ape-Labs-Geräte müssen im passenden RGBW-16-Bit-Modus und auf den
-unten dokumentierten Startadressen eingerichtet sein.
+Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein erkanntes Gerät samt Ausgangsuniversum
+und aktiviere die Checkbox **DMX Control**.
+Der Sender verwendet Unicast auf UDP 6454 und sendet dieselben Frames wie
+der lokale Protokol-Monitor. Für Showtec NET-2 und Ape Labs RGBW 16 Bit
+bleiben der Gerätemodus und die unten dokumentierten Startadressen maßgeblich.
 
-Erst nach bestätigter Controller-IP und ausdrücklicher Freigabe in `.env.local`
-aktivieren (Platzhalter ersetzen; dies startet beim nächsten Dev-Start echte Ausgabe):
-
-```dotenv
-ARTNET_SHOWTEC_ENABLED=true
-ARTNET_SHOWTEC_ADDRESS=<Controller-IP>
-ARTNET_LOCAL_ADDRESS=<Ethernet-IP des Entwicklungsrechners>
-```
-
-Ohne exakt `true` wird kein Hardware-Socket geöffnet, auch kein Blackout gesendet.
-Zum Deaktivieren `ARTNET_SHOWTEC_ENABLED=false` setzen. Änderungen am Sender
-über den gemeinsamen Vordergrundbefehl `npm run dev` im VS-Code-Terminal neu
-laden; keinen zweiten Prozess starten. Der Sender verwendet einen freien lokalen
-UDP-Port, sodass Protokol weiterhin 6454 belegen kann. Er sendet mit 30 Hz,
-nutzt dieselbe Session und Lighting-Berechnung und sendet beim regulären Beenden
-einen Null-Frame an die geöffneten Ziele. In der Automatik erzeugt ein
-Verbindungsverlust zur Bridge einen Null-Frame. Ein UDP-Fehler stoppt weitere
-Showtec-Sendeversuche bis zum Neustart;
-bei Netzwerkausfall oder hartem Prozessabbruch ist Blackout nicht garantiert.
-
-Die GUI liest den tatsächlichen Senderstatus über den bestehenden Dev-Server:
-deaktiviert, bereit, UDP gesendet, Fehler oder beendet. Status und Fehler
-gehören zum Live-Sender; Replay im Browser aktiviert oder steuert ihn nicht.
-UDP-Erfolg bestätigt keinen Empfang am Controller. Der statische Build enthält
-keinen Sender und meldet dessen Status als nicht verfügbar.
+Bei „Ausgabe deaktiviert“, beim Wechsel des Ziels und beim regulären Beenden
+sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
+Netzwerkausfall oder abrupten Prozessabbruch ist der Empfang eines Blackouts
+nicht garantiert. Die GUI meldet den UDP-Sendestatus. Die Art-Net-Gerätesuche
+und die Browser-Vorschau bleiben unabhängig vom physischen Sender.
 
 #### DMX Control
 
@@ -219,11 +194,9 @@ ein Null-Frame an die geöffneten Ziele.
 
 Modus und Regler gelten für den gemeinsamen Dev-Sender und bleiben bis zum
 Neustart erhalten. Der Sender startet in Automatik mit Master-Dimmer 100 %,
-aufgehobenem Blackout und dunklen manuellen Spots. **Ausgabe** zeigt das
-serverseitig konfigurierte Interface und dessen Status. Zurzeit steht der
-Showtec NET-2 auf Universe 1 zur Verfügung. Die Hardware-Freigabe erfolgt über
-die Serverkonfiguration. Unter **Monitoring** lässt sich Protokol oder eine
-andere Art-Net-App auswählen. Diese empfängt die DMX-Kanalwerte auf dem
+aufgehobenem Blackout und dunklen manuellen Spots. In **Connections**
+wählst du das Art-Net-Ziel und unter **Monitoring** Protokol oder eine
+andere Art-Net-App. Diese empfängt die DMX-Kanalwerte auf dem
 Dev-Rechner unter `127.0.0.1:6454` (Universe 0). Die Regler stehen im statischen
 Build nicht zur Verfügung. [vLight](https://github.com/kryops/vlight) diente als
 Bedienvorbild.
@@ -242,9 +215,8 @@ proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
 des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
 DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
-Darunter steht die Kennung L1–L4 oder R1–R4. Analyse und Art-Net-Ausgabe
-stehen rechts auf 20 % der verfügbaren Breite. Bis einschließlich 1100 Pixel
-Fensterbreite erscheinen sie unter der Vorschau. Unter „Track“ steht der Titel
+Darunter steht die Kennung L1–L4 oder R1–R4. Die Analyse steht rechts
+neben der Vorschau und bei bis zu 1100 Pixel Fensterbreite darunter. Unter „Track“ steht der Titel
 der Tempoquelle oder des konfigurierten djay-Führungsdecks. Fehlt der Titel,
 erscheint ein Gedankenstrich.
 Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
@@ -480,51 +452,54 @@ benötigt Zugriff auf den Rechner, der die Anwendung ausführt.
 
 ```sh
 npm ci
-PRODJ_LINK_INTERFACE=en5 npm run dev
+npm run dev
 ```
 
-Ersetze `en5` durch das Ethernet-Interface zum XDJ-XZ. `npm run dev` startet
-Web-App und TypeScript-Empfänger gemeinsam im Vordergrund. Beide Logs
-erscheinen im selben Terminal. `Ctrl+C` beendet beide Prozesse. `npm start`
-ist gleichwertig. Ohne `PRODJ_LINK_INTERFACE` stehen djay OSC und Replay bereit
-und der Pro-DJ-Link-Empfänger wartet ohne Netzwerkbeitritt.
+`npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
+Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
+Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
+VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Für diesen
+Ablauf genügt der Start ohne `.env.local`.
 
 Der Empfänger am XDJ-XZ nutzt die freie Player-ID 3 und liefert Geräte,
 Mixer-On-Air, Deckstatus, Beats, Tempo-Master und Trackdaten über `/events`.
 Position und Track-Assets hängen von den verfügbaren rekordbox-Analysedaten
 ab. Rekordbox-Abfragen verwenden ein natives SQLite-Modul.
 
-Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
-im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
-den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
+Vite empfängt OSC auf UDP-Port 10000. Nutze `127.0.0.1` für djay Pro auf
+demselben Mac und die in **Connections** angezeigte LAN-Adresse für Geräte
+im selben Subnetz. Eingehende OSC-Absender erscheinen mit ihrer IP im
+Terminal und in **Connections**. Für Decks und Lighting wird jeweils ein
+djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
+`.local/djay-osc.ndjson` enthält dessen redigierte Daten. Details stehen
+bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
-Die Startseite verlinkt direkt auf **Decks** (`/decks/`), **Lighting**
-(`/lighting/`) und **DMX Control** (`/dmx/`). In Decks findest du
-Empfangsstatus und verfügbare Player. Lighting zeigt Tempoquelle,
-Synchronisation und die konfigurierte Art-Net-Automatikquelle. Im Header öffnet
+Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
+Die Arbeitsansichten öffnest du über den Header. In Decks findest du
+Empfangsstatus und verfügbare Player rechts im Footer. Lighting zeigt
+Vorschauquelle, Tempoquelle und Synchronisation in der Analyse sowie den
+Art-Net-Ausgabestatus rechts im Footer. Im Header öffnet
 **Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
 
-In Connections wählst du die Quelle für Decks und Lighting in der passenden
-Verbindungskarte. Replay steht in der Pro-DJ-Link-Karte unter Demo. Die Auswahl gilt pro Tab
-und steht in der URL
-(`?source=prodj-link`, `?source=djay-osc` oder `?source=replay`). Die
-Navigation zwischen beiden Ansichten übernimmt die Auswahl. Der bisherige
-Link `/?source=replay` öffnet weiterhin die Deck-Demo. Die serverseitige
+In Connections weist du die Quelle über die Checkboxen **Decks** und
+**Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
+Ein erkanntes OSC-Deck kann dort als Führungsdeck gewählt werden. Die
+Zuweisungen bleiben pro Tab in der URL erhalten. Bestehende `?source=`-Links
+funktionieren weiter. `/?source=replay` öffnet die Deck-Demo. Die serverseitige
 Konfiguration bestimmt unabhängig davon die Quelle für die Art-Net-Ausgabe.
 
 Die Standardansichten passen bei einer Browserfläche von 1920 × 1080 ohne
 Scrollen. Bei zusätzlichem Inhalt oder kleinerem Fenster scrollt nur der
 Inhaltsbereich. Header und Footer bleiben sichtbar.
 
-**Art-Net in DMX Control.** Quelle, konfiguriertes Ziel und UDP-Versand
-stehen getrennt von den Antworten der Netzwerkgeräte. Bei gesetzter
-`ARTNET_LOCAL_ADDRESS` fragt der Dev-Server bei geöffnetem
-DMX Control oder Connections alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
-im zugehörigen IPv4-Subnetz nach Geräten. Die Suche läuft auch bei deaktivierter
+**Art-Net in Connections.** Quelle, konfiguriertes Ziel und UDP-Versand
+stehen getrennt von den Antworten der Netzwerkgeräte. Der Dev-Server fragt beim Start und
+anschließend alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf)
+in den lokalen IPv4-Subnetzen nach Geräten. Die Suche läuft auch bei deaktivierter
 Hardwareausgabe. Sie ändert weder Routing noch Lichtwerte oder das Sendeziel.
 Für ältere Geräte mit Broadcast-Antworten benötigt sie UDP 6454 für jeweils
 drei Sekunden. Belegt etwa Protokol den Port, zeigt die Seite den Konflikt an.
@@ -687,46 +662,21 @@ investigation; integration has not been implemented.
 
 ### Lighting preview
 
-The header shows “Software Analyse” and the configured hardware output device
-with its IP address. Set `PUBLIC_LIGHTING_DEVICE=Showtec NET-2` and
-`PUBLIC_LIGHTING_ADDRESS=<controller-IP>` in a local `.env.local` file.
-The file stays out of Git; its values are visible in the browser.
-Port 1 is designated as output and port 2 as input. This display does not enable
-hardware output or confirm connectivity or receipt of lighting data.
+The right side of the Lighting footer shows the selected Art-Net target
+address, output universe and current sender status.
 
-#### Optional Showtec destination (disabled by default)
+#### Physical Art-Net output
 
-The existing central sender can additionally send identical frames to a Showtec
-NET-2 via unicast UDP 6454, **Port-Address / Universe 1**, matching output port 1
-with Network 0 / Primary 1. Port 2 remains an input; the project does not yet
-consume it. The eight Ape Labs fixtures must use the matching RGBW 16-bit mode
-and the start addresses documented below.
+Hardware output starts disabled. In **Connections**, choose a discovered
+Art-Net device and an output universe, then enable the **DMX Control** checkbox. The sender uses UDP 6454 unicast and
+sends the same frames as the local Protokol monitor. Showtec NET-2 and Ape Labs
+fixtures use the RGBW 16-bit setup and start addresses documented below.
 
-Only after verifying the controller IP and explicitly approving hardware output,
-set the following in `.env.local` (replace placeholders; the next development
-start will send real output):
-
-```dotenv
-ARTNET_SHOWTEC_ENABLED=true
-ARTNET_SHOWTEC_ADDRESS=<controller-IP>
-ARTNET_LOCAL_ADDRESS=<development-computer-Ethernet-IP>
-```
-
-Without the exact value `true`, no hardware socket opens and no hardware blackout
-is sent. Set `ARTNET_SHOWTEC_ENABLED=false` to disable it. Reload sender changes
-by restarting the shared foreground `npm run dev` in VS Code; do not start a
-second process. An ephemeral local UDP port avoids conflicts with Protokol on
-6454. Output runs at 30 Hz using the shared session and lighting calculation.
-Orderly shutdown sends a zero frame to open destinations. Bridge disconnects
-produce zero frames in Automatic mode. A UDP error stops further Showtec sends
-until restart.
-Network failure or abrupt process termination cannot guarantee blackout.
-
-The GUI reads actual sender status from the existing development server:
-disabled, ready, UDP sent, error or closed. Status and errors describe the
-live sender; browser replay neither activates nor controls it. UDP success does
-not confirm controller receipt. Static builds contain no sender and show its
-status as unavailable.
+Disabling output, switching destinations and orderly shutdown send a zero
+frame to the previous destination. Network failures and abrupt exits can
+prevent the fixture from receiving blackout. The GUI reports UDP send
+status. Discovery and browser previews operate independently of hardware
+output.
 
 #### DMX Control
 
@@ -738,10 +688,9 @@ Blackout sends zero frames until released in the console.
 
 The development sender shares settings across all browsers until restart. It
 starts in Automatic at 100% master dimmer, with blackout released and manual
-spots dark. The **Output** dropdown shows the server-configured interface and
-its status. The Showtec NET-2 uses Universe 1 and is enabled in the server
-configuration. Use the **Monitoring** dropdown for Protokol or another Art-Net
-app listening on `127.0.0.1:6454` (Universe 0) on the development computer.
+spots dark. Select and enable the Art-Net target in **Connections**.
+The **Monitoring** dropdown there shows the setup for Protokol or another
+Art-Net app listening on `127.0.0.1:6454` (Universe 0) on the development computer.
 Controls are unavailable in static builds.
 [vLight](https://github.com/kryops/vlight) inspired the controls.
 
@@ -757,9 +706,8 @@ the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
 in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
-are off. The spot label (L1–L4 or R1–R4) sits underneath. Analysis and Art-Net
-output occupy the rightmost 20% of the available width. At viewport widths
-of 1100 pixels or less, they appear below the preview. The Track row shows
+are off. The spot label (L1–L4 or R1–R4) sits underneath. The analysis sits
+to the right of the preview, or below it at viewport widths up to 1100 pixels. The Track row shows
 the title from the tempo source or the configured djay lead deck. A dash
 indicates that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol
@@ -974,38 +922,41 @@ able to access the computer running the application.
 
 ```sh
 npm ci
-PRODJ_LINK_INTERFACE=en5 npm run dev
+npm run dev
 ```
 
-Replace `en5` with the Ethernet interface connected to the XDJ-XZ. `npm run dev`
-runs the web app and TypeScript receiver together in the foreground. Both log
-to the same terminal. `Ctrl+C` stops both processes. `npm start` is equivalent.
-Without `PRODJ_LINK_INTERFACE`, djay OSC and replay are available and the
-Pro DJ Link receiver stays off the DJ network.
+`npm run dev` runs the web app and TypeScript receiver together in the
+foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
+Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
+VS Code terminal. Then select the XDJ-XZ in **Connections**. This workflow
+runs without `.env.local`.
 
 The XDJ-XZ receiver uses free player ID 3 and publishes devices, mixer On-Air,
 deck status, beats, tempo master and track data through `/events`. Position
 and track assets depend on available rekordbox analysis. Rekordbox lookups
 use a native SQLite module.
 
-Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
-the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
-[OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc) for details.
+Vite listens for OSC over UDP on port 10000. Use `127.0.0.1` for djay Pro
+on the same Mac, or the LAN address shown in **Connections** for devices on
+the same subnet. Incoming senders appear by IP in the terminal and in
+**Connections**. Decks and Lighting process one selected djay Pro sender.
+Its beats appear in the terminal and redacted data is appended to
+`.local/djay-osc.ndjson`. See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net using a manually selected lead deck.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
-The landing page links directly to **Decks** (`/decks/`), **Lighting**
-(`/lighting/`) and **DMX Control** (`/dmx/`). Decks shows reception and
-available players. Lighting shows the tempo source, sync state and the
-configured Art-Net automation source. **Connections** (`/connections/`) in
+The landing page previews **Decks**, **Lighting** and **DMX Control**.
+Open those workspaces from the header. Decks shows reception and
+available players on the right side of its footer. Lighting shows the tempo
+source and sync state in its analysis and the Art-Net sender in its footer. **Connections** (`/connections/`) in
 the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
 
-Choose the source for Decks and Lighting in the corresponding Connections card.
-Replay appears under Demo in the Pro DJ Link card. Each tab keeps its selection in the URL
-(`?source=prodj-link`, `?source=djay-osc` or `?source=replay`). Navigation
-between the two views carries the selection. The original `/?source=replay`
+The **Decks** and **Lighting** checkboxes in Connections assign sources
+independently. Replay appears under Demo in the Pro DJ Link card. You can also
+select a detected OSC deck as the lead deck. Each tab keeps its assignments
+in the URL. Existing `?source=` links still work. The original `/?source=replay`
 link still opens the deck demo. Art-Net output uses the automatic source
 configured on the server.
 
@@ -1014,10 +965,9 @@ With extra content or a smaller window, scrolling stays inside the content
 area and the header and footer remain visible.
 For a custom hostname, check `allowedHosts` in `astro.config.mjs`.
 
-**Art-Net in DMX Control.** Source, configured destination and UDP transmission
-are shown separately from discovered devices. With `ARTNET_LOCAL_ADDRESS` set,
-the dev server sends [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf) to
-the corresponding IPv4 subnet every 30 seconds while DMX Control or Connections is open,
+**Art-Net in Connections.** Source, configured destination and UDP transmission
+are shown separately from discovered devices. The dev server sends [ArtPoll](https://art-net.org.uk/downloads/art-net.pdf) to
+local IPv4 subnets at startup and every 30 seconds,
 even when hardware output is disabled. Discovery changes no routing, DMX values
 or destinations. Each scan needs UDP 6454 for three seconds to receive legacy
 broadcast replies. The page reports a conflict if another listener such as

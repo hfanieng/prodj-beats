@@ -1,8 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DmxControl } from '../application/dmx-control';
 import { dmxCommandSchema } from '../domain/dmx-control';
+import type { z } from 'zod';
 
-export async function handleDmxControl(request: IncomingMessage, response: ServerResponse, control: DmxControl) {
+export function handleDmxControl(request: IncomingMessage, response: ServerResponse, control: DmxControl) {
+  return handleJsonCommand(request, response, dmxCommandSchema, command => control.apply(command) ? 204 : 409);
+}
+
+export async function handleJsonCommand<T>(request: IncomingMessage, response: ServerResponse, schema: z.ZodType<T>,
+  apply: (command: T) => number | Promise<number>) {
   const finish = (status: number) => {
     response.writeHead(status, { 'Cache-Control': 'no-store' });
     response.end();
@@ -28,9 +34,9 @@ export async function handleDmxControl(request: IncomingMessage, response: Serve
         return finish(413);
       }
     }
-    const command = dmxCommandSchema.safeParse(JSON.parse(body));
+    const command = schema.safeParse(JSON.parse(body));
     if (!command.success) return finish(400);
-    finish(control.apply(command.data) ? 204 : 409);
+    finish(await apply(command.data));
   } catch {
     if (!response.destroyed && !response.headersSent) finish(400);
   }

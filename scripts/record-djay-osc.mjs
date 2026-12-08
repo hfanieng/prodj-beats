@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync
 import { resolve } from 'node:path';
 
 const bundleHeader = Buffer.from('#bundle\0');
+export const DJAY_OSC_PORT = 10000;
 
 function readString(packet, offset) {
   const end = packet.indexOf(0, offset);
@@ -51,6 +52,15 @@ export function decodePacket(packet, depth = 0) {
       case 's': {
         const [value, next] = readString(packet, offset);
         args.push(value);
+        offset = next;
+        break;
+      }
+      case 'b': {
+        const length = packet.readUInt32BE(offset);
+        const end = offset + 4 + length;
+        const next = Math.ceil(end / 4) * 4;
+        if (next > packet.length) throw new Error('Invalid OSC blob');
+        args.push(packet.subarray(offset + 4, end));
         offset = next;
         break;
       }
@@ -320,12 +330,13 @@ function formatCue({ from, type, at, lead }, beatAt) {
 
 /** @typedef {{player: number, artist: string, title: string, album?: string | null, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
 /** @typedef {(messages: readonly {address: string, args: readonly unknown[]}[], ms: number, restoredTracks?: readonly RestoredTrack[]) => void} PacketHandler */
-/** @param {{ root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: number }} options */
-export async function startOscRecorder({ root, logger, port = 10000, onPacket, onListening, mirrorPort }) {
+/** @typedef {{ address?: string, acceptSender?: (address: string) => boolean, onDatagram?: (address: string, ms: number, djay: boolean) => boolean }} OscNetwork */
+/** @param {OscNetwork & { root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: number }} options */
+export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, address = '127.0.0.1', acceptSender, onDatagram,
+  onPacket, onListening, mirrorPort }) {
   const directory = resolve(root, '.local');
   const output = resolve(directory, 'djay-osc.ndjson');
   const cachePath = resolve(directory, 'djay-osc-tracks.json');
-  const address = '127.0.0.1';
   const socket = createSocket('udp4');
   let file;
   let beats;
@@ -334,9 +345,10 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, o
   let warned = false;
   let mirrorFailed = false;
   let stopping;
+  let recordedSender = '127.0.0.1';
 
   function saveTrackCache() {
-    if (!beats) return;
+    if (!beats || recordedSender !== '127.0.0.1') return;
     const text = `${JSON.stringify(beats.trackCache())}\n`;
     if (text === savedCacheText) return;
     try {
@@ -382,19 +394,29 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, o
   }
 
   socket.on('error', fail);
-  socket.on('message', (packet) => {
+  socket.on('message', (packet, remote) => {
+    if (acceptSender && !acceptSender(remote.address)) return;
     const wallTime = Date.now();
     const receivedAt = new Date(wallTime).toISOString();
     const elapsedMs = performance.now() - startedAt;
     let messages;
     try {
-      messages = decodePacket(packet).filter(({ address }) => address.startsWith('/djay/'));
+      messages = decodePacket(packet);
     } catch (error) {
       if (!warned) logger.warn(`[djay OSC] Skipping invalid or unsupported datagram: ${error.message}`);
       warned = true;
       return;
     }
-    if (messages.length === 0) return;
+    if (!messages.length) return;
+    const djay = messages.filter(message => message.address.startsWith('/djay/') && !message.types.includes('b'));
+    if (onDatagram?.(remote.address, wallTime, djay.length > 0) === false || !djay.length) return;
+    if (remote.address !== recordedSender) {
+      beats.close();
+      saveTrackCache();
+      recordedSender = remote.address;
+      const tracks = recordedSender === '127.0.0.1' ? readTrackCache(cachePath, logger).tracks : [];
+      beats = createBeatLogger(logger, tracks);
+    }
     if (mirrorPort !== undefined && !mirrorFailed) {
       socket.send(packet, mirrorPort, '127.0.0.1', (error) => {
         if (error && !mirrorFailed) {
@@ -404,12 +426,12 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, o
       });
     }
     try {
-      const recordedMessages = messages.map((message) => message.address.includes('/song/') && message.types.includes('s')
+      const recordedMessages = djay.map((message) => message.address.includes('/song/') && message.types.includes('s')
         ? { ...message, args: message.args.map((value) => typeof value === 'string' ? '[redacted]' : value) }
         : message);
       writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages: recordedMessages })}\n`);
-      const restoredTracks = beats.observe(messages, elapsedMs, wallTime);
-      onPacket?.(messages, wallTime, restoredTracks);
+      const restoredTracks = beats.observe(djay, elapsedMs, wallTime);
+      onPacket?.(djay, wallTime, restoredTracks);
     } catch (error) {
       fail(error);
     }
@@ -421,8 +443,8 @@ export async function startOscRecorder({ root, logger, port = 10000, onPacket, o
   return { close, port: boundPort };
 }
 
-/** @param {{ port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: () => number | undefined }} options */
-export function djayOscRecorder({ port = 10000, onPacket, onListening, mirrorPort } = {}) {
+/** @param {OscNetwork & { port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: () => number | undefined }} options */
+export function djayOscRecorder({ port = DJAY_OSC_PORT, address = '127.0.0.1', acceptSender, onDatagram, onPacket, onListening, mirrorPort } = {}) {
   let closeRecorder;
   return {
     name: 'prodj-djay-osc-recorder',
@@ -431,8 +453,9 @@ export function djayOscRecorder({ port = 10000, onPacket, onListening, mirrorPor
       if (!httpServer) return;
       let recorder;
       const start = () => {
-        recorder = startOscRecorder({ root, logger, port, onPacket, onListening, mirrorPort: mirrorPort?.() }).catch((error) => {
-          logger.error(`[djay OSC] Cannot start on 127.0.0.1:${port}: ${error.message}`);
+        recorder = startOscRecorder({ root, logger, port, address, acceptSender, onDatagram,
+          onPacket, onListening, mirrorPort: mirrorPort?.() }).catch((error) => {
+          logger.error(`[djay OSC] Cannot start on ${address}:${port}: ${error.message}`);
         });
       };
       // Vite configures the replacement server before closing its predecessor.

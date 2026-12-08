@@ -37,6 +37,8 @@ const {
     </main>
     <footer class="site-footer">
       <span>ProDJ Beats</span>
+      {view === 'home' && <span>© 2026 Heiko Fanieng</span>}
+      {(view === 'decks' || view === 'lighting') && <div id="view-footer-status" />}
     </footer>
   </body>
 </html>

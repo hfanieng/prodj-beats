@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
-import { liveInputConfig, viewSource, type ViewSource } from '../domain/live-input';
+import { liveInputConfig, sourceNames, workspaceSource, workspaceSourceParams,
+  type SourceWorkspace, type ViewSource } from '../domain/live-input';
 import ArtNetOverview from './ArtNetOverview';
-import { useInputOverview } from './useInputOverview';
+import { selectConnection, useInputOverview } from './useInputOverview';
 import { receptionLabel } from './DeckReception';
 
 export default function ConnectionsOverview() {
   const [query, setQuery] = useState<string | null>(null);
+  const [linkChoice, setLinkChoice] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState('');
+  const [oscPending, setOscPending] = useState(false);
+  const [oscError, setOscError] = useState('');
   useEffect(() => {
     const syncQuery = () => setQuery(window.location.search);
     syncQuery();
@@ -13,46 +19,81 @@ export default function ConnectionsOverview() {
     return () => window.removeEventListener('popstate', syncQuery);
   }, []);
   const config = liveInputConfig(import.meta.env.DEV ? import.meta.env : {});
-  const selection = query === null ? null : viewSource(query, config.source);
-  const overview = useInputOverview(true);
+  const assigned = {
+    decks: query === null ? null : workspaceSource(query, 'decks', config.source),
+    lighting: query === null ? null : workspaceSource(query, 'lighting', config.source)
+  };
+  const overview = useInputOverview();
   const link = overview?.inputs['prodj-link'];
   const osc = overview?.inputs['djay-osc'];
   const devices = link?.devices ?? [];
   const oscDecks = osc?.decks ?? [];
+  const currentOscDecks = oscDecks.filter(deck => deck.current);
+  const oscSenders = overview?.oscSenders;
+  const djaySenders = oscSenders?.devices.filter(device => device.djay) ?? [];
+  const activeSender = djaySenders.find(device => device.address === oscSenders?.selected);
   const selectedDevice = new URLSearchParams(query ?? '').get('device');
   const deviceKey = (device: typeof devices[number]) => device.address ?? `player-${device.players[0]?.number}`;
-  const activeDevice = selection === 'prodj-link' ? devices.find(device => deviceKey(device) === selectedDevice) : undefined;
+  const chosenLink = linkChoice ?? (assigned.decks === 'replay' || assigned.lighting === 'replay' ? 'replay' : selectedDevice ?? '');
+  const linkSource = chosenLink === 'replay' ? 'replay' : 'prodj-link';
+  const activeDevice = devices.find(device => deviceKey(device) === chosenLink);
   const visibleDevices = activeDevice ? [activeDevice] : devices;
 
-  function chooseSource(source: ViewSource, device?: string) {
+  function updateQuery(update: (params: URLSearchParams) => void) {
     const url = new URL(window.location.href);
-    url.searchParams.set('source', source);
-    if (device) url.searchParams.set('device', device);
-    else url.searchParams.delete('device');
+    update(url.searchParams);
     window.history.pushState(null, '', url);
     window.dispatchEvent(new PopStateEvent('popstate'));
+  }
+
+  function assign(view: SourceWorkspace, source: ViewSource, checked: boolean) {
+    updateQuery(params => params.set(workspaceSourceParams[view], checked ? source : 'off'));
+  }
+
+  async function chooseLink(value: string) {
+    setError('');
+    if (value === 'replay') { setLinkChoice(value); return; }
+    if (!value) return;
+    setConnecting(true);
+    try {
+      await selectConnection({ type: 'prodj-link', address: value });
+      setLinkChoice(value);
+      updateQuery(params => params.set('device', value));
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setConnecting(false); }
+  }
+
+  const selectableDevices = devices.filter(device => device.address);
+  const oscSelection = !osc?.connected ? '' : currentOscDecks.some(deck => deck.player === overview?.leader)
+    ? String(overview?.leader) : activeSender ? `sender:${activeSender.address}` : 'djay-osc';
+
+  async function chooseOsc(value: string) {
+    if (!value) return;
+    setOscError('');
+    setOscPending(true);
+    try {
+      if (value.startsWith('sender:')) await selectConnection({ type: 'djay-osc-sender', address: value.slice(7) });
+      else if (value !== 'djay-osc') await selectConnection({ type: 'djay-osc-leader', player: Number(value) });
+    } catch (reason) { setOscError((reason as Error).message); }
+    finally { setOscPending(false); }
   }
 
   return <div class="connections-grid">
     <section class="connections-card" aria-labelledby="connections-prodj">
       <h2 id="connections-prodj">Pro DJ Link</h2>
       <div class="connection-choice">
-        <label for="connection-prodj">Quelle für Decks und Lighting</label>
-        <select id="connection-prodj" value={selection === 'replay' ? 'replay' : activeDevice ? deviceKey(activeDevice) : ''}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            if (value === 'replay') chooseSource('replay');
-          else chooseSource('prodj-link', value || undefined);
-          }}>
-          <option value="" disabled={!devices.length || selection !== 'prodj-link'}>
-            {!devices.length ? 'Keine Pro-DJ-Link-Geräte erkannt' : selection === 'prodj-link' ? 'Alle erkannten Geräte' : 'Gerät auswählen'}
-          </option>
-          {devices.map(device => <option key={deviceKey(device)} value={deviceKey(device)}>
-            {device.name}{device.address ? ` · ${device.address}` : ` · Player ${device.players[0]?.number}`}
+        <label for="connection-prodj">Gerät oder Demo</label>
+        <select id="connection-prodj" disabled={connecting} value={chosenLink === 'replay' ? 'replay' : activeDevice?.address ?? ''}
+          onChange={event => void chooseLink(event.currentTarget.value)}>
+          <option value="" disabled>{selectableDevices.length ? 'Gerät verbinden' : 'Keine Pro-DJ-Link-Geräte erkannt'}</option>
+          {selectableDevices.map(device => <option key={deviceKey(device)} value={device.address!}>
+            {device.name} · {device.address}
           </option>)}
           <optgroup label="Demo"><option value="replay">Replay</option></optgroup>
         </select>
+        <WorkspaceAssignments source={linkSource} assigned={assigned} onChange={assign} disabled={connecting} />
       </div>
+      {error && <p role="alert">{error}</p>}
       <p role="status">{receptionLabel(link, 'prodj-link')}</p>
       {visibleDevices.length > 0 && <ul>
         {visibleDevices.map(device => <li key={deviceKey(device)}>
@@ -69,14 +110,27 @@ export default function ConnectionsOverview() {
     <section class="connections-card" aria-labelledby="connections-osc">
       <h2 id="connections-osc">djay Pro OSC</h2>
       <div class="connection-choice">
-        <label for="connection-osc">Quelle für Decks und Lighting</label>
-        <select id="connection-osc" value={selection === 'djay-osc' && osc?.connected ? 'djay-osc' : ''}
-          disabled={!osc?.connected} onChange={() => chooseSource('djay-osc')}>
+        <label for="connection-osc">OSC-Absender oder Führungsdeck</label>
+        <select id="connection-osc" value={osc?.connected ? oscSelection : ''}
+          disabled={!osc?.connected || oscPending} onChange={event => void chooseOsc(event.currentTarget.value)}>
           <option value="" disabled>{osc?.connected ? 'Verbindung auswählen' : 'Kein OSC-Empfänger verfügbar'}</option>
           {osc?.connected && <option value="djay-osc">djay Pro OSC</option>}
+          {djaySenders.map(sender => <option key={sender.address} value={`sender:${sender.address}`}>
+            djay Pro · {sender.address}
+          </option>)}
+          {currentOscDecks.map(deck => <option key={deck.player} value={deck.player}>Deck {deck.player} als Führungsdeck</option>)}
         </select>
+        <WorkspaceAssignments source="djay-osc" assigned={assigned} onChange={assign} disabled={!osc?.connected || oscPending} />
       </div>
+      {oscError && <p role="alert">{oscError}</p>}
       <p role="status">{receptionLabel(osc, 'djay-osc')}</p>
+      {oscSenders?.endpoints.length ? <p>Empfang · UDP {oscSenders.endpoints.join(' · ')}</p> : null}
+      {oscSenders?.devices.length ? <ul aria-label="Erkannte OSC-Absender">
+        {oscSenders.devices.map(device => <li key={device.address}>
+          <strong>{device.address}</strong> · {device.djay ? 'djay Pro' : 'OSC'}
+          {device.djay && device.address === oscSenders.selected && ' · ausgewählt'}
+        </li>)}
+      </ul> : osc?.connected && <p>Keine OSC-Absender erkannt.</p>}
       {oscDecks.length ? <ul>
         {oscDecks.map(deck => <li key={deck.player}>
           <strong>Deck {deck.player}</strong> · {deck.paused ? 'Pausiert' : deck.current ? 'Datenempfang aktiv' : 'Erkannt'}
@@ -84,6 +138,23 @@ export default function ConnectionsOverview() {
         </li>)}
       </ul> : osc && <p>Keine OSC-Decks erkannt.</p>}
     </section>
-    <ArtNetOverview overview={overview} showDevices />
+    <ArtNetOverview overview={overview} />
   </div>;
+}
+
+function WorkspaceAssignments({ source, assigned, onChange, disabled }: {
+  source: ViewSource; assigned: Record<SourceWorkspace, ViewSource | null>; disabled: boolean;
+  onChange: (view: SourceWorkspace, source: ViewSource, checked: boolean) => void;
+}) {
+  return <fieldset class="connection-checks">
+    <legend class="sr-only">{sourceNames[source]} zuweisen</legend>
+    {(['decks', 'lighting'] as const).map(view => {
+      const checked = assigned[view] === source;
+      return <label class="connection-check" key={view}>
+        <input type="checkbox" checked={checked} disabled={disabled && !checked}
+          onChange={event => onChange(view, source, event.currentTarget.checked)} />
+        {view === 'decks' ? 'Decks' : 'Lighting'}
+      </label>;
+    })}
+  </fieldset>;
 }

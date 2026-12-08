@@ -2,9 +2,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import DmxConsole from '../components/DmxConsole';
 import '../styles/dmx.css';
-import '../styles/artnet-overview.css';
 ---
 
-<BaseLayout view="dmx" title="ProDJ Beats | DMX Control" description="Manuelle Lichtsteuerung mit Art-Net-Ausgabe und externem Monitoring.">
+<BaseLayout view="dmx" title="ProDJ Beats | DMX Control" description="Manuelle Lichtsteuerung für Gruppen und Spots.">
   <DmxConsole client:load />
 </BaseLayout>

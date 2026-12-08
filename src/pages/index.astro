@@ -1,11 +1,15 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import LandingCarousel from '../components/LandingCarousel';
+import decksArtwork from '../assets/landing/decks.svg?url';
+import lightingArtwork from '../assets/landing/lighting.svg?url';
+import dmxArtwork from '../assets/landing/dmx-control.svg?url';
 import '../styles/landing.css';
 
 const views = [
-  { href: '/decks/', title: 'Decks', description: 'Live-Quellen, Tracks und Wiedergabe im Blick.' },
-  { href: '/lighting/', title: 'Lighting', description: 'Lichtvorschau, Tempoquelle und Synchronisation prüfen.' },
-  { href: '/dmx/', title: 'DMX Control', description: 'Spots steuern und Art-Net-Verbindungen prüfen.' }
+  { title: 'Decks', description: 'Live-Quellen, Tracks und Wiedergabe im Blick.', artwork: decksArtwork },
+  { title: 'Lighting', description: 'Lichtvorschau, Tempoquelle und Synchronisation prüfen.', artwork: lightingArtwork },
+  { title: 'DMX Control', description: 'Spots steuern und Art-Net-Verbindungen prüfen.', artwork: dmxArtwork }
 ];
 ---
 
@@ -16,18 +20,7 @@ const views = [
     }
   </script>
   <div class="landing">
-    <header class="page-hero landing-hero">
-      <h1>ProDJ Beats</h1>
-    </header>
-    <nav class="landing-views" aria-label="Arbeitsansichten">
-      {views.map(({ href, title, description }) => (
-        <a href={href} class="landing-card">
-          <h2>{title}</h2>
-          <p>{description}</p>
-          <span aria-hidden="true">→</span>
-        </a>
-      ))}
-    </nav>
-    <a class="landing-replay" href="/decks/?source=replay">Replay-Demo in Decks öffnen <span aria-hidden="true">→</span></a>
+    <h1 class="sr-only">ProDJ Beats</h1>
+    <LandingCarousel cards={views} client:load />
   </div>
 </BaseLayout>

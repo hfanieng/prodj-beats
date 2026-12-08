@@ -67,10 +67,12 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
   );
 }
 
-export default function LightingPreview({ lighting, eventMs, timeScale, running, selection, overview, tempoDeck }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource; overview: InputOverview | null; tempoDeck: { player: number | null; title: string | null } }) {
+export default function LightingPreview({ lighting, eventMs, timeScale, running, selection, overview, tempoDeck }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null; overview: InputOverview | null; tempoDeck: { player: number | null; title: string | null } }) {
   const [time, setTime] = useState(eventMs);
   const [output, setOutput] = useState<LightingOutputStatus | null>(null);
-  useEffect(() => observeLightingOutput(setOutput), []);
+  useEffect(() => {
+    if (selection === 'djay-osc') return observeLightingOutput(setOutput);
+  }, [selection]);
   useEffect(() => {
     setTime(eventMs);
     if (!running || timeScale === 0) return;
@@ -82,23 +84,16 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
   const rendered = lighting && lightingFrame(lighting, now);
-  const sender = overview?.sender;
-  const senderName = sender ? sourceNames[sender] : 'unbekannt';
-  const control = output?.dmx?.control;
-  const readiness = selection === 'replay' ? null : overview?.inputs[selection];
+  const readiness = !selection || selection === 'replay' ? null : overview?.inputs[selection];
   const synced = lighting?.status === 'synced' && (selection === 'replay' || !import.meta.env.DEV || readiness?.lighting === 'ready');
   const { player, title } = tempoDeck;
   const tempoPlayer = player ?? readiness?.leader ?? null;
-  const tempoSource = selection === 'djay-osc' ? (tempoPlayer === null ? 'Kein Führungsdeck konfiguriert' : `Deck ${tempoPlayer}`)
+  const tempoSource = !selection ? '–' : selection === 'djay-osc' ? (tempoPlayer === null ? 'Kein Führungsdeck konfiguriert' : `Deck ${tempoPlayer}`)
     : tempoPlayer !== null ? `Player ${tempoPlayer}` : 'Warte auf Tempo-Master';
-  const label = synced ? 'Synchronisiert'
+  const label = !selection ? 'Keine Quelle ausgewählt' : synced ? 'Synchronisiert'
     : readiness?.lighting === 'paused' || lighting?.status === 'paused' ? 'Pausiert'
     : readiness?.lighting === 'stale' ? 'Keine aktuellen Beats'
     : readiness?.lighting === 'no-leader' ? 'Warte auf Tempoquelle' : 'Warte auf Beats';
-  const outputDevice = output?.device ?? import.meta.env.PUBLIC_LIGHTING_DEVICE?.trim();
-  const outputAddress = output?.address ?? import.meta.env.PUBLIC_LIGHTING_ADDRESS?.trim();
-  const outputLabel = output ? output.state === 'sending' && (output.lastSentMs == null || Date.now() - output.lastSentMs > 5000)
-    ? 'Keine aktuellen UDP-Frames' : ({ disabled: 'Ausgabe deaktiviert', ready: 'Sender bereit', sending: 'UDP gesendet · Geräteempfang unbestätigt', error: 'Senderfehler · Ausgabe gestoppt', closed: 'Sender beendet' }[output.state] ?? 'Status unbekannt') : 'Senderstatus nicht verfügbar';
   const pattern = { fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash', buildup: 'Buildup' }[lighting?.pattern ?? 'fan'];
   return (
     <div class="lighting-layout">
@@ -132,31 +127,13 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <span class={`status ${synced ? 'status--active' : ''}`} role="status">{label}</span>
           </header>
           <dl>
-            <div><dt>Vorschau</dt><dd>{sourceNames[selection]}</dd></div>
+            <div><dt>Vorschau</dt><dd>{selection ? sourceNames[selection] : '–'}</dd></div>
             <div><dt>Track</dt><dd>{title ?? '–'}</dd></div>
             <div><dt>Tempoquelle</dt><dd>{tempoSource}</dd></div>
             <div><dt>Tempo</dt><dd>{lighting?.tempo == null ? 'Unbekannt' : `${lighting.tempo.toFixed(2)} BPM`}</dd></div>
             <div><dt>Phrase</dt><dd>{lighting?.phrase ?? 'Default palette'}</dd></div>
             <div><dt>Muster</dt><dd>{pattern}</dd></div>
           </dl>
-        </section>
-        <section>
-          <h2>Art-Net-Ausgabe</h2>
-          <dl>
-            <div><dt>Automatikquelle</dt><dd>{senderName}</dd></div>
-            {control && <div><dt>Modus</dt><dd>{control.mode === 'manual' ? 'Manuell' : 'Automatik'}
-              {control.blackout ? ' · Blackout aktiv' : ''}</dd></div>}
-            <div><dt>Gerät</dt><dd>{outputDevice || 'Kein Gerät konfiguriert'}</dd></div>
-            {outputAddress && <div><dt>IP-Adresse</dt><dd>{outputAddress}</dd></div>}
-            {outputDevice && <>
-              <div><dt>Port 1</dt><dd>Ausgang · Universum {output?.universe ?? 1}</dd></div>
-              <div><dt>Port 2</dt><dd>Eingang</dd></div>
-            </>}
-          </dl>
-          <p role="status">{outputLabel}</p>
-          {output?.error && <p class="lighting-error">{output.error.includes('EADDRNOTAVAIL')
-            ? 'Die lokale Art-Net-Adresse ist nicht verfügbar. Bitte die konfigurierte Ethernet-Adresse prüfen und den Dev-Server neu starten.'
-            : 'Bitte die Art-Net-Konfiguration und das Serverprotokoll prüfen.'}</p>}
         </section>
       </aside>
     </div>

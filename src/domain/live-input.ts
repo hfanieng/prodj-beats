@@ -1,11 +1,19 @@
 export const liveSources = ['prodj-link', 'djay-osc'] as const;
 export type LiveSource = typeof liveSources[number];
 export type ViewSource = LiveSource | 'replay';
+export const workspaceSourceParams = { decks: 'decksSource', lighting: 'lightingSource' } as const;
+export type SourceWorkspace = keyof typeof workspaceSourceParams;
 export const sourceNames = { 'prodj-link': 'Pro DJ Link', 'djay-osc': 'djay Pro OSC', replay: 'Replay' };
 
 export function viewSource(search: string, fallback: LiveSource): ViewSource {
   const source = new URLSearchParams(search).get('source');
   return source === 'prodj-link' || source === 'djay-osc' || source === 'replay' ? source : fallback;
+}
+
+export function workspaceSource(search: string, view: SourceWorkspace, fallback: LiveSource): ViewSource | null {
+  const source = new URLSearchParams(search).get(workspaceSourceParams[view]);
+  if (source === 'off') return null;
+  return source === 'prodj-link' || source === 'djay-osc' || source === 'replay' ? source : viewSource(search, fallback);
 }
 
 export function viewUrl(view: 'decks' | 'lighting' | 'connections', source: ViewSource) {

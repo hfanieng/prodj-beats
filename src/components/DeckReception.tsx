@@ -9,7 +9,7 @@ export default function DeckReception({ selection, overview }: {
   const osc = selection === 'djay-osc';
   const input = selection === 'replay' ? undefined : overview?.inputs[selection];
 
-  return <p class="workspace-reception" role="status">
+  return <p class="workspace-footer-status" role="status">
     {selection !== 'replay' && <span>{sourceNames[selection]}</span>}
     <strong class={input?.receiving ? 'signal-live' : undefined}>
       {selection === 'replay' ? 'Replay-Demo' : receptionLabel(input, selection)}

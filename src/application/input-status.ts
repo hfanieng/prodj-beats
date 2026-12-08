@@ -27,6 +27,7 @@ export interface InputOverview {
   output: LightingOutputStatus['state'];
   target: Pick<LightingOutputStatus, 'device' | 'address' | 'universe'> & { recent: boolean };
   discovery: ArtNetDiscoveryStatus | null;
+  oscSenders: { selected: string | null; devices: { address: string; djay: boolean }[]; endpoints: string[] };
   leader: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
 }

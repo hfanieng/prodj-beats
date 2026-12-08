@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ArtNetDiscovery, ArtNetInventory, subnetBroadcast } from './art-net-discovery';
 import { decodeArtPollReply, encodeArtPoll } from './art-net-packet';
+import { interfaceForPeer } from './local-ipv4';
+import type { NetworkInterfaceInfoIPv4 } from 'node:os';
 
 function reply(binding = 1, length = 240) {
   const packet = Buffer.alloc(length);
@@ -20,6 +22,18 @@ function reply(binding = 1, length = 240) {
 test('ArtPoll is discovery only and uses the directed subnet broadcast', () => {
   assert.equal(encodeArtPoll().toString('hex'), '4172742d4e6574000020000e0010');
   assert.equal(subnetBroadcast('192.0.2.65', '255.255.255.192'), '192.0.2.127');
+});
+
+test('a detected peer uses the local interface with the most specific matching subnet', () => {
+  const iface = (name: string, address: string, netmask: string, prefix: number) => ({
+    name, info: { family: 'IPv4', address, netmask, cidr: `${address}/${prefix}`, internal: false,
+      mac: '00:00:00:00:00:00' } satisfies NetworkInterfaceInfoIPv4
+  });
+  const wide = iface('en0', '192.0.2.3', '255.255.255.0', 24);
+  const narrow = iface('en5', '192.0.2.66', '255.255.255.192', 26);
+  assert.equal(interfaceForPeer('192.0.2.70', [wide, narrow]), narrow);
+  assert.equal(interfaceForPeer('192.0.2.10', [wide, narrow]), wide);
+  assert.equal(interfaceForPeer('198.51.100.10', [wide, narrow]), undefined);
 });
 
 test('legacy reply, zero universe, both directions and full 15-bit port addresses', () => {
@@ -70,7 +84,7 @@ test('truncated, unrelated and invalid replies cannot create detected devices', 
 });
 
 test('missing configuration and unavailable adapter remain distinct from an empty scan', () => {
-  const status = (address: string) => new ArtNetDiscovery(address, assert.fail).status(0);
+  const status = (address: string) => new ArtNetDiscovery(address, assert.fail, () => []).status(0);
   assert.equal(status('').state, 'unconfigured');
   assert.equal(status('127.0.0.1').state, 'unavailable');
 });

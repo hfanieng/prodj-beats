@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" fill="none">
+  <defs>
+    <linearGradient id="background" x2="1600" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#08131c"/><stop offset=".62" stop-color="#15203c"/><stop offset="1" stop-color="#111223"/>
+    </linearGradient>
+    <radialGradient id="stage-light">
+      <stop stop-color="#4076aa" stop-opacity=".65"/><stop offset="1" stop-color="#344b81" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam-mint" x2="0" y2="1">
+      <stop stop-color="#b1ffed" stop-opacity=".72"/><stop offset=".45" stop-color="#5aebd3" stop-opacity=".23"/><stop offset="1" stop-color="#2ac8c7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam-blue" x2="0" y2="1">
+      <stop stop-color="#bbddff" stop-opacity=".8"/><stop offset=".48" stop-color="#6b9fff" stop-opacity=".25"/><stop offset="1" stop-color="#3d70f2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam-violet" x2="0" y2="1">
+      <stop stop-color="#e6c8ff" stop-opacity=".82"/><stop offset=".48" stop-color="#b987fa" stop-opacity=".25"/><stop offset="1" stop-color="#8f55e7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor" x2="0" y2="1">
+      <stop stop-color="#283d59"/><stop offset="1" stop-color="#0a1422"/>
+    </linearGradient>
+    <g id="fixture">
+      <path d="M-15-38h30v14h-30z" fill="#121919" stroke="#7195af"/>
+      <path d="M-28-28H28l8 28-11 13h-50L-36 0z" fill="#131e2d" stroke="#5d819f" stroke-width="2"/>
+      <ellipse cy="10" rx="26" ry="8" fill="currentColor" fill-opacity=".92"/>
+      <ellipse cy="10" rx="16" ry="4" fill="#fff" fill-opacity=".8"/>
+    </g>
+  </defs>
+  <path d="M0 0h1600v900H0z" fill="url(#background)"/>
+  <ellipse cx="955" cy="480" rx="760" ry="490" fill="url(#stage-light)"/>
+  <path d="M198 178h1402M198 261h1402M198 344h1402M198 427h1402M198 510h1402M198 593h1402" stroke="#6b95b6" stroke-opacity=".14"/>
+  <path d="M530 117v495m195-495v495m195-495v495m195-495v495m195-495v495m195-495v495" stroke="#6588af" stroke-opacity=".14"/>
+  <path d="M186 159h1310M186 188h1310M186 159l52 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29 53 29 53-29" stroke="#7296ac" stroke-width="2" stroke-opacity=".72"/>
+  <path d="m377 219 53 14 460 448-289 31Zm355 0 52 15 566 441-275 28Zm521 0 54 3-225 455-267 36Z" fill="url(#beam-mint)"/>
+  <path d="m535 224 54 9 508 451-287 28Zm353 7 53-2 364 474-303-35Zm542-6 55 15-178 440-292-10Z" fill="url(#beam-blue)"/>
+  <path d="m642 226 53-4 139 480-282-22Zm398-5 53 11-68 445-264 25Z" fill="url(#beam-violet)"/>
+  <g stroke-width="2" stroke-opacity=".37">
+    <path d="m403 235 343 444m14-444 447 447m70-448-338 449" stroke="#8fffe7"/>
+    <path d="m564 235 403 450m-52-450 222 450m320-450-312 445" stroke="#8cb7ff"/>
+    <path d="m670 236 28 442m366-439-178 442" stroke="#d7a2ff"/>
+  </g>
+  <use href="#fixture" x="403" y="214" color="#9dffe5"/>
+  <use href="#fixture" x="564" y="214" color="#9bc5ff"/>
+  <use href="#fixture" x="670" y="214" color="#dcadff"/>
+  <use href="#fixture" x="760" y="214" color="#9dffe5"/>
+  <use href="#fixture" x="915" y="214" color="#a6caff"/>
+  <use href="#fixture" x="1064" y="214" color="#dcadff"/>
+  <use href="#fixture" x="1277" y="214" color="#9dffe5"/>
+  <use href="#fixture" x="1457" y="214" color="#a6caff"/>
+  <path d="M589 635h732l279 253H303Z" fill="url(#floor)" stroke="#4b7093" stroke-opacity=".67"/>
+  <path d="M553 667h804M514 704h884M466 747h979M409 799h1090M340 860h1226M682 635 535 888m239-253-72 253m163-253v253m92-253 69 253m23-253 143 253m-51-253 216 253m-124-253 287 253" stroke="#7398bc" stroke-opacity=".24"/>
+  <g fill="#a2ffe1" opacity=".37">
+    <ellipse cx="742" cy="682" rx="83" ry="9"/><ellipse cx="943" cy="684" rx="69" ry="9"/><ellipse cx="1207" cy="687" rx="70" ry="9"/>
+  </g>
+  <g fill="#abc1ff" opacity=".33">
+    <ellipse cx="839" cy="704" rx="62" ry="8"/><ellipse cx="1038" cy="700" rx="63" ry="8"/><ellipse cx="1141" cy="706" rx="75" ry="8"/>
+  </g>
+  <g fill="#080f18" stroke="#527b9b">
+    <path d="m534 646 35-33h47l34 33-11 18h-92Z"/><path d="m1275 646 35-33h47l34 33-11 18h-92Z"/>
+  </g>
+  <path d="M554 648h71m670 0h71" stroke="#91beee" stroke-opacity=".64" stroke-width="2"/>
+</svg>

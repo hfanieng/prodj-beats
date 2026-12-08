@@ -36,6 +36,34 @@ function oscBundle(...elements) {
   })]);
 }
 
+test('the LAN socket reports generic and djay OSC datagrams but records only djay messages', { timeout: 2000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-lan-osc-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const seen = [];
+  const sender = createSocket('udp4');
+  t.after(() => sender.close());
+  const packets = Promise.withResolvers();
+  const generic = Promise.withResolvers();
+  const recorder = await startOscRecorder({ root, address: '0.0.0.0', port: 0,
+    logger: { info() {}, warn: assert.fail, error: assert.fail },
+    onDatagram(address, _ms, djay) {
+      seen.push([address, djay]);
+      if (!djay) generic.resolve();
+      return djay;
+    },
+    onPacket: packets.resolve
+  });
+  t.after(() => recorder.close());
+  const blob = Buffer.from([0, 0, 0, 1, 0xab, 0, 0, 0]);
+  sender.send(message('/external/cue', ',b', blob), recorder.port, '127.0.0.1');
+  await generic.promise;
+  sender.send(floatMessage('/djay/turntable1/playback/beat', 1), recorder.port, '127.0.0.1');
+  const djay = await packets.promise;
+  assert.deepEqual(seen, [['127.0.0.1', false], ['127.0.0.1', true]]);
+  assert.equal(djay[0].address, '/djay/turntable1/playback/beat');
+  assert.doesNotMatch(readFileSync(join(root, '.local', 'djay-osc.ndjson'), 'utf8'), /external\/cue/);
+});
+
 test('one recorder feeds the OSC monitor copy and the Art-Net lighting output', { timeout: 3000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-pilot-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));

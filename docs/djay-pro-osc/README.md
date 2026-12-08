@@ -3,7 +3,8 @@
 ## Einrichtung und Versand
 
 In **djay Pro → Einstellungen → Erweitert** OSC aktivieren. Für den lokalen
-Empfänger in ProDJ Beats `127.0.0.1:10000` eintragen. djay sendet über UDP und
+Empfänger in ProDJ Beats `127.0.0.1:10000` auf demselben Mac oder die LAN-Adresse
+aus **Connections** mit UDP-Port 10000 eintragen. djay sendet über UDP und
 empfängt keine OSC-Befehle. Die Schnittstelle gilt für Mac und Windows. Der
 Empfänger filtert die Nachrichten. Positions- und Pegeldaten laufen laut
 Hersteller mit 60 Hz. Andere Werte kommen bei Änderungen. Die Statuszeile zeigt
@@ -119,13 +120,17 @@ Messgrundlage. Fehlende OSC-Werte bleiben im Eventvertrag optional.
 
 ## OSC-Pilot in ProDJ Beats
 
-In Connections die Quelle djay Pro OSC wählen und danach Decks oder Lighting öffnen. Beide Live-Quellen
-werden parallel beobachtet. Die Auswahl gilt für den jeweiligen Browser-Tab.
+In Connections djay Pro OSC über die Checkbox **Decks**, **Lighting** oder
+beide zuweisen. Connections zeigt die IPs der Absender mit kürzlich empfangenen
+OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Bei mehreren Absendern
+lässt sich der aktive djay-Pro-Absender im Dropdown wechseln. Andere OSC-Geräte
+erscheinen in der Liste, sobald sie an ProDJ Beats senden. Sind OSC-Decks erkannt, kann dort auch ein Führungsdeck für Lighting
+gewählt werden. Die Vorschauquelle gilt im jeweiligen Browser-Tab. Das
+Führungsdeck gilt für den gemeinsamen OSC-Empfänger bis zum Neustart.
 
-In `.env.local` legt `PUBLIC_PRODJ_LIVE_SOURCE` die Quelle des Art-Net-Senders und
-die Vorgabe für direkte Aufrufe ohne Quellenauswahl fest. Für die OSC-Lichtvorschau
-`PUBLIC_PRODJ_DJAY_LEAD_DECK` setzen (`1` bis `4`). Die OSC-Decks sind auch ohne
-Führungsdeck sichtbar. Für Art-Net aus OSC ist das Führungsdeck erforderlich.
+Entwickler können die serverseitige Art-Net-Automatikquelle und den
+Startwert des Führungsdecks in `.env.local` vorgeben. Die folgenden Werte
+sind ein optionales Profil für den OSC-Pilotbetrieb.
 
 ```dotenv
 PUBLIC_PRODJ_LIVE_SOURCE=djay-osc
@@ -140,7 +145,7 @@ Entwicklungsserver läuft, und danach starten.
 npm run dev
 ```
 
-- **djay:** OSC weiterhin an `127.0.0.1:10000` senden. In der Vorschau zeigt
+- **djay:** OSC an `127.0.0.1:10000` oder die passende LAN-Adresse aus **Connections** senden. In der Vorschau zeigt
   die Karte **djay Pro OSC** das manuell eingestellte Führungsdeck. Andere
   Decks bleiben sichtbar, wenn sie einen Track melden.
 - **Deck-Karten:** Basis- und Live-BPM erscheinen getrennt. Die Restzeit
@@ -179,5 +184,6 @@ npm run dev
   gewählten Live-Quelle.
 
 Absolute Track-Beats und vollständige Trackanalysen bleiben für OSC unbekannt.
-Die Showtec-Ausgabe verwendet weiterhin ihren eigenen Schalter
-`ARTNET_SHOWTEC_ENABLED`. Der Pilot ist eine Entwicklungsfunktion.
+Die physische Art-Net-Ausgabe wird separat über die Checkbox **DMX Control**
+in Connections aktiviert.
+Der Pilot ist eine Entwicklungsfunktion.

@@ -48,7 +48,18 @@ export class DjayOscEventSource implements EventSource {
   private nextId = 0;
   private status: SourceStatus = 'connecting';
 
-  constructor(readonly leader: number | null) {}
+  constructor(private currentLeader: number | null) {}
+
+  get leader() { return this.currentLeader; }
+
+  selectLeader(player: number, ms: number) {
+    if (!this.hasTransport(player, ms)) return false;
+    if (player === this.leader) return true;
+    this.currentLeader = player;
+    this.publish({ type: 'master', version: 2, ms, payload: { player: null, beatWithinBar: null,
+      tempo: null, bpm: null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
+    return true;
+  }
 
   subscribe(observer: EventObserver): () => void {
     this.observers.add(observer);
@@ -147,7 +158,8 @@ export class DjayOscEventSource implements EventSource {
     }
   }
 
-  disconnect(): void {
+  disconnect(leader = this.leader): void {
+    this.currentLeader = leader;
     for (const deck of this.decks.values()) clearTimeout(deck.downbeat?.timer);
     this.decks.clear();
     this.retained.clear();

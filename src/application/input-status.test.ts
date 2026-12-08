@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assessInput, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
-import { liveInputConfig, viewSource, viewUrl } from '../domain/live-input';
+import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
 
 function bridge() {
@@ -122,6 +122,36 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   assert.equal(viewSource('?source=invalid', 'djay-osc'), 'djay-osc');
   assert.equal(viewSource('', config.source), 'prodj-link');
   input.close();
+});
+
+test('workspace assignments override legacy links independently and can disable a source', () => {
+  const assigned = '?source=replay&decksSource=djay-osc&lightingSource=off';
+  assert.equal(workspaceSource(assigned, 'decks', 'prodj-link'), 'djay-osc');
+  assert.equal(workspaceSource(assigned, 'lighting', 'prodj-link'), null);
+  assert.equal(workspaceSource('?source=replay&decksSource=djay-osc', 'lighting', 'prodj-link'), 'replay');
+  assert.equal(workspaceSource('?lightingSource=unknown', 'lighting', 'prodj-link'), 'prodj-link');
+});
+
+test('a GUI-selected OSC leader must have current transport and becomes master on a fresh beat', () => {
+  const osc = new DjayOscEventSource(1);
+  const input = new ObservedInput(osc);
+  const beatOn = (player: number, ms: number, beat: number) => osc.accept(Object.entries({
+    'playback/playing': 1, 'playback/time': beat / 2, 'playback/bar': 1, 'playback/beat': beat,
+    'playback/bpm': 120
+  }).map(([field, value]) => ({ address: `/djay/turntable${player}/${field}`, args: [value] })), ms);
+  beatOn(1, 10, 2);
+  beatOn(1, 510, 3);
+  assert.equal(input.snapshot.master?.payload.player, 1);
+  assert.equal(osc.selectLeader(2, 520), false);
+  beatOn(2, 530, 2);
+  assert.equal(osc.selectLeader(2, 540), true);
+  assert.equal(input.snapshot.master?.payload.player, null);
+  beatOn(1, 1010, 4);
+  assert.equal(input.snapshot.master?.payload.player, null);
+  beatOn(2, 1030, 3);
+  assert.equal(input.snapshot.master?.payload.player, 2);
+  input.close();
+  osc.disconnect();
 });
 
 test('overview keeps the announced device per player, including shared IPs and players without beats', () => {
