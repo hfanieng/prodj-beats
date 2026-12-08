@@ -216,7 +216,8 @@ des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
 DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
 Darunter steht die Kennung L1–L4 oder R1–R4. Mittig im Footer steht der
-Tracktitel der aktuellen Tempoquelle. Fehlt der Titel, erscheint ein Gedankenstrich.
+Track der aktuellen Tempoquelle im Format `Interpret | Titel`. Fehlt der
+Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
 Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
 gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
 Der gemeinsame Senderstatus zeigt den Ausgabemodus, die konfigurierte
@@ -479,7 +480,7 @@ für Vorschau und Art-Net nutzen.
 Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
 Die Arbeitsansichten öffnest du über den Header. In Decks findest du
 Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeigt
-den Tracktitel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffnet
+Interpret und Titel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffnet
 **Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
 
@@ -705,8 +706,8 @@ in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
 are off. The spot label (L1–L4 or R1–R4) sits underneath. The centre of the
-footer shows the track title from the current tempo source. A dash indicates
-that the title is unavailable.
+footer shows the current track as `Artist | Title`. If the artist is unavailable,
+it shows the title alone. A dash indicates that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol
 or another Art-Net app to check transmitted channels. The shared sender status
 shows the output mode, the configured automatic source and an active blackout.
@@ -947,7 +948,7 @@ Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.
 Open those workspaces from the header. Decks shows reception and
 available players on the right side of its footer. The Lighting footer shows
-the track title in the centre and the Art-Net sender on the right. **Connections** (`/connections/`) in
+the artist and title in the centre and the Art-Net sender on the right. **Connections** (`/connections/`) in
 the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
 

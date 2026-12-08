@@ -59,10 +59,11 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   if (query === null) return <p role="status">Ansicht wird geladen …</p>;
 
   if (view === 'lighting') {
-    const title = selection ? lightingTempoDeck(snapshot).title : null;
+    const track = selection ? lightingTempoDeck(snapshot) : null;
+    const trackLabel = track?.title && [track.artist, track.title].filter(Boolean).join(' | ');
     return (
       <>
-        {footerTrack && createPortal(<span title={title ?? undefined}>{title ?? '–'}</span>, footerTrack)}
+        {footerTrack && createPortal(<span title={trackLabel ?? undefined}>{trackLabel ?? '–'}</span>, footerTrack)}
         {footer && createPortal(<ArtNetFooterStatus overview={overview} />, footer)}
         <LightingPreview lighting={selection ? snapshot.lighting : undefined} eventMs={snapshot.lastEvent?.ms ?? 0}
           timeScale={selected?.timeScale ?? 1} running={!!selection && (status === 'live' || status === 'replay')}
