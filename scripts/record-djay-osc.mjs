@@ -330,7 +330,7 @@ function formatCue({ from, type, at, lead }, beatAt) {
 
 /** @typedef {{player: number, artist: string, title: string, album?: string | null, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
 /** @typedef {(messages: readonly {address: string, args: readonly unknown[]}[], ms: number, restoredTracks?: readonly RestoredTrack[]) => void} PacketHandler */
-/** @typedef {{ address?: string, acceptSender?: (address: string) => boolean, onDatagram?: (address: string, ms: number, djay: boolean) => boolean }} OscNetwork */
+/** @typedef {{ address?: string, acceptSender?: (address: string) => boolean, onDatagram?: (address: string, ms: number, djay: boolean, transport: boolean) => boolean }} OscNetwork */
 /** @param {OscNetwork & { root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: number }} options */
 export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, address = '127.0.0.1', acceptSender, onDatagram,
   onPacket, onListening, mirrorPort }) {
@@ -409,7 +409,10 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
     }
     if (!messages.length) return;
     const djay = messages.filter(message => message.address.startsWith('/djay/') && !message.types.includes('b'));
-    if (onDatagram?.(remote.address, wallTime, djay.length > 0) === false || !djay.length) return;
+    const hasTransport = djay.some(({ address, args: [value] }) =>
+      /^\/djay\/turntable[1-4]\/playback\/(?:time|beat|bar)$/.test(address) &&
+      Number.isFinite(value) && value >= 0);
+    if (onDatagram?.(remote.address, wallTime, djay.length > 0, hasTransport) === false || !djay.length) return;
     if (remote.address !== recordedSender) {
       beats.close();
       saveTrackCache();

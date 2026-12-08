@@ -46,8 +46,8 @@ test('the LAN socket reports generic and djay OSC datagrams but records only dja
   const generic = Promise.withResolvers();
   const recorder = await startOscRecorder({ root, address: '0.0.0.0', port: 0,
     logger: { info() {}, warn: assert.fail, error: assert.fail },
-    onDatagram(address, _ms, djay) {
-      seen.push([address, djay]);
+    onDatagram(address, _ms, djay, transport) {
+      seen.push([address, djay, transport]);
       if (!djay) generic.resolve();
       return djay;
     },
@@ -59,7 +59,7 @@ test('the LAN socket reports generic and djay OSC datagrams but records only dja
   await generic.promise;
   sender.send(floatMessage('/djay/turntable1/playback/beat', 1), recorder.port, '127.0.0.1');
   const djay = await packets.promise;
-  assert.deepEqual(seen, [['127.0.0.1', false], ['127.0.0.1', true]]);
+  assert.deepEqual(seen, [['127.0.0.1', false, false], ['127.0.0.1', true, true]]);
   assert.equal(djay[0].address, '/djay/turntable1/playback/beat');
   assert.doesNotMatch(readFileSync(join(root, '.local', 'djay-osc.ndjson'), 'utf8'), /external\/cue/);
 });

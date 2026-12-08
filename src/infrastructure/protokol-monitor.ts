@@ -34,6 +34,9 @@ export function protokolMonitor(): Plugin[] {
   let osc: DjayOscEventSource | undefined;
   const oscClients = new Set<() => void>();
   const oscSenders = new OscSenders();
+  function resetOscOnSenderChange(previous: string | null) {
+    if (previous !== oscSenders.selected && previous !== null) osc?.disconnect(liveInputConfig(env).leader);
+  }
   let oscInterfaces = localIPv4();
   const oscEndpoints = () => ['127.0.0.1', ...new Set(oscInterfaces.map(({info}) => info.address))]
     .map(address => `${address}:${DJAY_OSC_PORT}`);
@@ -118,7 +121,7 @@ export function protokolMonitor(): Plugin[] {
           if (command.type === 'djay-osc-sender') {
             const previous = oscSenders.selected;
             if (!oscSenders.select(command.address, Date.now())) return 404;
-            if (previous !== command.address) source.disconnect(input.leader);
+            resetOscOnSenderChange(previous);
             return 204;
           }
           if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
@@ -162,6 +165,9 @@ export function protokolMonitor(): Plugin[] {
       const reported = new Set<string>();
       timer = setInterval(() => {
         const now = Date.now();
+        const previous = oscSenders.selected;
+        oscSenders.expireSelection(now);
+        resetOscOnSenderChange(previous);
         osc?.expire(now);
         if (now >= nextOverview) {
           oscInterfaces = localIPv4();
@@ -219,7 +225,12 @@ export function protokolMonitor(): Plugin[] {
       if (address === '127.0.0.1') return true;
       return oscInterfaces.some(({info}) => info.address === address) || !!interfaceForPeer(address, oscInterfaces);
     },
-    onDatagram: (address, ms, djay) => oscSenders.observe(address, ms, djay),
+    onDatagram: (address, ms, djay, transport) => {
+      const previous = oscSenders.selected;
+      const accepted = oscSenders.observe(address, ms, djay, transport);
+      resetOscOnSenderChange(previous);
+      return accepted;
+    },
     onListening: active => { listening = active; if (!active) osc?.disconnect(); },
     onPacket: (messages, ms, restoredTracks) => osc?.accept(messages, ms, restoredTracks),
     mirrorPort: () => env.PRODJ_DJAY_OSC_MIRROR === 'true' ? 10001 : undefined

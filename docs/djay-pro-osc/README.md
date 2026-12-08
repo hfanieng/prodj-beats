@@ -122,8 +122,10 @@ Messgrundlage. Fehlende OSC-Werte bleiben im Eventvertrag optional.
 
 In Connections djay Pro OSC über die Checkbox **Decks**, **Lighting** oder
 beide zuweisen. Connections zeigt die IPs der Absender mit kürzlich empfangenen
-OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Bei mehreren Absendern
-lässt sich der aktive djay-Pro-Absender im Dropdown wechseln. Andere OSC-Geräte
+OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Liefert er keine
+aktuellen Deck-Transportdaten mehr, kann ein anderer djay-Pro-Absender mit
+Deckdaten automatisch übernehmen. Senden beide weiter Deckdaten, bleibt der
+gewählte Absender aktiv und lässt sich im Dropdown wechseln. Andere OSC-Geräte
 erscheinen in der Liste, sobald sie an ProDJ Beats senden. Die automatische
 Taktwahl übernimmt ein Deck, wenn es als einziges aktuelle Beats liefert.
 Kommen weitere Decks hinzu, bleibt die Taktquelle aktiv, solange sie frische
