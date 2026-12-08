@@ -9,12 +9,12 @@ Regelkopien oder historischen Aufgabenstände in Tool-Anweisungen pflegen.
 
 - Der Nutzer entwickelt in VS Code auf dem Mac Studio. Das integrierte zsh-Terminal ist die zentrale Stelle für Server und Logs.
 - Vor Änderungen Arbeitsverzeichnis, Branch, `git status --short` und den betroffenen Quellcode prüfen. Den vom Nutzer genannten Checkout verwenden; angehängte Worktrees können veraltet sein. Zwischen Aufträgen kann der Nutzer Dateien ändern, committen und pushen; den aktuellen Stand neu lesen.
-- Bestehenden Dev-Server auf Port 4325 und bestehende Bridge auf Port 8787 verwenden. Vor einer Browserprüfung den Status prüfen, keinen zweiten Server starten.
+- Bestehenden Dev-Server auf Port 4325 und bestehenden Pro-DJ-Link-Empfänger auf Port 8787 verwenden. Vor einer Browserprüfung den Status prüfen, keinen zweiten Server starten.
 - Keine eigenen Hintergrundserver, versteckten Prozesse, alternativen Ports, temporären HTTP-Server oder in Dateien umgeleiteten Laufzeitprozesse starten.
-- `npm run dev` (auch `npm start`) ist der gemeinsame Vordergrund-Start für Web-App und Java-Bridge im VS-Code-Terminal; beide Logs bleiben dort sichtbar, `Ctrl+C` beendet beide. Kein zusätzlicher `bridge:run`-Prozess daneben.
-- Dev-Server und Bridge werden vom Nutzer über diesen gemeinsamen Befehl gestartet. Für einen erforderlichen Neustart den konkreten Befehl nennen; laufende Prozesse nur auf ausdrücklichen Auftrag stoppen oder ersetzen.
+- `npm run dev` (auch `npm start`) ist der gemeinsame Vordergrund-Start für Web-App und TypeScript-Empfänger im VS-Code-Terminal. Beide Logs bleiben dort sichtbar, `Ctrl+C` beendet beide. Mit `PRODJ_LINK_INTERFACE` wird der Live-Empfang am angegebenen Ethernet-Interface aktiviert.
+- Dev-Server und Empfänger werden vom Nutzer über diesen gemeinsamen Befehl gestartet. Für einen erforderlichen Neustart den konkreten Befehl nennen; laufende Prozesse nur auf ausdrücklichen Auftrag stoppen oder ersetzen.
 - Der direkte Astro-CLI-Aufruf kann aus Agent-Umgebungen automatisch im Hintergrund landen; der gemeinsame Starter nutzt deshalb die Astro-API im Vordergrund. Deshalb einen Server nicht aus Agent-Tools starten, auch nicht vermeintlich im Vordergrund. Kein `--force`, `--ignore-lock` oder Löschen der Lockdatei als Umgehung.
-- Nach einer Änderung prüfen, ob HMR greift. Vite aktualisiert nur die Web-App; Java-Änderungen erfordern Build und Bridge-Neustart. Nicht behaupten, eine laufende JVM verwende bereits neu kompilierten Code.
+- Nach einer Änderung prüfen, ob HMR greift. Vite aktualisiert nur die Web-App. Änderungen am Empfänger werden nach einem Neustart von `npm run dev` wirksam.
 - Keine Netzwerkadapter, Firewall-, Routing-, Anmelde- oder Systemeinstellungen eigenständig ändern.
 
 - Kleine, konkret prüfbare Schritte im beauftragten Umfang umsetzen. Größere oder fachfremde Verbesserungen als Folgearbeit festhalten; keine großen Refactorings ohne klaren Nutzen.
@@ -37,13 +37,13 @@ das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen
 ## Projekt und Architektur
 
 - KISS/DRY: vorhandene zentrale Flüsse erweitern, keine parallelen Implementierungen oder neuen Frameworks ohne konkreten Bedarf.
-- Astro/Preact rendert die UI. Reine TypeScript-Domain und Application halten Eventvertrag, Session und Zustandswechsel. Java/beat-link bleibt hinter der Bridge-Grenze.
+- Astro/Preact rendert die UI. Reine TypeScript-Domain und Application halten Eventvertrag, Session und Zustandswechsel. Der TypeScript-Empfänger kapselt alphatheta-connect und liefert v2-Ereignisse.
 - Lichtmuster, Timing, Überblendungen und Helligkeit zentral für Live und Replay berechnen, unabhängig von Gerätemikrofonen und eingebauten Musikprogrammen. Ausgabeadapter übersetzen diese Werte und werden nur ausdrücklich aktiviert. Track-Waveforms beschreiben relative Dynamik und erlauben keine Messung des hörbaren Mixer-Ausgangs.
 - Live und Replay verwenden dieselbe EventSource-Schnittstelle, denselben Parser und dieselbe Session. Keine direkte WebSocket-Verarbeitung in UI-Komponenten.
 - Eventvertrag v2 beibehalten: `beatWithinBar` = 1–4, `trackBeat` = absolute 1-basierte Position; unbekannte Werte bleiben `null`. Die Werte niemals austauschen oder schätzen.
 - Tracks über `{ id, player, slot }` zuordnen. Trackwechsel, Entladen und Verbindungsverlust müssen abhängige Daten bereinigen; verspätete fremde Assets dürfen den Zustand nicht überschreiben.
 - Gerätenamen und IP-Adressen aus Geräteankündigungen übernehmen. Logische Player desselben Geräts in der Verbindungsübersicht nach IP zusammenfassen.
-- Web-App: Port 4325, LAN-Zugriff über `http://<LAN-Adresse>:4325/`. Eigenständige Lighting-Ansicht unter `/lighting/`. Replay: `?source=replay`. WebSocket `/events` läuft über den Dev-Proxy zur lokalen Bridge `127.0.0.1:8787`.
+- Web-App: Port 4325, LAN-Zugriff über `http://<LAN-Adresse>:4325/`. Eigenständige Lighting-Ansicht unter `/lighting/`. Replay: `?source=replay`. WebSocket `/events` läuft über den Dev-Proxy zum lokalen Empfänger `127.0.0.1:8787`.
 - Ethernet und WLAN können dasselbe Subnetz bedienen und doppelte Pro-DJ-Link-Pakete verursachen. Beobachtungen benennen; keine Netzwerkumstellung daraus ableiten.
 
 ## Coding und UI/UX
@@ -67,7 +67,7 @@ das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen
 
 ## Prüfung und Git
 
-- Relevante Regressionstests ergänzen. Je nach Änderung `npm test`, `npm run check`, `npm run bridge:test`, `npm run build` und `git diff --check` verwenden.
+- Relevante Regressionstests ergänzen. Je nach Änderung `npm test`, `npm run check`, `npm run build` und `git diff --check` verwenden.
 - Bestehende npm-Kommandos und gezielte Tests zuerst nutzen. Tests müssen Verhalten und relevante Gegenfälle prüfen; bei Fehlern Ursache gegen Quelle und Vertrag prüfen, Erwartungen nicht bloß für grüne Checks lockern. Reine Dokumentationsänderungen durch Inhalts-, Verweis- und Diff-Prüfung absichern.
 - Browserprüfungen am bestehenden Server mit Safari durchführen. Nach Änderungen DOM, sichtbare Werte und Konsole prüfen; einen Reload nur bei Bedarf ausführen.
 - Fixture-/Mock-Erfolg ist kein Hardwarebeleg. Ergebnisse und offene Grenzen präzise benennen, fehlende Metadaten nicht durch erfundene Werte ersetzen.

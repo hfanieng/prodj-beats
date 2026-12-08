@@ -63,7 +63,7 @@ Die künstlerischen Entscheidungen bleiben bei beiden.
   über mehrere Phrasen hinweg bestehen bleiben.
 
 **Heute** liegt der Schwerpunkt auf Live-Daten und Lichtsteuerung. ProDJ Beats
-nutzt [beat-link von Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+nutzt [alphatheta-connect](https://github.com/chrisle/alphatheta-connect)
 für Pro DJ Link und kann alternativ OSC-Daten von djay Pro verarbeiten.
 Die Browseransicht ergänzt vorhandene DJ-Hardware, etwa auf einem Tablet.
 Welche Funktionen bereits geprüft sind, beschreibt der [aktuelle Stand](#aktueller-stand).
@@ -92,7 +92,7 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - Wiedergabestatus, Laufzeit und Restzeit; rote Restzeitanzeige ab 20 Sekunden.
 - BPM, Beat im Takt, absolute Track-Beatposition, übermittelter Mood und musikalische Phrasen.
 - Tempo-Master mit effektivem Tempo, Grund-BPM, Pitch und Sync-Status.
-- Beat-Anzeige 1–4, gemeldete Masterübergaben und On-Air-Kanäle.
+- Beat-Anzeige 1–4 und gemeldete On-Air-Kanäle.
 - Acht virtuelle RGBW-Spots: links und rechts je vier, synchron zum Tempo-Master.
 - Effektive Lighting-Bank mit Herkunft: Player / ProDJ Link oder SQLite-Cache,
   einschließlich ursprünglicher Player-Bank.
@@ -107,6 +107,15 @@ Zustandsverarbeitung. Das synthetische Browser-Replay läuft in Echtzeit über
 32 Beats und zeigt drei Phrasenwechsel; ein Neuladen startet es erneut. Replay
 ermöglicht Entwicklung und Tests ohne DJ-Hardware.
 Unbekannte Werte bleiben als solche erkennbar.
+
+#### TypeScript-Empfang am XDJ-XZ
+
+Beide Decks, Mixer-On-Air, Beats, Beatgrid-Position und Track-Assets wurden im
+TypeScript-Pfad über `/events` beobachtet. Die Hardware-Abnahme für USB 2,
+Cue-Sprünge, Loops, Trackwechsel und Wiederverbindung steht noch aus. Separate
+Mixer-Statusdaten und Masterübergaben bleiben für diesen Empfänger unbekannt.
+Der [Prüfstand in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
+enthält die Messungen und den Beschluss zur Umstellung.
 
 #### Entwicklungsstand · 14. November 2026
 
@@ -306,7 +315,6 @@ und synthetische Regressionstests sind Teil des Projekts.
 
 ```sh
 npm run lighting:import -- /path/to/snapshot/user.db3 /path/to/snapshot/macro.db3
-npm run bridge:build
 npm run lighting:sync -- /path/to/snapshot/master.db /path/to/rekordbox/share
 ```
 
@@ -402,7 +410,7 @@ Standalone-Einstellungen, Presets, Gruppen und Pairing bleiben unberührt.
 ### Lokales Art-Net-Monitoring mit Protokol
 
 Im bestehenden Astro/Vite-Entwicklungsprozess läuft ein einzelner Monitor-Sender.
-Er liest die vorhandene Java-Bridge über `ws://127.0.0.1:8787/events` und verwendet
+Er liest den TypeScript-Empfänger über `ws://127.0.0.1:8787/events` und verwendet
 dieselbe Session und RGBW-Berechnung wie die Vorschau. Ein 30-Hz-Ausgabezyklus tastet
 die Übergänge ab; ausschließlich echte Master-Beats schalten die Muster weiter.
 Browser-Tabs und `?source=replay` steuern diesen Live-Monitor nicht.
@@ -445,23 +453,12 @@ Protokol separat prüfen. Standalone-Einstellungen bleiben unberührt.
 Die Vorschau steuert **keine Hardware** an. Die Anbindung physischer DMX-/Art-Net-
 Ausgabe an die Anwendung, USB-Ausgabe und RB-DMX1-Integration sind noch offen.
 
-### Waveform-Empfangsdiagnose (experimentell)
+### Waveform-Empfang
 
-Die Java-Bridge fordert über den bestehenden beat-link-`WaveformFinder` die
-Detail-Waveform an. Im gemeinsamen Dev-Terminal erscheinen `[waveform]`-Zeilen
-mit Verfügbarkeit, Segmentzahl, Trackdauer und aktueller Positionszuordnung.
-Die Diagnose wird zusätzlich dauerhaft in `apps/bridge/logs/events.jsonl`
-gespeichert (Typ `waveform`, nur Log, keine Weiterleitung an die GUI).
-Die Zuordnung prüft dieselbe Track-Identität `{id, player, slot}` wie die
-Wiedergabeposition. Detaildaten haben 150 Segmente pro Tracksekunde; fehlende
-Positionen und Positionen außerhalb der Waveform bleiben ungültig.
-Pro geladenem Track werden höchstens drei gültige Positionsbeispiele im Abstand
-von mindestens zwei Sekunden protokolliert. Bei Drei-Band-Waveforms wird derzeit
-nur die Positionszuordnung geprüft, kein einzelner Höhenwert ausgegeben.
-Am XDJ-XZ wurde der Empfang und die passende Cache-Positionszuordnung bestätigt.
-Zusätzlich überträgt die Bridge einmal pro Track ein `waveformData`-Ereignis v2
-mit Track-Identität, `sampleMs: 50` und Höhenwerten von 0 bis 31. Die vollständige
-Analyse wird aus dem Cache gelesen, kein laufender Audio-Stream ausgewertet.
+Der TypeScript-Empfänger liest die Detail-Waveform aus den rekordbox-Analysedaten.
+Er überträgt pro geladenem Track ein `waveformData`-Ereignis v2 mit
+Track-Identität, `sampleMs: 50` und Höhenwerten von 0 bis 31. Waveform und
+Position werden über dieselbe Track-Identität `{id, player, slot}` zugeordnet.
 
 Die gemeinsame Live-/Replay-Verarbeitung erzeugt daraus eine positionsabhängige
 Helligkeit: 80 ms Aufhell- und 350 ms Abklingzeit, feste Normalisierung auf die
@@ -474,30 +471,28 @@ vorberechnete Hüllkurve; Tempoänderungen werden über die Positionsfortschreib
 berücksichtigt. Drei-Band-Waveforms sind für diese Helligkeitssteuerung noch nicht
 unterstützt. Diese Werte beschreiben Track-Dynamik, keine Mixer-Ausgangspegel.
 Die Ergänzung startet oder aktiviert keine Hardware-Ausgabe.
-Java-Änderungen werden erst nach einem Neustart von `npm run dev` wirksam.
 
 ### Einrichtung und Start
 
-Voraussetzungen: **Node.js ab 22.12**, **npm ab 9.6.5** und **JDK 21 oder neuer**.
-Für Live-Daten muss der Rechner das ProDJ-Link-Netzwerk der DJ-Hardware erreichen.
-Ein Tablet benötigt Zugriff auf den Rechner, der die Anwendung ausführt.
+Voraussetzungen sind **Node.js ab 22.23.4** und **npm ab 9.6.5**. Für Live-Daten
+muss der Rechner das Pro-DJ-Link-Netzwerk des XDJ-XZ erreichen. Ein Tablet
+benötigt Zugriff auf den Rechner, der die Anwendung ausführt.
 
-```bash
+```sh
 npm ci
-npm run bridge:deps
-npm run dev
+PRODJ_LINK_INTERFACE=en5 npm run dev
 ```
 
-`npm run bridge:deps` lädt die Java-Abhängigkeiten herunter. `npm run dev` baut
-die Bridge und startet **Web-App und Java-Bridge gemeinsam im Vordergrund**.
-Beide Logs erscheinen im selben Terminal; `Ctrl+C` beendet beide Prozesse.
-`npm start` ist gleichwertig. Keinen zusätzlichen Bridge-Prozess daneben starten.
+Ersetze `en5` durch das Ethernet-Interface zum XDJ-XZ. `npm run dev` startet
+Web-App und TypeScript-Empfänger gemeinsam im Vordergrund. Beide Logs
+erscheinen im selben Terminal. `Ctrl+C` beendet beide Prozesse. `npm start`
+ist gleichwertig. Ohne `PRODJ_LINK_INTERFACE` stehen djay OSC und Replay bereit
+und der Pro-DJ-Link-Empfänger wartet ohne Netzwerkbeitritt.
 
-Im gemeinsamen Terminal zeigt die Bridge Position, Mixer, Master, On Air und
-Diagnosen beim ersten Empfang und bei Änderungen. Bei pausierten Decks bleiben
-identische Statusmeldungen still. Beats, Warnungen und Fehler bleiben sichtbar.
-WebSocket und `apps/bridge/logs/events.jsonl` erhalten weiterhin alle Events.
-Die Datei wächst daher auch im Leerlauf, solange Statusmeldungen eintreffen.
+Der Empfänger am XDJ-XZ nutzt die freie Player-ID 3 und liefert Geräte,
+Mixer-On-Air, Deckstatus, Beats, Tempo-Master und Trackdaten über `/events`.
+Position und Track-Assets hängen von den verfügbaren rekordbox-Analysedaten
+ab. Rekordbox-Abfragen verwenden ein natives SQLite-Modul.
 
 Vite empfängt djay-OSC auf `127.0.0.1:10000`, zeigt pro Beat und Deck eine Zeile
 im selben Terminal und schreibt `.local/djay-osc.ndjson` fort. Details stehen bei
@@ -543,7 +538,7 @@ WebSocket-Verbindung an die Bridge weiter. Ein statischer Web-Build allein
 liefert keine Live-Daten; ein Deployment benötigt zusätzlich die laufende Bridge
 und einen entsprechenden WebSocket-Proxy.
 
-Java-Änderungen benötigen einen Neustart von `npm run dev`. Änderungen an der
+Änderungen am Empfänger benötigen einen Neustart von `npm run dev`. Änderungen an der
 Weboberfläche werden während der Entwicklung über HMR aktualisiert. Mehrere
 Netzwerkadapter im selben Subnetz können die Adapterwahl und den Empfang
 beeinflussen; die Bridge protokolliert ihre gewählte Adresse und Playernummer.
@@ -553,13 +548,12 @@ beeinflussen; die Bridge protokolliert ihre gewählte Adresse und Playernummer.
 ```bash
 npm test
 npm run check
-npm run bridge:test
 npm run fixture:replay
 npm run build
 ```
 
 Die Tests prüfen Eventvalidierung, Zustandswechsel, Live-/Replay-Verarbeitung
-und die Java-Bridge. Anonymisierte Hardware-Aufzeichnungen mit dokumentierter
+und den TypeScript-Empfänger. Anonymisierte Hardware-Aufzeichnungen mit dokumentierter
 Herkunft liegen unter [recordings](src/infrastructure/recordings/README.md).
 Diagnosewerte beschreiben beobachteten Empfang seit Verbindung/Geräterückkehr,
 keine garantierte Aktualität. Erfolgreiche Fixtures ersetzen keine Hardwareprüfung.
@@ -587,7 +581,7 @@ in their hands.
   change might accent a transition, or a quiet scene might last several phrases.
 
 **Today** the focus is on live data and lighting. ProDJ Beats uses the
-[beat-link library by Deep Symmetry](https://github.com/Deep-Symmetry/beat-link)
+[alphatheta-connect library](https://github.com/chrisle/alphatheta-connect)
 for Pro DJ Link and can alternatively process OSC data from djay Pro. The
 browser view complements existing DJ hardware, for example on a tablet.
 See [current status](#current-status) for verified capabilities.
@@ -616,7 +610,7 @@ device and loaded track, the interface shows:
 - Playback status, elapsed and remaining time; red remaining time at 20 seconds or less.
 - BPM, beat within the bar, absolute track beat, reported mood and musical phrases.
 - Tempo master with effective tempo, base BPM, pitch and sync status.
-- A 1–4 beat indicator, reported master handoffs and on-air channels.
+- A 1–4 beat indicator and reported on-air channels.
 - Eight virtual RGBW spots: four on each side, synchronised to the tempo master.
 - Effective lighting bank with its origin: player / ProDJ Link or SQLite cache,
   retaining the original player bank.
@@ -630,6 +624,15 @@ Live data and fixture replay share the same event contract and state handling.
 The synthetic browser replay runs 32 beats in real time across three phrase
 transitions; reload to restart. Replay supports development and testing without
 DJ hardware. Unknown values remain visibly unknown.
+
+#### TypeScript reception on the XDJ-XZ
+
+Both decks, mixer On-Air, beats, beat-grid position and track assets were
+observed through the TypeScript `/events` path. Hardware acceptance for USB 2,
+cue jumps, loops, track changes and reconnection remains open. Separate mixer
+status and master handoff data remain unknown for this receiver. The
+[test record in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
+documents the measurements and the decision to switch.
 
 #### Development progress · 14 November 2026
 
@@ -817,7 +820,6 @@ tests are part of the project.
 
 ```sh
 npm run lighting:import -- /path/to/snapshot/user.db3 /path/to/snapshot/macro.db3
-npm run bridge:build
 npm run lighting:sync -- /path/to/snapshot/master.db /path/to/rekordbox/share
 ```
 
@@ -910,7 +912,7 @@ remain untouched.
 ### Local Art-Net monitoring with Protokol
 
 A single monitor sender runs inside the existing Astro/Vite development process.
-It reads the existing Java bridge at `ws://127.0.0.1:8787/events`, reusing the same
+It reads the TypeScript receiver at `ws://127.0.0.1:8787/events`, reusing the same
 session and RGBW calculation as the preview. A 30-Hz output loop samples transitions;
 only real master beats advance patterns. Browser tabs and `?source=replay` do not
 drive this live monitor.
@@ -941,22 +943,12 @@ remain untouched.
 The preview has **no hardware output**. Connecting physical DMX/Art-Net output to
 the application, USB output and RB-DMX1 integration remain future work.
 
-### Waveform reception diagnostics (experimental)
+### Waveform reception
 
-The Java bridge requests detailed waveforms using the existing beat-link
-`WaveformFinder`. The shared development terminal prints `[waveform]` lines with
-availability, segment count, track duration and current position mapping.
-Diagnostics are also persisted in `apps/bridge/logs/events.jsonl` (type
-`waveform`, log-only, not forwarded to the UI).
-Waveform and playback position must match the same `{id, player, slot}` track
-identity. Detail data has 150 segments per track second; missing or out-of-range
-positions remain invalid. Logging is limited to three valid position examples
-per loaded track, at least two seconds apart. For three-band waveforms, only
-position mapping is checked; no single height value is reported yet.
-Waveform reception and matching cached-position mapping have been confirmed on
-an XDJ-XZ. The bridge additionally sends one `waveformData` v2 event per loaded
-track, containing track identity, `sampleMs: 50` and heights from 0 to 31. This
-uses cached track analysis, not a live audio stream.
+The TypeScript receiver reads the detailed waveform from rekordbox analysis.
+It publishes one v2 `waveformData` event per loaded track with the track
+identity, `sampleMs: 50` and heights from 0 to 31. Waveform and position use
+the same `{id, player, slot}` track identity.
 
 Shared live/replay processing derives position-dependent brightness with an
 80 ms attack, 350 ms release, fixed waveform-scale normalization and a peak
@@ -968,30 +960,28 @@ the same precomputed envelope; tempo changes affect position extrapolation.
 Three-band waveforms are not yet supported for brightness modulation. These
 values describe track dynamics, not mixer output levels. This addition does
 not start or enable hardware output.
-Java changes take effect only after restarting `npm run dev`.
 
 ### Setup and start
 
-Requirements: **Node.js 22.12 or newer**, **npm 9.6.5 or newer**, and **JDK 21 or
-newer**. For live data, the computer must reach the hardware's ProDJ Link
-network. A tablet must be able to access the computer running the application.
+Requirements are **Node.js 22.23.4 or newer** and **npm 9.6.5 or newer**. For live
+data, the computer must reach the XDJ-XZ Pro DJ Link network. A tablet must be
+able to access the computer running the application.
 
-```bash
+```sh
 npm ci
-npm run bridge:deps
-npm run dev
+PRODJ_LINK_INTERFACE=en5 npm run dev
 ```
 
-`npm run bridge:deps` downloads the Java dependencies. `npm run dev` builds the
-bridge and runs **the web app and Java bridge together in the foreground**.
-Both logs stay in the same terminal; `Ctrl+C` stops both processes. `npm start`
-is equivalent. Do not run a separate bridge alongside this command.
+Replace `en5` with the Ethernet interface connected to the XDJ-XZ. `npm run dev`
+runs the web app and TypeScript receiver together in the foreground. Both log
+to the same terminal. `Ctrl+C` stops both processes. `npm start` is equivalent.
+Without `PRODJ_LINK_INTERFACE`, djay OSC and replay are available and the
+Pro DJ Link receiver stays off the DJ network.
 
-In the shared terminal, the bridge prints position, mixer, master, on-air and
-diagnostic updates on first receipt and when they change. Repeated idle updates
-stay silent. Beats, warnings and errors remain visible. The WebSocket and
-`apps/bridge/logs/events.jsonl` still receive every event, so the file continues
-to grow while idle status updates arrive.
+The XDJ-XZ receiver uses free player ID 3 and publishes devices, mixer On-Air,
+deck status, beats, tempo master and track data through `/events`. Position
+and track assets depend on available rekordbox analysis. Rekordbox lookups
+use a native SQLite module.
 
 Vite receives djay OSC on `127.0.0.1:10000`, logs one line per beat and deck in
 the same terminal and appends all decoded messages to `.local/djay-osc.ndjson`. See the
@@ -1031,7 +1021,7 @@ connects through `/events`, which the development server proxies to the bridge
 over WebSocket. A static web build alone cannot provide live data: deployment
 also requires the running bridge and a corresponding WebSocket proxy.
 
-Java changes require restarting `npm run dev`; web UI changes use HMR during
+Receiver changes require restarting `npm run dev`; web UI changes use HMR during
 development. Multiple network adapters on the same subnet can affect adapter
 selection and reception. The bridge logs its selected address and player number.
 
@@ -1040,13 +1030,12 @@ selection and reception. The bridge logs its selected address and player number.
 ```bash
 npm test
 npm run check
-npm run bridge:test
 npm run fixture:replay
 npm run build
 ```
 
 Tests cover event validation, state transitions, shared live/replay handling and
-the Java bridge. Anonymized hardware recordings and their provenance are documented
+the TypeScript receiver. Anonymized hardware recordings and their provenance are documented
 in [recordings](src/infrastructure/recordings/README.md). Diagnostics describe
 observed reception since connection/device return, not guaranteed freshness.
 Passing fixtures do not replace hardware verification.
@@ -1056,14 +1045,14 @@ See [AGENTS.md](AGENTS.md) and
 ## Architektur / Architecture
 
 ```text
-ProDJ Link → Java / beat-link → WebSocket events v2
-                                     ↓
+ProDJ Link → TypeScript / alphatheta-connect → WebSocket events v2
+                                                      ↓
 Fixture replay → shared parser and session → Astro / Preact UI
 ```
 
 | Bereich / Area | Aufgabe / Responsibility |
 | --- | --- |
-| `apps/bridge/` | Java-Adapter und WebSocket-Ereignisse / Java adapter and WebSocket events |
+| `scripts/prodj-link-receiver.ts` | TypeScript-Empfänger und WebSocket-Ereignisse / TypeScript receiver and WebSocket events |
 | `src/domain/` | Eventvertrag und Fachmodelle / Event contract and domain models |
 | `src/application/` | Gemeinsame Session und Zustandswechsel / Shared session and state transitions |
 | `src/infrastructure/` | Live-Transport und Replay / Live transport and replay |
@@ -1089,7 +1078,9 @@ knowledge shared by the DJ and developer communities. Thank you to the people
 and projects that make this work possible and inspire its development.
 
 - [Deep Symmetry / beat-link](https://github.com/Deep-Symmetry/beat-link) –
-  die Java-Bibliothek unserer Bridge / the Java library powering our bridge.
+  Java-Referenz für den Hardwarevergleich / Java reference for hardware comparison.
+- [chrisle / alphatheta-connect](https://github.com/chrisle/alphatheta-connect) –
+  TypeScript-Empfang für Pro DJ Link / TypeScript reception for Pro DJ Link.
 - [DJ Link Ecosystem Analysis](https://djl-analysis.deepsymmetry.org/) –
   öffentliche Protokollanalyse / public protocol research.
 - [chrisle / rbxport](https://github.com/chrisle/rbxport) –

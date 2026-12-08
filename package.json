@@ -10,10 +10,6 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "bridge:deps": "node scripts/bridge-deps.mjs",
-    "bridge:build": "node scripts/bridge-build.mjs",
-    "bridge:test": "npm run bridge:build && node scripts/bridge-test.mjs",
-    "bridge:run": "node scripts/bridge-run.mjs",
     "test": "node --test --import tsx src/**/*.test.ts scripts/*.test.mjs",
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
@@ -27,8 +23,20 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@types/node": "^22.15.30",
+    "@types/ws": "^8.18.1",
+    "alphatheta-connect": "0.28.5",
     "astro": "^7.4.13",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "ws": "^8.23.1"
+  },
+  "overrides": {
+    "alphatheta-connect": {
+      "metadata-connect": "1.2.2",
+      "onelibrary-connect": "1.1.6"
+    }
+  },
+  "allowScripts": {
+    "better-sqlite3-multiple-ciphers": true
   }
 }

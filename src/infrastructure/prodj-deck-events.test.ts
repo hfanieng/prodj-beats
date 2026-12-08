@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
+import test from 'node:test';
+import alphatheta, { type CDJStatus } from 'alphatheta-connect';
+import { ProDjLinkSession } from '../application/session';
+import type { ProDjLinkEvent } from '../domain/events';
+import { decodeProdjBeat, ProdjDeckEvents, type TrackAssets } from './prodj-deck-events';
+import { separateSongStructure } from './prodj-extended-analysis';
+import { waveformPeaks } from './prodj-track-assets';
+
+const status: CDJStatus.State = { deviceId: 1, trackId: 7, trackDeviceId: 1,
+  trackSlot: alphatheta.MediaSlot.SD, trackType: alphatheta.TrackType.RB,
+  playState: alphatheta.CDJStatus.PlayState.Playing, isOnAir: true, isSync: false, isBpmSync: false,
+  isMaster: true, isEmergencyMode: false, trackBPM: 120, effectivePitch: 0, sliderPitch: 0,
+  beatInMeasure: 4, beatsUntilCue: null, beat: 4, deviceType: 31, packetNum: 1 };
+
+function fixture(lookup: (input: CDJStatus.State) => Promise<TrackAssets | null> = async () => null) {
+  const session = new ProDjLinkSession();
+  const events: ProDjLinkEvent[] = [];
+  const source = new ProdjDeckEvents(event => { session.applyRaw(event); events.push(event); }, lookup);
+  return { source, events, deck: () => session.snapshot().decks.find(deck => deck.player === 1)! };
+}
+
+test('correlates the beat impulse with the following status without advancing an unknown track beat', () => {
+  const { source, deck } = fixture();
+  source.status(status, 100);
+  const packet = Buffer.alloc(96);
+  packet.write('Qspt1WmJOL');
+  packet[0x0a] = 0x28;
+  packet[0x21] = 1;
+  packet.writeUIntBE(0x100000, 0x55, 3);
+  packet.writeUInt16BE(12000, 0x5a);
+  packet[0x5c] = 1;
+  const beat = decodeProdjBeat(packet)!;
+  assert.deepEqual(beat, { player: 1, withinBar: 1, tempo: 120 });
+  source.beat(beat, 110);
+  assert.equal(deck().beat, null);
+  source.status({ ...status, beatInMeasure: 1, beat: 5 }, 180);
+  assert.equal(deck().beat?.beatWithinBar, 1);
+  assert.equal(deck().beat?.trackBeat, 5);
+  source.beat({ ...beat, withinBar: 2 }, 600);
+  source.tick(780);
+  assert.equal(deck().beat?.beatWithinBar, 2);
+  assert.equal(deck().beat?.trackBeat, null);
+  source.status({ ...status, beatInMeasure: 4, beat: 9 }, 820);
+  source.beat({ ...beat, withinBar: 1 }, 830);
+  source.status({ ...status, trackId: 8, beatInMeasure: 1, beat: 1 }, 850);
+  assert.equal(deck().track?.source.id, 8);
+  assert.equal(deck().beat, null);
+});
+
+test('discards late assets and uses the matching grid for a reported backward beat change', async () => {
+  let finishOld!: (assets: TrackAssets) => void;
+  const old = new Promise<TrackAssets>(resolve => { finishOld = resolve; });
+  const matching: TrackAssets = { metadata: { title: 'Current', cues: [] }, grid: [
+    { offset: 100, bpm: 120, count: 1 }, { offset: 600, bpm: 120, count: 2 }
+  ] };
+  const { source, events, deck } = fixture(input => input.trackId === 7 ? old : Promise.resolve(matching));
+  const now = Date.now();
+  source.status(status, now);
+  source.status({ ...status, trackId: 8, beat: 2, beatInMeasure: 2 }, now + 1);
+  finishOld({ metadata: { title: 'Old', cues: [] }, grid: null, jpg: 'stale' });
+  await setImmediate();
+  assert.equal(deck().track?.title, 'Current');
+  assert.equal(deck().track?.source.slot, 'SD_SLOT');
+  assert.equal(deck().positionMs, 600);
+  assert.equal(events.some(event => event.type === 'art'), false);
+  source.status({ ...status, trackId: 8, beat: 1, beatInMeasure: 1 }, Date.now() + 2);
+  assert.equal(deck().positionMs, 100);
+  source.tick(Date.now() + 5100);
+  assert.equal(deck().positionMs, null);
+  assert.equal(deck().track, null);
+  assert.equal(source.statuses().length, 0);
+});
+
+test('converts 150 waveform frames per second to the existing peak envelope', () => {
+  const frames = Array.from({ length: 16 }, (_, height) => ({ height, color: [0, 0, 0] as [number, number, number] }));
+  assert.deepEqual(waveformPeaks(frames), { sampleMs: 50, heights: [7, 14, 15] });
+  assert.equal(waveformPeaks([]), undefined);
+});
+
+test('reads nested XDJ-XZ song structure and retains the other EXT tags for the library parser', () => {
+  const phrase = Buffer.alloc(32 + 2 * 24);
+  phrase.write('PSSI');
+  phrase.writeUInt32BE(32, 4);
+  phrase.writeUInt32BE(phrase.length, 8);
+  phrase.writeUInt32BE(24, 12);
+  phrase.writeUInt16BE(2, 16);
+  phrase.writeUInt16BE(2, 18);
+  phrase.writeUInt16BE(17, 26);
+  phrase[30] = 4;
+  phrase.writeUInt16BE(1, 34);
+  phrase.writeUInt16BE(1, 36);
+  phrase.writeUInt16BE(9, 58);
+  phrase.writeUInt16BE(9, 60);
+  const waveform = Buffer.alloc(24);
+  waveform.write('PWV5');
+  waveform.writeUInt32BE(24, 4);
+  waveform.writeUInt32BE(24, 8);
+  const header = Buffer.alloc(28);
+  header.write('PMAI');
+  header.writeUInt32BE(28, 4);
+  header.writeUInt32BE(header.length + phrase.length + waveform.length, 8);
+  const input = Buffer.concat([header, waveform, phrase]);
+  const { remainder, structure } = separateSongStructure(input);
+  assert.deepEqual(structure, { mood: 'mid', bank: 'subtle', phrases: [
+    { startBeat: 1, beats: 8, kind: 'intro' }, { startBeat: 9, beats: 8, kind: 'chorus' }
+  ] });
+  assert.equal(remainder.readUInt32BE(8), remainder.length);
+  assert.deepEqual(remainder.subarray(28), waveform);
+  assert.equal(separateSongStructure(input.subarray(0, -1)).structure, undefined);
+});
