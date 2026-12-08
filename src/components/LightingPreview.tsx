@@ -4,8 +4,7 @@ import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domai
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import type { DjayLightingInput, LightingOutputStatus } from '../domain/lighting-output-status';
 import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
-import type { InputOverview } from '../application/input-status';
-import { sourceNames, type ViewSource } from '../domain/live-input';
+import type { ViewSource } from '../domain/live-input';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
 const channels = [
@@ -14,8 +13,9 @@ const channels = [
   { name: 'Blau', color: '#478aff' },
   { name: 'Warmweiß', color: '#ffedd3' }
 ];
+const darkSpot: Rgbw16 = [0, 0, 0, 0];
 
-function SpotLens({ address, values }: { address?: number; values: Rgbw16 }) {
+function SpotLens({ address, values }: { address: number; values: Rgbw16 }) {
   const { center, levels } = apeLabsSpotPreview(values);
   return (
     <span class="lighting-lens" style={{ '--spot-color': `rgb(${center.join(',')})` }} aria-hidden="true">
@@ -41,7 +41,7 @@ function SpotLens({ address, values }: { address?: number; values: Rgbw16 }) {
           ))}
         </g>
       </svg>
-      <span class="lighting-center">{address ?? '–'}</span>
+      <span class="lighting-center">{address}</span>
     </span>
   );
 }
@@ -67,7 +67,7 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
   );
 }
 
-export default function LightingPreview({ lighting, eventMs, timeScale, running, selection, overview, tempoDeck }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null; overview: InputOverview | null; tempoDeck: { player: number | null; title: string | null } }) {
+export default function LightingPreview({ lighting, eventMs, timeScale, running, selection }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null }) {
   const [time, setTime] = useState(eventMs);
   const [output, setOutput] = useState<LightingOutputStatus | null>(null);
   useEffect(() => {
@@ -84,59 +84,29 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
   const rendered = lighting && lightingFrame(lighting, now);
-  const readiness = !selection || selection === 'replay' ? null : overview?.inputs[selection];
-  const synced = lighting?.status === 'synced' && (selection === 'replay' || !import.meta.env.DEV || readiness?.lighting === 'ready');
-  const { player, title } = tempoDeck;
-  const tempoPlayer = player ?? readiness?.leader ?? null;
-  const tempoSource = !selection ? '–' : selection === 'djay-osc' ? (tempoPlayer === null ? 'Kein Führungsdeck konfiguriert' : `Deck ${tempoPlayer}`)
-    : tempoPlayer !== null ? `Player ${tempoPlayer}` : 'Warte auf Tempo-Master';
-  const label = !selection ? 'Keine Quelle ausgewählt' : synced ? 'Synchronisiert'
-    : readiness?.lighting === 'paused' || lighting?.status === 'paused' ? 'Pausiert'
-    : readiness?.lighting === 'stale' ? 'Keine aktuellen Beats'
-    : readiness?.lighting === 'no-leader' ? 'Warte auf Tempoquelle' : 'Warte auf Beats';
-  const pattern = { fan: 'Fanning', groups: 'Group exchange', all: 'All spots', wash: 'Soft wash', buildup: 'Buildup' }[lighting?.pattern ?? 'fan'];
   return (
-    <div class="lighting-layout">
-      <section class="deck-card lighting-panel" aria-labelledby="lighting-heading">
-        <h2 id="lighting-heading" class="sr-only">Spots</h2>
-        <div class="lighting-rig">
-          {(['left', 'right'] as const).map(side => (
-            <div class="lighting-bank" key={side} role="group" aria-label={`${side === 'left' ? 'Left' : 'Right'} RGBW-Spots`}>
-              <h3>{side === 'left' ? 'Left' : 'Right'}</h3>
-              <div class="lighting-spots">{rendered?.spots.filter(spot => spot.side === side).map(spot => {
-                const address = MONITOR_PATCH.find(fixture => fixture.id === spot.id)?.startAddress;
-                const values = apeLabsPreviewValues(spot);
-                const active = channels.filter((_, index) => values[index]! > 0).map(channel => channel.name);
-                return (
-                  <div class="lighting-spot" key={spot.id} data-spot={spot.id} data-lit={active.length ? 'true' : 'false'}>
-                    <SpotLens address={address} values={values} />
-                    <span>{spot.id}<span class="sr-only">, DMX-Startadresse {address ?? 'unbekannt'}, {channels.map((channel, index) => `${channel.name} ${Math.round(values[index]! / 65535 * 100)} Prozent`).join(', ')}</span></span>
+    <section class="deck-card lighting-panel" aria-labelledby="lighting-heading">
+      <h2 id="lighting-heading" class="sr-only">Spots</h2>
+      <div class="lighting-rig">
+        {Object.entries({ L: 'Left', R: 'Right' }).map(([prefix, side]) => (
+          <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
+            <h3>{side}</h3>
+            <div class="lighting-spots">{MONITOR_PATCH.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => {
+              const spot = rendered?.spots.find(spot => spot.id === id);
+              const values = spot ? apeLabsPreviewValues(spot) : darkSpot;
+              return (
+                <div class="lighting-spot" key={id} data-spot={id} data-lit={values.some(value => value > 0) ? 'true' : 'false'}>
+                  <SpotLens address={startAddress} values={values} />
+                  <span>{id}<span class="sr-only">, DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(values[index]! / 65535 * 100)} Prozent`).join(', ')}</span></span>
                 </div>
-                );
-              })}</div>
-            </div>
-          ))}
-        </div>
-        {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
-        {selection === 'djay-osc' && <DjayLightingReadout input={output?.djayInput} />}
-      </section>
-      <aside class="deck-card lighting-diagnostics" aria-label="Lighting-Diagnose">
-        <section>
-          <header>
-            <h2>Analyse</h2>
-            <span class={`status ${synced ? 'status--active' : ''}`} role="status">{label}</span>
-          </header>
-          <dl>
-            <div><dt>Vorschau</dt><dd>{selection ? sourceNames[selection] : '–'}</dd></div>
-            <div><dt>Track</dt><dd>{title ?? '–'}</dd></div>
-            <div><dt>Tempoquelle</dt><dd>{tempoSource}</dd></div>
-            <div><dt>Tempo</dt><dd>{lighting?.tempo == null ? 'Unbekannt' : `${lighting.tempo.toFixed(2)} BPM`}</dd></div>
-            <div><dt>Phrase</dt><dd>{lighting?.phrase ?? 'Default palette'}</dd></div>
-            <div><dt>Muster</dt><dd>{pattern}</dd></div>
-          </dl>
-        </section>
-      </aside>
-    </div>
+              );
+            })}</div>
+          </div>
+        ))}
+      </div>
+      {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
+      {selection === 'djay-osc' && <DjayLightingReadout input={output?.djayInput} />}
+    </section>
   );
 }
 

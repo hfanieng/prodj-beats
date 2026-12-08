@@ -25,6 +25,7 @@ interface Deck {
   sectionChangedAt?: number;
   peak?: number;
   last?: Sample;
+  lastBeatMs?: number;
   lastTransportMs?: number;
   observedSections?: ObservedSongSection[];
   downbeat?: Downbeat;
@@ -32,6 +33,7 @@ interface Deck {
 
 const cueWindowMs = 40;
 const signalTimeoutMs = 1500;
+const beatTimeoutMs = 2000;
 const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
@@ -48,17 +50,37 @@ export class DjayOscEventSource implements EventSource {
   private nextId = 0;
   private status: SourceStatus = 'connecting';
 
-  constructor(private currentLeader: number | null) {}
+  private autoLeader: number | null = null;
 
-  get leader() { return this.currentLeader; }
+  constructor(private manualLeader: number | null) {}
 
-  selectLeader(player: number, ms: number) {
-    if (!this.hasTransport(player, ms)) return false;
-    if (player === this.leader) return true;
-    this.currentLeader = player;
+  get leader() { return this.manualLeader ?? this.autoLeader; }
+  get leaderOverride() { return this.manualLeader; }
+
+  selectLeader(player: number | null, ms: number) {
+    if (player !== null && !this.hasTransport(player, ms)) return false;
+    const previous = this.leader;
+    this.manualLeader = player;
+    // On returning to automatic mode, keep the current deck if its beat is still fresh.
+    this.autoLeader = player === null ? previous : null;
+    this.updateLeader(ms, previous);
+    return true;
+  }
+
+  private updateLeader(ms: number, previous = this.leader) {
+    if (this.manualLeader === null && !this.hasFreshBeat(this.autoLeader, ms)) {
+      const candidates = [...this.decks.keys()].filter(player => this.hasFreshBeat(player, ms));
+      this.autoLeader = candidates.length === 1 ? candidates[0]! : null;
+    }
+    if (this.leader === previous) return;
     this.publish({ type: 'master', version: 2, ms, payload: { player: null, beatWithinBar: null,
       tempo: null, bpm: null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
-    return true;
+  }
+
+  private hasFreshBeat(player: number | null, ms: number) {
+    if (player === null || !this.hasTransport(player, ms)) return false;
+    const beat = this.decks.get(player)?.lastBeatMs;
+    return beat !== undefined && ms - beat < beatTimeoutMs;
   }
 
   subscribe(observer: EventObserver): () => void {
@@ -107,16 +129,21 @@ export class DjayOscEventSource implements EventSource {
       updates.set(player, fields);
     }
     if (!updates.size && crossfader === undefined && !lineFaders.size) return;
-    this.expire(ms);
+    this.expireDecks(ms);
     if (crossfader !== undefined) this.crossfader = crossfader;
     for (const [player, value] of lineFaders) this.lineFaders.set(player, value);
     this.lastPacket = ms;
     this.setStatus('live');
+    const pendingBeats: (() => void)[] = [];
     for (const [player, fields] of updates) {
       const meter = number(fields.get('meter'));
       if (meter !== null) this.levels.set(player, { db: meter, ms });
-      this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
+      const publishBeat = this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
+      if (publishBeat) pendingBeats.push(publishBeat);
     }
+    // Evaluate the whole bundle before assigning a tempo source to a beat.
+    this.updateLeader(ms);
+    for (const publishBeat of pendingBeats) publishBeat();
   }
 
   hasTransport(player: number, now: number): boolean {
@@ -147,6 +174,11 @@ export class DjayOscEventSource implements EventSource {
   }
 
   expire(now: number): void {
+    this.expireDecks(now);
+    this.updateLeader(now);
+  }
+
+  private expireDecks(now: number): void {
     if (this.lastPacket !== undefined && now - this.lastPacket >= signalTimeoutMs) {
       this.disconnect();
       return;
@@ -158,8 +190,9 @@ export class DjayOscEventSource implements EventSource {
     }
   }
 
-  disconnect(leader = this.leader): void {
-    this.currentLeader = leader;
+  disconnect(leader = this.manualLeader): void {
+    this.manualLeader = leader;
+    this.autoLeader = null;
     for (const deck of this.decks.values()) clearTimeout(deck.downbeat?.timer);
     this.decks.clear();
     this.retained.clear();
@@ -222,6 +255,7 @@ export class DjayOscEventSource implements EventSource {
     if (seek || deck.playing === false) {
       this.cancelDownbeat(deck);
       deck.sectionChangedAt = deck.peak = undefined;
+      deck.lastBeatMs = undefined;
     }
     if (fields.has('playback/segment/type')) {
       const section = label(fields.get('playback/segment/type'));
@@ -284,16 +318,18 @@ export class DjayOscEventSource implements EventSource {
     // Samples in the boundary packet belong to the new beat.
     if (deck.playing === true && deck.last && meter !== null) deck.peak = Math.max(deck.peak ?? meter, meter);
     if (!boundary || deck.playing !== true) return;
+    deck.lastBeatMs = ms;
 
-    if (sample.beat !== 1) {
+    return () => {
       this.finishDownbeat(player, deck);
-      this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null, previousBeatPeakDb);
-      return;
-    }
-    this.finishDownbeat(player, deck);
-    deck.downbeat = { sample, section: deck.section ?? null, next: deck.next ?? null, peak: previousBeatPeakDb,
-      cueOffset: this.cueOffset(deck, sample.ms),
-      timer: setTimeout(() => this.finishDownbeat(player, deck), cueWindowMs + 1) };
+      if (sample.beat !== 1) {
+        this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null, previousBeatPeakDb);
+        return;
+      }
+      deck.downbeat = { sample, section: deck.section ?? null, next: deck.next ?? null, peak: previousBeatPeakDb,
+        cueOffset: this.cueOffset(deck, sample.ms),
+        timer: setTimeout(() => this.finishDownbeat(player, deck), cueWindowMs + 1) };
+    };
   }
 
   private source(player: number, deck: Deck) { return { id: deck.id!, player, slot: 'djay-osc' }; }

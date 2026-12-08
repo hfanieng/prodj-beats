@@ -44,7 +44,7 @@ export function protokolMonitor(): Plugin[] {
     async configureServer(server) {
       const input = liveInputConfig(env);
       const source = osc = new DjayOscEventSource(input.leader);
-      server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'unset'}`);
+      server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
@@ -140,6 +140,7 @@ export function protokolMonitor(): Plugin[] {
         const { mode, blackout } = control.snapshot();
         return {
           sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
+          leaderOverride: source.leaderOverride,
           target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
           discovery: discovery?.status(now) ?? null,
           oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },

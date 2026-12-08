@@ -64,8 +64,8 @@ export default function ConnectionsOverview() {
   }
 
   const selectableDevices = devices.filter(device => device.address);
-  const oscSelection = !osc?.connected ? '' : currentOscDecks.some(deck => deck.player === overview?.leader)
-    ? String(overview?.leader) : activeSender ? `sender:${activeSender.address}` : 'djay-osc';
+  const manualLeader = overview?.leaderOverride ?? null;
+  const oscSelection = manualLeader === null ? 'auto' : String(manualLeader);
 
   async function chooseOsc(value: string) {
     if (!value) return;
@@ -73,7 +73,7 @@ export default function ConnectionsOverview() {
     setOscPending(true);
     try {
       if (value.startsWith('sender:')) await selectConnection({ type: 'djay-osc-sender', address: value.slice(7) });
-      else if (value !== 'djay-osc') await selectConnection({ type: 'djay-osc-leader', player: Number(value) });
+      else await selectConnection({ type: 'djay-osc-leader', player: value === 'auto' ? null : Number(value) });
     } catch (reason) { setOscError((reason as Error).message); }
     finally { setOscPending(false); }
   }
@@ -114,11 +114,13 @@ export default function ConnectionsOverview() {
         <select id="connection-osc" value={osc?.connected ? oscSelection : ''}
           disabled={!osc?.connected || oscPending} onChange={event => void chooseOsc(event.currentTarget.value)}>
           <option value="" disabled>{osc?.connected ? 'Verbindung auswählen' : 'Kein OSC-Empfänger verfügbar'}</option>
-          {osc?.connected && <option value="djay-osc">djay Pro OSC</option>}
+          {osc?.connected && <option value="auto">Automatische Taktwahl{activeSender ? ` · ${activeSender.address}` : ''}</option>}
           {djaySenders.map(sender => <option key={sender.address} value={`sender:${sender.address}`}>
             djay Pro · {sender.address}
           </option>)}
           {currentOscDecks.map(deck => <option key={deck.player} value={deck.player}>Deck {deck.player} als Führungsdeck</option>)}
+          {manualLeader !== null && !currentOscDecks.some(deck => deck.player === manualLeader) &&
+            <option value={manualLeader}>Deck {manualLeader} als Führungsdeck (offline)</option>}
         </select>
         <WorkspaceAssignments source="djay-osc" assigned={assigned} onChange={assign} disabled={!osc?.connected || oscPending} />
       </div>

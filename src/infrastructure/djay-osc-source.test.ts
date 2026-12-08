@@ -64,10 +64,69 @@ test('restores both deck cards from matched cache entries and replaces stale met
   stop();
 });
 
-test('requires a manual lead deck when enabling OSC', () => {
+test('enables automatic OSC tempo selection unless a lead deck is configured', () => {
   assert.deepEqual(liveInputConfig({}), { source: 'prodj-link', leader: null });
+  assert.deepEqual(liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc' }), { source: 'djay-osc', leader: null });
   assert.deepEqual(liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc', PUBLIC_PRODJ_DJAY_LEAD_DECK: '4' }), { source: 'djay-osc', leader: 4 });
-  assert.throws(() => liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc' }), /deck from 1 to 4/);
+  assert.throws(() => liveInputConfig({ PUBLIC_PRODJ_LIVE_SOURCE: 'djay-osc', PUBLIC_PRODJ_DJAY_LEAD_DECK: '5' }), /deck from 1 to 4/);
+});
+
+test('keeps the automatic tempo source through a mix and hands off on pause or signal loss', () => {
+  const source = new DjayOscEventSource(null);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  for (const player of [1, 2]) {
+    send(source, player, 1000, { 'playback/playing': 1, 'playback/bar': 1,
+      'playback/beat': 1, 'playback/time': 0, 'playback/bpm': 120 });
+  }
+  beat(source, 1, 1500, 1, 2, 0.5);
+  assert.equal(session.snapshot().master?.payload.player, 1);
+  beat(source, 2, 1510, 1, 2, 0.5);
+  assert.equal(source.leader, 1);
+  assert.equal(session.snapshot().master?.payload.player, 1);
+
+  send(source, 1, 1600, { 'playback/playing': 0 });
+  assert.equal(source.leader, 2);
+  assert.equal(session.snapshot().master?.payload.player, null);
+  beat(source, 2, 2010, 1, 3, 1);
+  assert.equal(session.snapshot().lighting.player, 2);
+
+  send(source, 1, 2100, { 'playback/playing': 1 });
+  beat(source, 1, 2500, 1, 3, 1);
+  beat(source, 1, 3000, 1, 4, 1.5);
+  assert.equal(source.leader, 2);
+  source.expire(3510);
+  assert.equal(source.leader, 1);
+  assert.equal(session.snapshot().master?.payload.player, null);
+  source.expire(4500);
+  assert.equal(source.leader, null);
+  assert.equal(session.snapshot().master, null);
+  stop();
+});
+
+test('waits with two simultaneous candidates and supports a manual override followed by automatic mode', () => {
+  const source = new DjayOscEventSource(null);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  const bundle = (count: number, ms: number) => source.accept([1, 2].flatMap(player =>
+    Object.entries({ playing: 1, bar: 1, beat: count, time: (count - 1) / 2, bpm: 120 })
+      .map(([field, value]) => ({ address: `/djay/turntable${player}/playback/${field}`, args: [value] }))), ms);
+  bundle(1, 1000);
+  bundle(2, 1500);
+  assert.equal(source.leader, null);
+  assert.equal(session.snapshot().master, null);
+
+  assert.equal(source.selectLeader(2, 1510), true);
+  assert.equal(source.leaderOverride, 2);
+  bundle(3, 2000);
+  assert.equal(session.snapshot().master?.payload.player, 2);
+  assert.equal(source.selectLeader(null, 2010), true);
+  assert.equal(source.leaderOverride, null);
+  bundle(4, 2500);
+  assert.equal(session.snapshot().master?.payload.player, 2);
+  source.disconnect();
+  assert.equal(source.leader, null);
+  stop();
 });
 
 test('lighting readout reports live deck levels, the mixer and Deck 1 sections independently of beats', () => {

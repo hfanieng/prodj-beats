@@ -27,6 +27,7 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   const [status, setStatus] = useState<SourceStatus>('connecting');
   const [query, setQuery] = useState<string | null>(null);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const [footerTrack, setFooterTrack] = useState<HTMLElement | null>(null);
   const [djayInput, setDjayInput] = useState<DjayLightingInput>();
 
   const overview = useInputOverview();
@@ -34,6 +35,7 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   useEffect(() => {
     setQuery(window.location.search);
     setFooter(document.getElementById('view-footer-status'));
+    setFooterTrack(document.getElementById('lighting-footer-track'));
   }, []);
   const selection = workspaceSource(query ?? '', view, config.source);
   const osc = selection === 'djay-osc';
@@ -57,13 +59,14 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
   if (query === null) return <p role="status">Ansicht wird geladen …</p>;
 
   if (view === 'lighting') {
+    const title = selection ? lightingTempoDeck(snapshot).title : null;
     return (
       <>
+        {footerTrack && createPortal(<span title={title ?? undefined}>{title ?? '–'}</span>, footerTrack)}
         {footer && createPortal(<ArtNetFooterStatus overview={overview} />, footer)}
         <LightingPreview lighting={selection ? snapshot.lighting : undefined} eventMs={snapshot.lastEvent?.ms ?? 0}
           timeScale={selected?.timeScale ?? 1} running={!!selection && (status === 'live' || status === 'replay')}
-          selection={selection} overview={overview}
-          tempoDeck={selection ? lightingTempoDeck(snapshot, osc ? leader : undefined) : { player: null, title: null }} />
+          selection={selection} />
       </>
     );
   }

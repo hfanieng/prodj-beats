@@ -101,6 +101,18 @@ h3 {
 }
 
 .site-footer > span { white-space: nowrap; }
+.site-footer--lighting {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#lighting-footer-track {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #view-footer-status { min-width: 0; }
 
 .monitor-nav {
@@ -601,47 +613,10 @@ h2 {
 .diagnostic-warning { color: #fac46b; font-size: 0.85rem; }
 .diagnostic-interfaces { padding-left: 1.2rem; font-size: 0.8rem; overflow-wrap: anywhere; }
 
-.lighting-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20%;
-  align-items: start;
-  gap: 16px;
-}
-
-.lighting-panel, .lighting-diagnostics {
+.lighting-panel {
   min-width: 0;
   min-height: 0;
   gap: 16px;
-}
-
-.lighting-diagnostics {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  font-size: 0.875rem;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.lighting-diagnostics header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px 12px;
-}
-
-.lighting-diagnostics dl { display: grid; gap: 6px; margin: 12px 0 0; }
-.lighting-diagnostics dl > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
-.lighting-diagnostics dt { color: var(--color-text-subtle); }
-.lighting-diagnostics dd { margin: 0; text-align: right; font-weight: 600; }
-
-@media (min-width: 1101px) and (max-width: 1280px) {
-  .lighting-diagnostics { padding-inline: 12px; }
-}
-
-@media (max-width: 1100px) {
-  .lighting-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 .waveform-meter { display: grid; gap: 6px; font-size: 0.85rem; }

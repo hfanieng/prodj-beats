@@ -29,6 +29,7 @@ export interface InputOverview {
   discovery: ArtNetDiscoveryStatus | null;
   oscSenders: { selected: string | null; devices: { address: string; djay: boolean }[]; endpoints: string[] };
   leader: number | null;
+  leaderOverride: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
 }
 
