@@ -14,7 +14,7 @@ function packet(channels: number[], subtype = 2) {
   payload[0x20] = subtype;
   payload[0x21] = device.player;
   payload.writeUInt16BE(length, 0x22);
-  const offsets = [0x24, 0x25, 0x26, 0x27, 0x2e, 0x2f];
+  const offsets = [0x24, 0x25, 0x26, 0x27, 0x2d, 0x2e];
   for (const channel of channels) payload[offsets[channel - 1]] = 1;
   return payload;
 }
