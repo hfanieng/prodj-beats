@@ -215,10 +215,8 @@ proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
 des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
 DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
-Darunter steht die Kennung L1–L4 oder R1–R4. Die Analyse steht rechts
-neben der Vorschau und bei bis zu 1100 Pixel Fensterbreite darunter. Unter „Track“ steht der Titel
-der Tempoquelle oder des konfigurierten djay-Führungsdecks. Fehlt der Titel,
-erscheint ein Gedankenstrich.
+Darunter steht die Kennung L1–L4 oder R1–R4. Mittig im Footer steht der
+Tracktitel der aktuellen Tempoquelle. Fehlt der Titel, erscheint ein Gedankenstrich.
 Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
 gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
 Der gemeinsame Senderstatus zeigt den Ausgabemodus, die konfigurierte
@@ -474,20 +472,20 @@ djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
 `.local/djay-osc.ndjson` enthält dessen redigierte Daten. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
-Quelle mit einem manuell gewählten Führungsdeck für Vorschau und Art-Net nutzen.
+Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdeck
+für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
 Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
 Die Arbeitsansichten öffnest du über den Header. In Decks findest du
-Empfangsstatus und verfügbare Player rechts im Footer. Lighting zeigt
-Vorschauquelle, Tempoquelle und Synchronisation in der Analyse sowie den
-Art-Net-Ausgabestatus rechts im Footer. Im Header öffnet
+Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeigt
+den Tracktitel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffnet
 **Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
-Ein erkanntes OSC-Deck kann dort als Führungsdeck gewählt werden. Die
+Ein erkanntes OSC-Deck kann dort die automatische Taktwahl übersteuern. Die
 Zuweisungen bleiben pro Tab in der URL erhalten. Bestehende `?source=`-Links
 funktionieren weiter. `/?source=replay` öffnet die Deck-Demo. Die serverseitige
 Konfiguration bestimmt unabhängig davon die Quelle für die Art-Net-Ausgabe.
@@ -706,10 +704,9 @@ the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
 in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
-are off. The spot label (L1–L4 or R1–R4) sits underneath. The analysis sits
-to the right of the preview, or below it at viewport widths up to 1100 pixels. The Track row shows
-the title from the tempo source or the configured djay lead deck. A dash
-indicates that the title is unavailable.
+are off. The spot label (L1–L4 or R1–R4) sits underneath. The centre of the
+footer shows the track title from the current tempo source. A dash indicates
+that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol
 or another Art-Net app to check transmitted channels. The shared sender status
 shows the output mode, the configured automatic source and an active blackout.
@@ -943,19 +940,20 @@ the same subnet. Incoming senders appear by IP in the terminal and in
 Its beats appear in the terminal and redacted data is appended to
 `.local/djay-osc.ndjson`. See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
-the preview and Art-Net using a manually selected lead deck.
+the preview and Art-Net with automatic tempo source selection or a manual
+deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.
 Open those workspaces from the header. Decks shows reception and
-available players on the right side of its footer. Lighting shows the tempo
-source and sync state in its analysis and the Art-Net sender in its footer. **Connections** (`/connections/`) in
+available players on the right side of its footer. The Lighting footer shows
+the track title in the centre and the Art-Net sender on the right. **Connections** (`/connections/`) in
 the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also
-select a detected OSC deck as the lead deck. Each tab keeps its assignments
+select a detected OSC deck to override automatic tempo selection. Each tab keeps its assignments
 in the URL. Existing `?source=` links still work. The original `/?source=replay`
 link still opens the deck demo. Art-Net output uses the automatic source
 configured on the server.

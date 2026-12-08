@@ -97,7 +97,7 @@ weitere Grenzinformation anhand der OSC-Referenz nicht zuverlässig unterscheide
 | `playback/key`, `song/key` | Musikalisch verwandte Tonarten erhalten benachbarte Farbfamilien, etwa über einen festgelegten Quintenzirkel. Einen bestätigten Tonartwechsel auf Beat 1 weich überblenden. Die vollständige numerische Zuordnung und Wechsel im laufenden Track vor der Aktivierung gegen die djay-Anzeige prüfen. Eine statische Tracktonart ist auch über Beat Link als Metadatum abrufbar. Der Zusatznutzen hier ist die aktuelle Wiedergabetonart einschließlich Transposition. |
 | `meter`, `lineFader`, `externalLineFader`, `crossfader` | Den Peak des letzten Beats glätten und begrenzt auf die Helligkeit anwenden. Kanal- und Crossfader können den Beitrag des Decks dämpfen, sobald Zuordnung und Kurve im Setup geprüft sind. Der Meter liegt vor Fader und Limiter. Die Faderpositionen ergeben daher allein weder den Ausgangspegel noch einen Wechsel des Führungsdecks. |
 | Neural Mix `audibleVolume` | Drums steuern die Stärke des Beatpulses, Bass die Akzente auf Beat 1, Harmonic den Farbanteil und Vocals einen dezenten Weißanteil. `audibleVolume` bildet laut Referenz die wirksame Stem-Einstellung ab. Es ist kein separat gemessener Audiopegel jedes Stems. Fehlende Werte lassen die Szene unverändert. |
-| `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. Die Beat-Quelle bleibt das manuell gewählte Deck. |
+| `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. |
 
 Im redigierten Mitschnitt vom **2. Dezember 2026, 21:33–21:39 Uhr MEZ**, waren
 `Drop`, `Groove`, `Instrumental`, `Trim`, Kanalpegel, Crossfader und
@@ -124,17 +124,25 @@ In Connections djay Pro OSC über die Checkbox **Decks**, **Lighting** oder
 beide zuweisen. Connections zeigt die IPs der Absender mit kürzlich empfangenen
 OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Bei mehreren Absendern
 lässt sich der aktive djay-Pro-Absender im Dropdown wechseln. Andere OSC-Geräte
-erscheinen in der Liste, sobald sie an ProDJ Beats senden. Sind OSC-Decks erkannt, kann dort auch ein Führungsdeck für Lighting
-gewählt werden. Die Vorschauquelle gilt im jeweiligen Browser-Tab. Das
-Führungsdeck gilt für den gemeinsamen OSC-Empfänger bis zum Neustart.
+erscheinen in der Liste, sobald sie an ProDJ Beats senden. Die automatische
+Taktwahl übernimmt ein Deck, wenn es als einziges aktuelle Beats liefert.
+Kommen weitere Decks hinzu, bleibt die Taktquelle aktiv, solange sie frische
+Beats liefert. Bei Pause oder Signalausfall kann das einzige verbleibende
+Deck mit aktuellen Beats mit seinem nächsten Beat übernehmen. Bei mehreren
+gleichzeitig verfügbaren Decks ohne bisherige Taktquelle wartet Lighting.
+
+In Connections kann ein erkanntes Deck die Automatik übersteuern. Der Eintrag
+**Automatische Taktwahl** hebt die manuelle Wahl wieder auf. Die Vorschauquelle
+gilt im jeweiligen Browser-Tab. Die Taktwahl gilt für den gemeinsamen
+OSC-Empfänger bis zum Neustart.
 
 Entwickler können die serverseitige Art-Net-Automatikquelle und den
 Startwert des Führungsdecks in `.env.local` vorgeben. Die folgenden Werte
 sind ein optionales Profil für den OSC-Pilotbetrieb.
+`PUBLIC_PRODJ_DJAY_LEAD_DECK` kann zusätzlich ein Deck von 1 bis 4 festlegen.
 
 ```dotenv
 PUBLIC_PRODJ_LIVE_SOURCE=djay-osc
-PUBLIC_PRODJ_DJAY_LEAD_DECK=1
 PRODJ_DJAY_OSC_MIRROR=true
 ```
 
@@ -145,9 +153,9 @@ Entwicklungsserver läuft, und danach starten.
 npm run dev
 ```
 
-- **djay:** OSC an `127.0.0.1:10000` oder die passende LAN-Adresse aus **Connections** senden. In der Vorschau zeigt
-  die Karte **djay Pro OSC** das manuell eingestellte Führungsdeck. Andere
-  Decks bleiben sichtbar, wenn sie einen Track melden.
+- **djay:** OSC an `127.0.0.1:10000` oder die passende LAN-Adresse aus **Connections** senden.
+  Decks bleiben sichtbar, wenn sie einen Track melden. Die Deck-Ansicht
+  markiert die aktuelle Taktquelle als **Lighting Lead**.
 - **Deck-Karten:** Basis- und Live-BPM erscheinen getrennt. Die Restzeit
   ergibt sich aus Position und Dauer. `Current key` zeigt die von djay
   gemeldete Wiedergabetonart in numerischer Notation (zum Beispiel `8A`).
