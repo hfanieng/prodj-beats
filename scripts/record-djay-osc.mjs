@@ -409,9 +409,12 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
     }
     if (!messages.length) return;
     const djay = messages.filter(message => message.address.startsWith('/djay/') && !message.types.includes('b'));
-    const hasTransport = djay.some(({ address, args: [value] }) =>
-      /^\/djay\/turntable[1-4]\/playback\/(?:time|beat|bar)$/.test(address) &&
-      Number.isFinite(value) && value >= 0);
+    // Unloaded decks continuously report zero for position, bar and beat.
+    const hasTransport = djay.some(({ address, args: [value] }) => {
+      const field = /^\/djay\/turntable[1-4]\/playback\/(time|beat|bar)$/.exec(address)?.[1];
+      if (!field || !Number.isFinite(value) || value <= 0) return false;
+      return field === 'time' || (Number.isInteger(value) && (field !== 'beat' || value <= 4));
+    });
     if (onDatagram?.(remote.address, wallTime, djay.length > 0, hasTransport) === false || !djay.length) return;
     if (remote.address !== recordedSender) {
       beats.close();

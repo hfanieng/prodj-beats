@@ -215,8 +215,10 @@ proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
 des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
 DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
-Darunter steht die Kennung L1–L4 oder R1–R4. Mittig im Footer steht der
-Track der aktuellen Tempoquelle im Format `Interpret | Titel`. Fehlt der
+Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
+und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
+Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
+`Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
 Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
 gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
@@ -705,8 +707,9 @@ the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
 in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
-are off. The spot label (L1–L4 or R1–R4) sits underneath. The centre of the
-footer shows the current track as `Artist | Title`. If the artist is unavailable,
+are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a pool
+of light on the floor show the ApeCoin's combined colour and brightness.
+The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol
 or another Art-Net app to check transmitted channels. The shared sender status

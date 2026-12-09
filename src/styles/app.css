@@ -664,42 +664,36 @@ h2 {
   box-shadow: 0 0 0 1px var(--color-bg);
 }
 
-.lighting-input {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 16px 24px;
-  padding: 12px 0;
-  border-block: 1px solid var(--color-border);
-  font-size: 0.82rem;
-}
-.lighting-input h3 { margin-bottom: 8px; font-size: 0.88rem; }
-.lighting-levels, .lighting-sections {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 12px;
-  margin: 0;
-}
-.lighting-input dt, .lighting-crossfader { color: var(--color-text-muted); }
-.lighting-input dd { margin: 0; overflow-wrap: anywhere; }
-.lighting-levels dd { display: grid; font-variant-numeric: tabular-nums; }
 .djay-deck-level { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
 .djay-deck-level meter { width: 100%; }
-.lighting-crossfader { display: flex; align-items: center; gap: 10px; }
-.lighting-crossfader > div { position: relative; flex: 1; height: 4px; background: var(--color-border); }
-.lighting-crossfader > div > span {
-  position: absolute;
-  top: 50%;
-  height: 12px;
-  width: 6px;
-  transform: translate(-50%, -50%);
-  border-radius: 2px;
-  background: var(--color-accent);
-}
 .lighting-rig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 .lighting-bank { min-width: 0; }
 .lighting-bank h3 { margin: 0 0 12px; font-size: 0.85rem; }
 .lighting-spots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .lighting-spot { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 0.8rem; }
+.lighting-projection {
+  position: relative;
+  width: 100%;
+  height: clamp(5rem, 11vw, 9rem);
+  overflow: hidden;
+  border-radius: 4px;
+  background: #080b0e;
+}
+.lighting-spot[data-lit="true"] .lighting-projection::before,
+.lighting-spot[data-lit="true"] .lighting-projection::after {
+  content: "";
+  position: absolute;
+}
+.lighting-projection::before {
+  inset: 0;
+  /* The 160° sector is centred on 180° (downward), with feathered edges. */
+  background: conic-gradient(from 100deg at 50% 12%, transparent, var(--spot-color) 20deg 140deg, transparent 160deg);
+  mask-image: radial-gradient(ellipse at 50% 12%, black 12%, rgb(0 0 0 / 65%) 44%, transparent 76%);
+}
+.lighting-projection::after {
+  inset: 66% 8% 4%;
+  background: radial-gradient(ellipse at center, var(--spot-color), transparent 68%);
+}
 .lighting-lens {
   display: grid;
   place-items: center;

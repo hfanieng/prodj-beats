@@ -125,7 +125,8 @@ beide zuweisen. Connections zeigt die IPs der Absender mit kürzlich empfangenen
 OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Liefert er keine
 aktuellen Deck-Transportdaten mehr, kann ein anderer djay-Pro-Absender mit
 Deckdaten automatisch übernehmen. Senden beide weiter Deckdaten, bleibt der
-gewählte Absender aktiv und lässt sich im Dropdown wechseln. Andere OSC-Geräte
+gewählte Absender aktiv und lässt sich im Dropdown wechseln. Die Nullwerte
+ungeladener Decks zählen dabei nicht als Deckdaten. Andere OSC-Geräte
 erscheinen in der Liste, sobald sie an ProDJ Beats senden. Die automatische
 Taktwahl übernimmt ein Deck, wenn es als einziges aktuelle Beats liefert.
 Kommen weitere Decks hinzu, bleibt die Taktquelle aktiv, solange sie frische
@@ -186,8 +187,7 @@ npm run dev
   hält die Lichtstimmung, und ein Seek
   setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
-  Auf `/lighting/` stehen zusätzlich der Live-Pegel vor dem Fader je Deck,
-  die Crossfader-Position und der aktuelle und nächste Abschnitt von Deck 1.
+  Auf `/lighting/` zeigt die Vorschau acht RGBW-Spots.
 - **Art-Net-Quelle:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig

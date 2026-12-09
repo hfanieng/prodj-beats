@@ -2,10 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
 import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
-import type { DjayLightingInput, LightingOutputStatus } from '../domain/lighting-output-status';
 import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
 import type { ViewSource } from '../domain/live-input';
-import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 
 const channels = [
   { name: 'Rot', color: '#ff4545' },
@@ -15,10 +13,9 @@ const channels = [
 ];
 const darkSpot: Rgbw16 = [0, 0, 0, 0];
 
-function SpotLens({ address, values }: { address: number; values: Rgbw16 }) {
-  const { center, levels } = apeLabsSpotPreview(values);
+function SpotLens({ address, levels }: { address: number; levels: readonly number[] }) {
   return (
-    <span class="lighting-lens" style={{ '--spot-color': `rgb(${center.join(',')})` }} aria-hidden="true">
+    <span class="lighting-lens" aria-hidden="true">
       <svg viewBox="0 0 100 100" fill="none" stroke-width="5" focusable="false">
         <g transform="rotate(-90 50 50)">
           {channels.map(({ name, color }, index) => {
@@ -69,10 +66,6 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
 
 export default function LightingPreview({ lighting, eventMs, timeScale, running, selection }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null }) {
   const [time, setTime] = useState(eventMs);
-  const [output, setOutput] = useState<LightingOutputStatus | null>(null);
-  useEffect(() => {
-    if (selection === 'djay-osc') return observeLightingOutput(setOutput);
-  }, [selection]);
   useEffect(() => {
     setTime(eventMs);
     if (!running || timeScale === 0) return;
@@ -94,10 +87,13 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <div class="lighting-spots">{MONITOR_PATCH.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => {
               const spot = rendered?.spots.find(spot => spot.id === id);
               const values = spot ? apeLabsPreviewValues(spot) : darkSpot;
+              const { center, levels } = apeLabsSpotPreview(values);
               return (
-                <div class="lighting-spot" key={id} data-spot={id} data-lit={values.some(value => value > 0) ? 'true' : 'false'}>
-                  <SpotLens address={startAddress} values={values} />
+                <div class="lighting-spot" key={id} data-spot={id} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
+                  style={{ '--spot-color': `rgb(${center.join(',')})` }}>
+                  <SpotLens address={startAddress} levels={levels} />
                   <span>{id}<span class="sr-only">, DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(values[index]! / 65535 * 100)} Prozent`).join(', ')}</span></span>
+                  <span class="lighting-projection" aria-hidden="true" />
                 </div>
               );
             })}</div>
@@ -105,51 +101,6 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         ))}
       </div>
       {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
-      {selection === 'djay-osc' && <DjayLightingReadout input={output?.djayInput} />}
     </section>
   );
-}
-
-function DjayLightingReadout({ input }: { input?: DjayLightingInput }) {
-  const crossfader = input?.crossfader;
-  const percent = crossfader == null ? null : Math.round(crossfader * 100);
-  return (
-    <div class="lighting-input">
-      <div>
-        <h3>Live-Pegel vor dem Fader</h3>
-        <dl class="lighting-levels">
-          {[1, 2, 3, 4].map(deck => {
-            const level = input?.deckLevelsDb[deck - 1];
-            return <div key={deck}>
-              <dt>Deck {deck}</dt>
-              <dd><DjayDeckLevel level={level} /></dd>
-            </div>;
-          })}
-        </dl>
-      </div>
-      <div>
-        <h3>Crossfader</h3>
-        <p>{percent == null ? '–' : `${percent} %`}</p>
-        <div class="lighting-crossfader" aria-hidden="true">
-          <span>L</span>
-          <div>{percent !== null && <span style={{ left: `${percent}%` }} />}</div>
-          <span>R</span>
-        </div>
-      </div>
-      <div>
-        <h3>Abschnitte · Deck 1</h3>
-        <dl class="lighting-sections">
-          <div><dt>Aktuell</dt><dd>{input?.deck1.section ?? '–'}</dd></div>
-          <div><dt>Danach</dt><dd>{input?.deck1.nextSection ?? '–'}</dd></div>
-        </dl>
-      </div>
-    </div>
-  );
-}
-
-export function DjayDeckLevel({ level }: { level: number | null | undefined }) {
-  return level == null ? '–' : <span class="djay-deck-level">
-    <meter aria-hidden="true" min={-60} max={24} low={-30} high={0} optimum={-15} value={Math.max(-60, Math.min(24, level))} />
-    <span>{level.toFixed(1)} dB</span>
-  </span>;
 }

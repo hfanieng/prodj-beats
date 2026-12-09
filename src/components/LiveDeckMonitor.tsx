@@ -1,4 +1,4 @@
-import LightingPreview, { DjayDeckLevel } from './LightingPreview';
+import LightingPreview from './LightingPreview';
 import DeckJogwheel from './DeckJogwheel';
 import DeckSongStructure from './DeckSongStructure';
 import { CachedEventSource } from '../application/cached-event-source';
@@ -169,6 +169,13 @@ function MixerCard({ event, device }: { event: MixerEvent; device: DeckState['de
       <p class="mixer-note">Mixer status — Beat FX settings are not available via this connection.</p>
     </article>
   );
+}
+
+function DjayDeckLevel({ level }: { level: number | null | undefined }) {
+  return level == null ? '–' : <span class="djay-deck-level">
+    <meter aria-hidden="true" min={-60} max={24} low={-30} high={0} optimum={-15} value={Math.max(-60, Math.min(24, level))} />
+    <span>{level.toFixed(1)} dB</span>
+  </span>;
 }
 
 function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; osc: boolean; leader: number | null; readout?: DjayDeckReadout; level?: number | null }) {

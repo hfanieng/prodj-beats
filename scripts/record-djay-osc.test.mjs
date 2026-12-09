@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createBeatLogger, decodePacket, djayOscRecorder, startOscRecorder } from './record-djay-osc.mjs';
 import { LightingMonitor } from '../src/application/lighting-monitor';
+import { ObservedInput } from '../src/application/input-status';
+import { OscSenders } from '../src/application/osc-senders';
 import { ArtNetAdapter } from '../src/infrastructure/art-net';
 import { DjayOscEventSource } from '../src/infrastructure/djay-osc-source';
 
@@ -36,7 +38,7 @@ function oscBundle(...elements) {
   })]);
 }
 
-test('the LAN socket reports generic and djay OSC datagrams but records only djay messages', { timeout: 2000 }, async (t) => {
+test('the LAN socket switches from an idle remote djay sender to local deck data', { timeout: 2000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'prodj-lan-osc-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const seen = [];
@@ -44,23 +46,42 @@ test('the LAN socket reports generic and djay OSC datagrams but records only dja
   t.after(() => sender.close());
   const packets = Promise.withResolvers();
   const generic = Promise.withResolvers();
+  const idle = Promise.withResolvers();
+  const senders = new OscSenders();
+  const remoteAddress = '192.0.2.10';
+  senders.observe(remoteAddress, Date.now(), true);
+  const source = new DjayOscEventSource(null);
+  const input = new ObservedInput(source);
+  t.after(() => input.close());
   const recorder = await startOscRecorder({ root, address: '0.0.0.0', port: 0,
     logger: { info() {}, warn: assert.fail, error: assert.fail },
-    onDatagram(address, _ms, djay, transport) {
+    onDatagram(address, ms, djay, transport) {
       seen.push([address, djay, transport]);
       if (!djay) generic.resolve();
-      return djay;
+      if (djay && !transport) idle.resolve();
+      return senders.observe(address, ms, djay, transport);
     },
-    onPacket: packets.resolve
+    onPacket(messages, ms) {
+      source.accept(messages, ms);
+      packets.resolve(messages);
+    }
   });
   t.after(() => recorder.close());
   const blob = Buffer.from([0, 0, 0, 1, 0xab, 0, 0, 0]);
   sender.send(message('/external/cue', ',b', blob), recorder.port, '127.0.0.1');
   await generic.promise;
-  sender.send(floatMessage('/djay/turntable1/playback/beat', 1), recorder.port, '127.0.0.1');
+  const deck = '/djay/turntable2/playback';
+  sender.send(oscBundle(floatMessage(deck + '/time', 0), floatMessage(deck + '/bar', 0),
+    floatMessage(deck + '/beat', 0)), recorder.port, '127.0.0.1');
+  await idle.promise;
+  assert.equal(senders.selected, remoteAddress);
+  sender.send(oscBundle(floatMessage(deck + '/time', 0), floatMessage(deck + '/bar', 1),
+    floatMessage(deck + '/beat', 1)), recorder.port, '127.0.0.1');
   const djay = await packets.promise;
-  assert.deepEqual(seen, [['127.0.0.1', false, false], ['127.0.0.1', true, true]]);
-  assert.equal(djay[0].address, '/djay/turntable1/playback/beat');
+  assert.deepEqual(seen, [['127.0.0.1', false, false], ['127.0.0.1', true, false], ['127.0.0.1', true, true]]);
+  assert.equal(djay[2].address, deck + '/beat');
+  assert.equal(senders.selected, '127.0.0.1');
+  assert.deepEqual(input.snapshot.decks.filter(deck => deck.device?.active).map(deck => deck.player), [2]);
   assert.doesNotMatch(readFileSync(join(root, '.local', 'djay-osc.ndjson'), 'utf8'), /external\/cue/);
 });
 
