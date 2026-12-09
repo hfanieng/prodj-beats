@@ -616,8 +616,20 @@ h2 {
 .lighting-panel {
   --lighting-bank-gap: 32px;
   min-width: 0;
-  min-height: 0;
+  min-height: 100%;
   gap: 12px;
+}
+
+.lighting-panel > section,
+.lighting-bank {
+  display: flex;
+  flex-direction: column;
+}
+
+.lighting-panel > section,
+.lighting-rig,
+.lighting-spots {
+  flex: 1 0 auto;
 }
 
 .waveform-meter { display: grid; gap: 6px; font-size: 0.85rem; }
@@ -680,7 +692,7 @@ h2 {
 .lighting-projection {
   position: relative;
   width: min(100%, 10rem);
-  height: clamp(4rem, 10dvh, 7rem);
+  flex: 1 0 clamp(4rem, 10dvh, 7rem);
   overflow: hidden;
   border-radius: 4px;
   background: #080b0e;

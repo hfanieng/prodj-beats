@@ -93,7 +93,8 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - BPM, Beat im Takt, absolute Track-Beatposition, übermittelter Mood und musikalische Phrasen.
 - Tempo-Master mit effektivem Tempo, Grund-BPM, Pitch und Sync-Status.
 - Beat-Anzeige 1–4 und gemeldete On-Air-Kanäle.
-- Acht virtuelle RGBW-Spots: links und rechts je vier, synchron zum Tempo-Master.
+- Zwölf RGBW-Spots, synchron zum Tempo-Master. Links und rechts je vier an
+  der Front Truss und vier an der Backtruss.
 - Effektive Lighting-Bank mit Herkunft: Player / ProDJ Link oder SQLite-Cache,
   einschließlich ursprünglicher Player-Bank.
 - Optionale Art-Net-Ausgabe mit Senderstatus in der GUI und externem Monitoring
@@ -167,8 +168,9 @@ Untersuchungsthema; eine Integration ist noch nicht umgesetzt.
 
 Lighting zeigt rechts im Footer IP-Adresse, Universum und Senderstatus
 des in **Connections** gewählten Art-Net-Ziels.
-Kreise und Lichtvorschauen passen sich der Fensterhöhe an, damit beide
-Traversen bei 1920 × 1080 auf eine Seite passen.
+Die Lighting-Ansicht nutzt die volle Höhe des Hauptbereichs. Beide Traversen
+teilen sich den zusätzlichen Platz für ihre Lichtvorschauen und passen
+bei 1920 × 1080 ohne Scrollen auf eine Seite.
 
 #### Physische Art-Net-Ausgabe
 
@@ -220,9 +222,11 @@ bleibt die Mitte schwarz.
 Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
 Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
-mittig angeordnete 10°-Spots mit den Vorschau-Startadressen 65, 73, 81 und 89.
-In der Vorschau folgen sie von links nach rechts L3, L4, R1 und R2.
-Der Art-Net-Patch umfasst L1–L4 und R1–R4.
+mittig angeordnete 10°-Spots an den DMX-Startadressen 65, 73, 81 und 89.
+B1–B4 nutzen in der Automatik ein eigenes Lauflicht mit Grund- und Akzentfarbe.
+Im Break leuchten alle vier gedimmt in Warmweiß. Bei einem gemeinsamen Puls
+leuchten sie in der jeweiligen Palettenfarbe. In **DMX Control** sind RGBW
+und Helligkeit je Backtruss-Spot separat einstellbar.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
@@ -311,7 +315,7 @@ Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importi
 nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
 Caches den gemeinsamen Dev-Prozess neu starten. Siehe [Cache-Format und Import](data/README.md).
 
-Die acht virtuellen RGBW-PAR-Spots ergänzen die Track-Anzeige um:
+Die acht RGBW-PAR-Spots an der Front Truss ergänzen die Track-Anzeige um:
 
 - **Fanning:** gespiegelte Lichtfolgen mit Hin- und Rücklauf.
 - **Weiche Überblendungen:** Farben und Helligkeiten wechseln fließend zwischen
@@ -395,7 +399,7 @@ die Übergänge ab; ausschließlich echte Master-Beats schalten die Muster weite
 Browser-Tabs und `?source=replay` steuern diesen Live-Monitor nicht.
 
 Ziel ist fest **127.0.0.1:6454**, Art-Net **Universe 0**. In Hexler Protokol
-ARTNET aktivieren und Universe 0 wählen. Die acht Profile belegen:
+ARTNET aktivieren und Universe 0 wählen. Die zwölf Spots belegen:
 
 | Spot | DMX-Startadresse | Kanäle |
 | --- | --- | --- |
@@ -407,8 +411,12 @@ ARTNET aktivieren und Universe 0 wählen. Die acht Profile belegen:
 | R2 | 41 | 41–48 |
 | R3 | 49 | 49–56 |
 | R4 | 57 | 57–64 |
+| B1 | 65 | 65–72 |
+| B2 | 73 | 73–80 |
+| B3 | 81 | 81–88 |
+| B4 | 89 | 89–96 |
 
-Jedes Paket enthält 512 Kanalwerte; 65–512 bleiben 0. Protokol zeigt die einzelnen
+Jedes Paket enthält 512 Kanalwerte; 97–512 bleiben 0. Protokol zeigt die einzelnen
 8-Bit-Bytes, nicht automatisch den zusammengesetzten 16-Bit-Farbwert. Ohne Sync und bei Verbindungsverlust
 werden Nullwerte gesendet. Fehlende weitere Beats lassen den letzten Puls ausklingen;
 Pause hält entsprechend der gemeinsamen Lighting-Logik den Zustand.
@@ -598,7 +606,8 @@ device and loaded track, the interface shows:
 - BPM, beat within the bar, absolute track beat, reported mood and musical phrases.
 - Tempo master with effective tempo, base BPM, pitch and sync status.
 - A 1–4 beat indicator and reported on-air channels.
-- Eight virtual RGBW spots: four on each side, synchronised to the tempo master.
+- Twelve RGBW spots synchronised to the tempo master. Four on each side of the
+  Front Truss and four on the Backtruss.
 - Effective lighting bank with its origin: player / ProDJ Link or SQLite cache,
   retaining the original player bank.
 - Optional Art-Net output with sender status in the GUI and external monitoring
@@ -716,11 +725,12 @@ start address shows the RGB mix or warm white and turns black when all
 are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a pool
 of light on the floor show the ApeCoin's combined colour and brightness.
 These eight spots form the Front Truss. Below it, the Backtruss shows four
-centred 10° spots with preview start addresses 65, 73, 81 and 89.
-The preview mirrors L3, L4, R1 and R2 from left to right.
-The Art-Net patch includes L1–L4 and R1–R4.
-The rings and light previews scale with viewport height so both trusses fit
-on one screen at 1920 × 1080.
+centred 10° spots at DMX start addresses 65, 73, 81 and 89. In automatic mode,
+B1–B4 run their own chase in the base and accent colours. During breaks the four
+spots use dimmed warm white. During a shared pulse, each spot uses its palette
+colour. In **DMX Control**, each Backtruss spot has its own RGBW and dimmer controls.
+The Lighting view fills the main content area. Both trusses share the extra
+height between their light previews and fit on one screen at 1920 × 1080.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol
@@ -801,7 +811,7 @@ still latch on beat 1. Runtime access opens only the cache read-only, without
 importing or accessing original databases. Restart the shared dev process after
 creating the cache for the first time. See [cache format and import](data/README.md).
 
-The eight virtual RGBW-PAR spots complement the track display with:
+The eight Front Truss RGBW-PAR spots complement the track display with:
 
 - **Fanning:** mirrored light sequences travelling out and back.
 - **Smooth fades:** colors and brightness blend between beat events; the musical
@@ -885,8 +895,9 @@ drive this live monitor.
 
 The destination is fixed to **127.0.0.1:6454**, Art-Net **Universe 0**. Enable ARTNET
 in Hexler Protokol and select Universe 0. Fixtures L1–L4 start at **1, 9, 17, 25**;
-R1–R4 start at **33, 41, 49, 57**, each using eight channels. Packets contain 512
-channel values; channels 65–512 remain zero. Protokol displays individual 8-bit
+R1–R4 start at **33, 41, 49, 57** and B1–B4 at **65, 73, 81, 89**. Each fixture
+uses eight channels. Packets contain 512 channel values; channels 97–512 remain zero.
+Protokol displays individual 8-bit
 bytes rather than automatically combining them into 16-bit colors. Waiting for sync and transport loss output
 blackout. Missing beats fade the last pulse; pause holds the shared lighting state.
 Orderly shutdown sends a final zero frame.

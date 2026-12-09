@@ -200,7 +200,7 @@ export function protokolMonitor(): Plugin[] {
           }
         });
       }, 1000 / 30);
-      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4 · channels 1–64');
+      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');
       server.config.logger.info('[Connections] Gerätesuche für Pro DJ Link und Art-Net läuft.');
       server.config.logger.info(`[OSC] Empfangsadressen · ${oscEndpoints().join(' · ')} (UDP)`);
       const hardware = sink.status();

@@ -314,7 +314,9 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   assert.equal(session.snapshot().lighting.sectionCue, false);
   assert.equal(session.snapshot().lighting.beatBrightness, undefined);
   beat(source, 1, 2000, 2, 2, 2.5);
-  assert.equal(session.snapshot().lighting.spots.filter(spot => spot.intensity > 0).length, 4);
+  const buildupSpots = session.snapshot().lighting.spots.filter(spot => spot.intensity > 0);
+  assert.equal(buildupSpots.filter(spot => spot.side !== 'back').length, 4);
+  assert.deepEqual(buildupSpots.filter(spot => spot.side === 'back').map(spot => spot.id), ['B2']);
   beat(source, 1, 2500, 2, 3, 3);
   beat(source, 1, 3000, 2, 4, 3.5);
   meter(1, 3100, -48, -27, -39);

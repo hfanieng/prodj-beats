@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
 import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
-import { APE_LABS_RGBW_16, apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
+import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
 import type { ViewSource } from '../domain/live-input';
 
 const channels = [
@@ -12,8 +12,7 @@ const channels = [
   { name: 'Warmweiß', color: '#ffedd3' }
 ];
 const darkSpot: Rgbw16 = [0, 0, 0, 0];
-const backtrussPreviewSources = ['L3', 'L4', 'R1', 'R2'];
-const backtrussPreviewStart = 1 + MONITOR_PATCH.length * APE_LABS_RGBW_16.channelCount;
+const backtrussPatch = MONITOR_PATCH.filter(fixture => fixture.id.startsWith('B'));
 
 function SpotLens({ address, levels }: { address: number; levels: readonly number[] }) {
   return (
@@ -117,10 +116,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       <section class="lighting-backtruss" aria-labelledby="lighting-backtruss-heading">
         <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
         <div class="lighting-spots">
-          {backtrussPreviewSources.map((source, index) => (
-            <LightingSpot key={source} id={`B${index + 1}`} showId={false}
-              startAddress={backtrussPreviewStart + index * APE_LABS_RGBW_16.channelCount}
-              values={valuesById.get(source) ?? darkSpot} />
+          {backtrussPatch.map(({ id, startAddress }) => (
+            <LightingSpot key={id} id={id} showId={false} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
           ))}
         </div>
       </section>

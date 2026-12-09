@@ -3,10 +3,10 @@ import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switches
 import type { DeckState } from './deck';
 import type { MasterEvent, ProDjLinkEvent } from './events';
 
-import type { LightOutput, RGBW } from './light-output';
+import { BACKTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
 export interface ParSpot extends LightOutput {
   id: string;
-  side: 'left' | 'right';
+  side: 'left' | 'right' | 'back';
 }
 export type LightingPattern = 'fan' | 'groups' | 'all' | 'wash' | 'buildup';
 export interface LightingProfile { stepBeats: number; fadeFraction: number; pulseStrength: number }
@@ -63,7 +63,7 @@ function selectPattern(phrase: string | null, step: number, beat: number): Light
   return (['fan', 'groups', 'all'] as const)[Math.floor(step / 16) % 3]!;
 }
 
-function spotIntensity(pattern: LightingPattern, side: ParSpot['side'], index: number, step: number): number {
+function frontIntensity(pattern: LightingPattern, side: 'left' | 'right', index: number, step: number): number {
   if (pattern === 'all') return 1;
   if (pattern === 'wash') return 0.55;
   if (pattern === 'buildup') {
@@ -79,6 +79,18 @@ function spotIntensity(pattern: LightingPattern, side: ParSpot['side'], index: n
   }
   const fan = [0, 1, 2, 3, 2, 1][step % 6]!;
   return index === (side === 'left' ? fan : 3 - fan) ? 1 : 0;
+}
+
+function backtrussIntensity(pattern: LightingPattern, index: number, step: number): number {
+  if (pattern === 'wash') return 0.3;
+  return pattern === 'all' || index === step % BACKTRUSS_SPOT_IDS.length ? 0.65 : 0;
+}
+
+function rigColors(phrase: string | null, palette: readonly [RGBW, RGBW], energy?: number): RGBW[] {
+  return [
+    ...phraseColors(phrase, palette, energy),
+    ...BACKTRUSS_SPOT_IDS.map((_, index) => phrase?.startsWith('break') ? WARM_WHITE : palette[index % 2]!)
+  ];
 }
 
 // Logical preview only. No clocks, network, DMX channels or hardware dependencies.
@@ -101,7 +113,7 @@ export class LightingPreview {
   private effectStep = -1;
   private profileOrigin = 0;
   private pattern: LightingPattern = 'fan';
-  private colors = phraseColors(null, phrasePalette(null));
+  private colors = rigColors(null, phrasePalette(null));
   private colorFade: LightingSnapshot['animation']['colorFade'];
   private beatBrightness: number | undefined;
   private sectionCue = false;
@@ -126,7 +138,7 @@ export class LightingPreview {
       this.effectStep = -1;
       this.profileOrigin = 0;
       this.frozenAt = null;
-      this.colors = phraseColors(null, phrasePalette(null));
+      this.colors = rigColors(null, phrasePalette(null));
       this.colorFade = undefined;
       this.beatBrightness = undefined;
       this.sectionCue = false;
@@ -172,7 +184,7 @@ export class LightingPreview {
           const energy = waveformEnergy(deck?.waveform, position);
           const palette = phrasePalette(this.activePhrase, energy,
             deck?.structure?.bank, deck?.structure?.mood);
-          const colors = phraseColors(this.activePhrase, palette, energy);
+          const colors = rigColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
             this.colorFade = this.beat === null ? undefined : {
@@ -216,6 +228,13 @@ export class LightingPreview {
     const bar = Math.floor(Math.max(0, this.step - this.profileOrigin) / 4);
     const whitePair = highlight && (this.beat === 1 || this.beat === 3)
       ? 3 - ((bar % 2) * 2 + (this.beat === 3 ? 1 : 0)) : null;
+    const synced = player !== null && this.beat !== null;
+    const step = Math.max(0, this.effectStep);
+    const front: ParSpot[] = (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => ({
+      id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side,
+      color: this.colors[(side === 'left' ? 0 : 4) + index]!,
+      intensity: synced ? frontIntensity(this.pattern, side, index, step) : 0
+    })));
     return {
       dynamics: deck?.waveform && deck.positionMs !== null ? {
         waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
@@ -234,11 +253,10 @@ export class LightingPreview {
       phrase,
       beatWithinBar: this.beat,
       animation: { from: this.from, colorFade: this.colorFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
-      spots: (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => {
-        const color = this.colors[(side === 'left' ? 0 : 4) + index]!;
-        const intensity = player !== null && this.beat !== null ? spotIntensity(this.pattern, side, index, Math.max(0, this.effectStep)) : 0;
-        return { id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side, color, intensity };
-      }))
+      spots: [...front, ...BACKTRUSS_SPOT_IDS.map((id, index): ParSpot => ({
+        id, side: 'back', color: this.colors[front.length + index]!,
+        intensity: synced ? backtrussIntensity(this.pattern, index, step) : 0
+      }))]
     };
   }
 }
@@ -292,10 +310,11 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
     let intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
-    const pair = Math.min(index, 7 - index);
+    const back = target.side === 'back';
+    const pair = back ? index - 8 : Math.min(index, 7 - index);
     let color = target.color;
     if (colorFade && colorBlend < 1) {
-      const previous = colorFade.from[index]!;
+      const previous = colorFade.from[index] ?? color;
       // Stagger emitter changes from the centre so a wash never blacks out all eight spots together.
       const switching = switchesWhite(previous, color);
       const blend = switching
@@ -303,7 +322,7 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
         : colorBlend;
       color = fadeSpotColor(previous, color, blend);
     }
-    if (white && pair === state.whitePair) {
+    if (!back && white && pair === state.whitePair) {
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }

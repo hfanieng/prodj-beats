@@ -188,7 +188,8 @@ npm run dev
   setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
   Auf `/lighting/` zeigt die Vorschau acht RGBW-Spots an der Front Truss
-  und vier 10°-Spots an der Backtruss. Die Backtruss-Vorschau folgt L3, L4, R1 und R2.
+  und vier 10°-Spots mit eigenen Lichtwerten an der Backtruss. Für B1–B4
+  gelten im Art-Net-Patch die DMX-Startadressen 65, 73, 81 und 89.
 - **Art-Net-Quelle:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig

@@ -32,7 +32,12 @@ function compare(events: ProDjLinkEvent[], patterns: string[] = []) {
       assert.deepEqual(lightingFrame(state.lighting, time), lightingFrame(replayStates[index]!.lighting, time));
     }
   });
-  assert.ok(liveStates.some(state => state.lighting.status === 'synced' && state.lighting.spots.filter(spot => spot.intensity > 0).length === 2));
+  assert.ok(liveStates.some(({ lighting }) => {
+    if (lighting.status !== 'synced' || lighting.pattern !== 'fan') return false;
+    const active = lighting.spots.filter(spot => spot.intensity > 0);
+    return active.filter(spot => spot.side !== 'back').length === 2 &&
+      active.filter(spot => spot.side === 'back').length === 1;
+  }));
   socket.close();
   stop();
   assert.ok(live.snapshot().lighting.spots.every(spot => spot.intensity === 0));
