@@ -334,7 +334,9 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   assert.equal(cue.pattern, 'all');
   assert.ok(Math.abs(cue.beatBrightness! - 0.6) < 1e-9);
   assert.ok(cue.sectionCue);
-  assert.ok(lightingFrame(cue, 3500).spots.every(spot => spot.intensity === cue.beatBrightness));
+  assert.deepEqual(cue.animation.trussFade, { from: [0.2, 1], to: [1, 1], at: 3500, duration: 500 });
+  assert.ok(lightingFrame(cue, 3500).spots.every(spot =>
+    spot.intensity === cue.beatBrightness! * (spot.side === 'back' ? 1 : 0.2)));
   assert.deepEqual(lightingFrame(cue, 3750).spots, lightingFrame({ ...cue, sectionCue: false }, 3750).spots);
   now += 80;
   await monitor.tick();

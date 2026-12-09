@@ -41,9 +41,9 @@ test('front spots mirror actual master beats 1–4 with no free running BPM cloc
 });
 
 test('Backtruss advances its own four-spot chase in the encoded automatic frame', () => {
-  const { session, beat } = setup();
+  const { session, emit } = setup();
   for (let count = 1; count <= 4; count++) {
-    beat(count);
+    emit('beat', { player: 1, tempo: 126, beatWithinBar: count, trackBeat: count, section: 'Build-up' });
     const state = session.snapshot().lighting;
     const rear = state.spots.filter(spot => spot.side === 'back');
     assert.deepEqual(rear.map(spot => spot.intensity), rear.map((_, index) => index === count - 1 ? 0.65 : 0));
@@ -56,6 +56,69 @@ test('Backtruss advances its own four-spot chase in the encoded automatic frame'
     assert.ok(active[0]!.values[count % 2 ? 1 : 2] > 0);
   }
   assert.ok(encodeMonitorUniverse(session.disconnect().lighting).every(value => value === 0));
+});
+
+test('only the current section on beat one switches trusses and the fade lasts one beat', () => {
+  const { session } = setup();
+  const beat = (ms: number, trackBeat: number, section?: string, upcomingSection?: string) =>
+    session.applyRaw({ type: 'beat', version: 2, ms, payload: {
+      player: 1, tempo: 120, trackBeat, beatWithinBar: (trackBeat - 1) % 4 + 1, section, upcomingSection
+    } }).lighting;
+  const levels = (state: ReturnType<typeof beat>, ms: number) => lightingFrame(state, ms).spots
+    .map(spot => spot.intensity);
+
+  const verse = beat(500, 1, 'Verse', 'Break');
+  assert.equal(verse.animation.trussFade, undefined);
+  assert.ok(levels(verse, 750).slice(0, 8).some(level => level > 0));
+  assert.ok(levels(verse, 750).slice(8).every(level => level === 0));
+  assert.equal(beat(1000, 2, 'Break').animation.trussFade, undefined);
+
+  const brk = beat(2500, 5, 'Break');
+  assert.deepEqual(brk.animation.trussFade, { from: [1, 0], to: [0.2, 1], at: 2500, duration: 500 });
+  assert.ok(levels(brk, 2500).slice(8).every(level => level === 0));
+  const unweighted = levels({ ...brk, animation: {
+    ...brk.animation, trussFade: { from: [1, 1], to: [1, 1], at: 2500, duration: 500 }
+  } }, 2750);
+  levels(brk, 2750).forEach((level, index) => {
+    assert.ok(Math.abs(level - unweighted[index]! * (index < 8 ? 0.6 : 0.5)) < 1e-9);
+  });
+  assert.ok(levels(brk, 3000).slice(8).every(level => level > levels(brk, 3000)[0]!));
+  assert.deepEqual(beat(3000, 6, 'Break', 'Chorus').animation.trussFade, brk.animation.trussFade);
+
+  const chorus = beat(4500, 9, 'Chorus');
+  assert.deepEqual(chorus.animation.trussFade, { from: [0.2, 1], to: [1, 1], at: 4500, duration: 500 });
+  assert.ok(levels(chorus, 4725).every(level => level > 0));
+  assert.deepEqual(beat(6500, 13).animation.trussFade?.to, [1, 0]);
+});
+
+test('pause holds a truss fade and a seek or track change clears the old scene', () => {
+  const { session } = setup();
+  const send = (type: string, ms: number, payload: unknown) =>
+    session.applyRaw({ type, version: 2, ms, payload }).lighting;
+  const beat = (ms: number, bar: number | null, section?: string) =>
+    send('beat', ms, { player: 1, tempo: 120, beatWithinBar: bar, trackBeat: null, section });
+  const position = (ms: number, playbackStatus: 'paused' | 'playing') =>
+    send('position', ms, { player: 1, source, positionMs: 125, playbackStatus });
+
+  const back = beat(500, 1, 'Pre-Chorus');
+  assert.equal(back.pattern, 'buildup');
+  assert.deepEqual(back.animation.trussFade?.to, [0.2, 1]);
+  const paused = position(625, 'paused');
+  assert.deepEqual(lightingFrame(paused, 3000).spots, lightingFrame(back, 625).spots);
+  position(3125, 'playing');
+  const resumed = beat(3250, 2, 'Pre-Chorus');
+  assert.equal(resumed.animation.trussFade?.at, 3125);
+
+  position(3500, 'paused');
+  const seek = beat(3600, null);
+  assert.equal(seek.animation.trussFade, undefined);
+  assert.ok(lightingFrame(seek, 3600).spots.every(spot => spot.intensity === 0));
+  position(3700, 'playing');
+  assert.equal(beat(3800, 2).animation.trussFade, undefined);
+  assert.deepEqual(beat(5000, 1, 'Drop').animation.trussFade?.to, [1, 1]);
+  const changed = send('track', 5100, { player: 1, source: { ...source, id: 11 } });
+  assert.equal(changed.animation.trussFade, undefined);
+  assert.equal(changed.status, 'waiting');
 });
 
 test('pause holds the chase; master/track changes reset it until a new matching beat', () => {

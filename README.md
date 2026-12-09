@@ -223,9 +223,12 @@ Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
 Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
 mittig angeordnete 10°-Spots an den DMX-Startadressen 65, 73, 81 und 89.
-B1–B4 nutzen in der Automatik ein eigenes Lauflicht mit Grund- und Akzentfarbe.
-Im Break leuchten alle vier gedimmt in Warmweiß. Bei einem gemeinsamen Puls
-leuchten sie in der jeweiligen Palettenfarbe. In **DMX Control** sind RGBW
+In der Automatik führt standardmäßig die Front Truss. Im Break, Pre-Chorus
+und Build-up übernimmt die Backtruss, während die Front auf 20 % ihrer
+berechneten Helligkeit zurückgeht. Im Chorus und Drop spielen beide
+Traversen. Die Überblendung startet auf Beat 1 des Führungsdecks und dauert
+einen Beat. B1–B4 nutzen ein eigenes Lauflicht mit Grund- und Akzentfarbe
+und leuchten im Break gedimmt in Warmweiß. In **DMX Control** sind RGBW
 und Helligkeit je Backtruss-Spot separat einstellbar.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
@@ -726,9 +729,12 @@ are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a poo
 of light on the floor show the ApeCoin's combined colour and brightness.
 These eight spots form the Front Truss. Below it, the Backtruss shows four
 centred 10° spots at DMX start addresses 65, 73, 81 and 89. In automatic mode,
-B1–B4 run their own chase in the base and accent colours. During breaks the four
-spots use dimmed warm white. During a shared pulse, each spot uses its palette
-colour. In **DMX Control**, each Backtruss spot has its own RGBW and dimmer controls.
+the Front Truss leads by default. During a break, pre-chorus or build-up,
+the Backtruss takes the lead and the Front Truss fades to 20% of its calculated
+brightness. Both trusses play during the chorus and drop. The one-beat
+crossfade starts on beat 1 of the lead deck. B1–B4 run their own chase in the
+base and accent colours and use dimmed warm white during breaks.
+In **DMX Control**, each Backtruss spot has its own RGBW and dimmer controls.
 The Lighting view fills the main content area. Both trusses share the extra
 height between their light previews and fit on one screen at 1920 × 1080.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,

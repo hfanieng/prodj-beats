@@ -68,6 +68,11 @@ Details zu Messaufbau, Abschnittswechseln und lokalem Recorder stehen bei den
 Im OSC-Pilot übernimmt `segment/type` bereits die Rolle des aktuellen
 Abschnitts. Der Adapter reicht den aktuellen und nächsten Abschnitt pro Deck
 weiter. Die gemeinsame Lichtlogik wählt auf Beat 1 Profil, Muster und Palette.
+Auf Beat 1 steuert der bestätigte aktuelle Abschnitt auch die Traversen.
+Die Front Truss führt standardmäßig. Im Break, Pre-Chorus und Build-up führt
+die Backtruss, und im Chorus und Drop spielen beide Traversen. Die Helligkeit
+beider Traversen wechselt über einen Beat. `upcomingType` allein löst keinen
+Wechsel aus.
 Intro, Outro, Verse, Bridge, Chorus und Break behalten ihre bestehenden
 Zuordnungen. Groove und Instrumental verwenden Gruppen, Buildup öffnet die
 Spots paarweise von innen nach außen, und Drop verwendet alle Spots. Trim und
