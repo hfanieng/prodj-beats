@@ -187,7 +187,8 @@ npm run dev
   hält die Lichtstimmung, und ein Seek
   setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
-  Auf `/lighting/` zeigt die Vorschau acht RGBW-Spots.
+  Auf `/lighting/` zeigt die Vorschau acht RGBW-Spots an der Front Truss
+  und vier 10°-Spots an der Backtruss. Die Backtruss-Vorschau folgt L3, L4, R1 und R2.
 - **Art-Net-Quelle:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig

@@ -167,6 +167,8 @@ Untersuchungsthema; eine Integration ist noch nicht umgesetzt.
 
 Lighting zeigt rechts im Footer IP-Adresse, Universum und Senderstatus
 des in **Connections** gewählten Art-Net-Ziels.
+Kreise und Lichtvorschauen passen sich der Fensterhöhe an, damit beide
+Traversen bei 1920 × 1080 auf eine Seite passen.
 
 #### Physische Art-Net-Ausgabe
 
@@ -217,6 +219,10 @@ DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle au
 bleibt die Mitte schwarz.
 Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
+Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
+mittig angeordnete 10°-Spots mit den Vorschau-Startadressen 65, 73, 81 und 89.
+In der Vorschau folgen sie von links nach rechts L3, L4, R1 und R2.
+Der Art-Net-Patch umfasst L1–L4 und R1–R4.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
@@ -709,6 +715,12 @@ The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
 are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a pool
 of light on the floor show the ApeCoin's combined colour and brightness.
+These eight spots form the Front Truss. Below it, the Backtruss shows four
+centred 10° spots with preview start addresses 65, 73, 81 and 89.
+The preview mirrors L3, L4, R1 and R2 from left to right.
+The Art-Net patch includes L1–L4 and R1–R4.
+The rings and light previews scale with viewport height so both trusses fit
+on one screen at 1920 × 1080.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
 Spot colours show the software preview for the selected source. Use Protokol

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
 import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
-import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
+import { APE_LABS_RGBW_16, apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
 import type { ViewSource } from '../domain/live-input';
 
 const channels = [
@@ -12,6 +12,8 @@ const channels = [
   { name: 'Warmweiß', color: '#ffedd3' }
 ];
 const darkSpot: Rgbw16 = [0, 0, 0, 0];
+const backtrussPreviewSources = ['L3', 'L4', 'R1', 'R2'];
+const backtrussPreviewStart = 1 + MONITOR_PATCH.length * APE_LABS_RGBW_16.channelCount;
 
 function SpotLens({ address, levels }: { address: number; levels: readonly number[] }) {
   return (
@@ -40,6 +42,22 @@ function SpotLens({ address, levels }: { address: number; levels: readonly numbe
       </svg>
       <span class="lighting-center">{address}</span>
     </span>
+  );
+}
+
+function LightingSpot({ id, startAddress, values, showId = true }: { id: string; startAddress: number; values: Rgbw16; showId?: boolean }) {
+  const { center, levels } = apeLabsSpotPreview(values);
+  return (
+    <div class="lighting-spot" data-spot={id} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
+      style={{ '--spot-color': `rgb(${center.join(',')})` }}>
+      <SpotLens address={startAddress} levels={levels} />
+      <span class={showId ? undefined : 'sr-only'}>
+        {showId && id}<span class={showId ? 'sr-only' : undefined}>
+          {showId && ', '}DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(levels[index]! * 100)} Prozent`).join(', ')}
+        </span>
+      </span>
+      <span class="lighting-projection" aria-hidden="true" />
+    </div>
   );
 }
 
@@ -77,29 +95,35 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
   const rendered = lighting && lightingFrame(lighting, now);
+  const valuesById = new Map(rendered?.spots.map(spot => [spot.id, apeLabsPreviewValues(spot)]));
   return (
     <section class="deck-card lighting-panel" aria-labelledby="lighting-heading">
-      <h2 id="lighting-heading" class="sr-only">Spots</h2>
-      <div class="lighting-rig">
-        {Object.entries({ L: 'Left', R: 'Right' }).map(([prefix, side]) => (
-          <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
-            <h3>{side}</h3>
-            <div class="lighting-spots">{MONITOR_PATCH.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => {
-              const spot = rendered?.spots.find(spot => spot.id === id);
-              const values = spot ? apeLabsPreviewValues(spot) : darkSpot;
-              const { center, levels } = apeLabsSpotPreview(values);
-              return (
-                <div class="lighting-spot" key={id} data-spot={id} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
-                  style={{ '--spot-color': `rgb(${center.join(',')})` }}>
-                  <SpotLens address={startAddress} levels={levels} />
-                  <span>{id}<span class="sr-only">, DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(values[index]! / 65535 * 100)} Prozent`).join(', ')}</span></span>
-                  <span class="lighting-projection" aria-hidden="true" />
-                </div>
-              );
-            })}</div>
-          </div>
-        ))}
-      </div>
+      <h2 id="lighting-heading" class="sr-only">Lichtvorschau</h2>
+      <section aria-labelledby="lighting-front-heading">
+        <h3 id="lighting-front-heading" class="lighting-truss-heading">Front Truss</h3>
+        <div class="lighting-rig">
+          {Object.entries({ L: 'Left', R: 'Right' }).map(([prefix, side]) => (
+            <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
+              <h4>{side}</h4>
+              <div class="lighting-spots">
+                {MONITOR_PATCH.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
+                  <LightingSpot key={id} id={id} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section class="lighting-backtruss" aria-labelledby="lighting-backtruss-heading">
+        <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
+        <div class="lighting-spots">
+          {backtrussPreviewSources.map((source, index) => (
+            <LightingSpot key={source} id={`B${index + 1}`} showId={false}
+              startAddress={backtrussPreviewStart + index * APE_LABS_RGBW_16.channelCount}
+              values={valuesById.get(source) ?? darkSpot} />
+          ))}
+        </div>
+      </section>
       {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
     </section>
   );
