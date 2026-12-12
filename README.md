@@ -479,6 +479,13 @@ Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Für diesen
 Ablauf genügt der Start ohne `.env.local`.
 
+Die vierte Karte in **Connections** zeigt bestehende Bluetooth-LE-Verbindungen
+des Server-Macs zu Ape Labs CONNECT (Namensmuster `APE-9-0-<Nummer>`).
+Der Dev-Server liest dafür etwa alle fünf Sekunden den macOS-Systembericht,
+solange die Verbindungsübersicht abonniert ist. Im DMX-Modus kann Bluetooth
+deaktiviert sein. Aus einer fehlenden Verbindung lässt sich der Betriebsmodus
+nicht bestimmen.
+
 Der Empfänger am XDJ-XZ nutzt die freie Player-ID 3 und liefert Geräte,
 Mixer-On-Air, Deckstatus, Beats, Tempo-Master und Trackdaten über `/events`.
 Position und Track-Assets hängen von den verfügbaren rekordbox-Analysedaten

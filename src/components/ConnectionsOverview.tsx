@@ -24,6 +24,7 @@ export default function ConnectionsOverview() {
     lighting: query === null ? null : workspaceSource(query, 'lighting', config.source)
   };
   const overview = useInputOverview();
+  const ape = overview?.apeConnect;
   const link = overview?.inputs['prodj-link'];
   const osc = overview?.inputs['djay-osc'];
   const devices = link?.devices ?? [];
@@ -141,6 +142,16 @@ export default function ConnectionsOverview() {
       </ul> : osc && <p>Keine OSC-Decks erkannt.</p>}
     </section>
     <ArtNetOverview overview={overview} />
+    <section class="connections-card" aria-labelledby="connections-ape">
+      <h2 id="connections-ape">Ape Labs CONNECT</h2>
+      <p>Bluetooth Low Energy · Mac</p>
+      <p role="status">{!ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
+        : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet'
+        : ape.length ? 'Mit dem Mac verbunden' : 'Keine Bluetooth-Verbindung'}</p>
+      {Array.isArray(ape) && (ape.length
+        ? <ul>{ape.map(name => <li key={name}><strong>{name}</strong></li>)}</ul>
+        : <p>Im DMX-Modus kann Bluetooth deaktiviert sein.</p>)}
+    </section>
   </div>;
 }
 

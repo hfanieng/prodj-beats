@@ -14,6 +14,7 @@ import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { LightingOutput } from './lighting-output';
+import { readApeConnect } from './ape-connect';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -138,6 +139,8 @@ export function protokolMonitor(): Plugin[] {
           return 204;
         });
       });
+      let apeConnect: InputOverview['apeConnect'] = null;
+      let nextBluetoothCheck = 0;
       const overview = (now: number): InputOverview => {
         const { state, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
@@ -145,6 +148,7 @@ export function protokolMonitor(): Plugin[] {
           sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          apeConnect,
           discovery: discovery?.status(now) ?? null,
           oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },
           inputs: {
@@ -170,6 +174,14 @@ export function protokolMonitor(): Plugin[] {
         resetOscOnSenderChange(previous);
         osc?.expire(now);
         if (now >= nextOverview) {
+          if (inputs.hasClients && now >= nextBluetoothCheck) {
+            nextBluetoothCheck = Infinity;
+            void readApeConnect().then(status => {
+              apeConnect = status;
+              nextBluetoothCheck = Date.now() + 5000;
+            });
+          }
+          if (!inputs.hasClients && now >= nextBluetoothCheck) apeConnect = null;
           oscInterfaces = localIPv4();
           const status = overview(now);
           inputs.publish(status);

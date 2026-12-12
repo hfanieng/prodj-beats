@@ -21,7 +21,10 @@ export class ObservedInput {
   }
 }
 
+export type ApeConnectStatus = 'off' | 'unavailable' | string[];
+
 export interface InputOverview {
+  apeConnect: ApeConnectStatus | null;
   sender: LiveSource;
   control: Pick<DmxControlState, 'mode' | 'blackout'>;
   output: LightingOutputStatus['state'];
