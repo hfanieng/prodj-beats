@@ -33,7 +33,7 @@
 
 .dmx-actions { align-content: start; }
 
-.dmx-actions button, .dmx-output select {
+.dmx-actions button {
   min-height: 44px;
   padding: 0 0.85rem;
   border: 1px solid var(--color-border);
@@ -61,12 +61,12 @@
 }
 
 .dmx-actions button:disabled, .dmx-actions button[aria-disabled='true'] { opacity: 0.6; }
-.dmx-console :is(button, input, select):focus-visible {
+.dmx-console :is(button, input):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -3px;
 }
 
-.dmx-fixture, .dmx-master-controls, .dmx-output {
+.dmx-fixture, .dmx-master-controls {
   min-width: 0;
   margin: 0;
   border: 1px solid var(--color-border);
@@ -183,35 +183,6 @@
 }
 
 .dmx-fixture:disabled .dmx-slider { opacity: 0.65; }
-.dmx-output {
-  display: grid;
-  padding-inline: 0.65rem;
-  font-size: 0.85rem;
-}
-
-.dmx-output label { font-weight: 600; }
-.dmx-output select {
-  appearance: none;
-  min-width: 0;
-  padding-inline: 0.35rem 1.5rem;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 0.85rem center, right 0.6rem center;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
-}
-
-@media (forced-colors: active) {
-  .dmx-output select { appearance: auto; background-image: none; }
-}
-
-.dmx-field {
-  display: grid;
-  min-width: 0;
-}
-
-.dmx-field p span { display: block; }
-
 /* The console fits four, three, or two spot cards per row at these widths. */
 @media (width < 82rem) {
   .dmx-console { --dmx-spot-share: 3fr; }

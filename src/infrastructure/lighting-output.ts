@@ -10,33 +10,61 @@ type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
 export class LightingOutput implements MonitorSink {
   private hardware?: MonitorSink;
   private closed = false;
+  private changing = false;
   private readonly state: LightingOutputStatus;
   private readonly monitor = { lastFrame: null as SentFixture[] | null, failed: false };
 
-  private constructor(private readonly loopback: MonitorSink, address: string | null) {
-    this.state = { device: 'Showtec NET-2', address, universe: 1, state: 'disabled', sentFrames: 0, lastSentMs: null, error: null, lastFrame: null };
+  private constructor(private readonly loopback: MonitorSink, address: string | null, private readonly open: OpenSink) {
+    this.state = { device: address ? 'Showtec NET-2' : 'Art-Net', address, universe: 1, state: 'disabled',
+      sentFrames: 0, lastSentMs: null, error: null, lastFrame: null };
   }
 
   static async open(env: Record<string, string | undefined>, open: OpenSink = destination => ArtNetAdapter.open(destination)) {
     const output = new LightingOutput(await open({ address: '127.0.0.1', localAddress: '127.0.0.1', localPort: 0 }),
-      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null);
+      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open);
     if (env.ARTNET_SHOWTEC_ENABLED !== 'true') return output;
+    await output.select({ device: 'Showtec NET-2', address: output.state.address ?? '', universe: 1,
+      localAddress: env.ARTNET_LOCAL_ADDRESS?.trim() ?? '' });
+    return output;
+  }
+
+  async select(target: { device: string; address: string; localAddress: string; universe: number } | null) {
+    if (this.closed || this.changing) return false;
+    if (target && this.hardware && this.state.state !== 'error'
+      && this.state.address === target.address && this.state.universe === target.universe) return true;
+    this.changing = true;
+    const previous = this.hardware;
+    this.hardware = undefined;
     try {
-      const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim() ?? '';
-      for (const address of [output.state.address ?? '', localAddress]) {
+      if (previous) {
+        await previous.send(this.state.universe, new Uint8Array(512)).catch(() => {});
+        await previous.close();
+      }
+      if (this.closed) return false;
+      Object.assign(this.state, { device: target?.device ?? 'Art-Net', address: target?.address || null,
+        universe: target?.universe ?? 1, state: 'disabled', sentFrames: 0, lastSentMs: null, error: null, lastFrame: null });
+      if (!target) return true;
+      for (const address of [target.address, target.localAddress]) {
         const octets = address.split('.').map(Number);
         if (!isIPv4(address) || octets[0] === 0 || octets[0] === 127 || octets[0]! >= 224 || octets[3] === 255) {
           throw new Error('Showtec output requires explicit unicast controller and local Ethernet IPv4 addresses');
         }
       }
       // Ephemeral source port avoids the existing Protokol listener on UDP 6454.
-      output.hardware = await open({ address: output.state.address!, localAddress, localPort: 0 });
-      output.state.state = 'ready';
+      const hardware = await this.open({ address: target.address, localAddress: target.localAddress, localPort: 0 });
+      if (this.closed) { await hardware.close(); return false; }
+      this.hardware = hardware;
+      this.state.state = 'ready';
+      return true;
     } catch (error) {
-      output.state.state = 'error';
-      output.state.error = errorMessage(error);
+      if (!this.closed) {
+        this.state.state = 'error';
+        this.state.error = errorMessage(error);
+      }
+      return false;
+    } finally {
+      this.changing = false;
     }
-    return output;
   }
 
   status(): LightingOutputStatus { return structuredClone(this.state); }
@@ -49,7 +77,7 @@ export class LightingOutput implements MonitorSink {
     // A monitor failure must not prevent the hardware destination (and vice versa).
     const [loopback, hardware] = await Promise.allSettled([
       this.loopback.send(portAddress, data),
-      this.hardware && this.state.state !== 'error' ? this.sendHardware(data, frame) : Promise.resolve()
+      this.hardware && this.state.state !== 'error' ? this.sendHardware(this.hardware, data, frame) : Promise.resolve()
     ]);
     this.monitor.failed = loopback.status === 'rejected';
     if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
@@ -64,14 +92,16 @@ export class LightingOutput implements MonitorSink {
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
-  private async sendHardware(data: Uint8Array, frame: SentFixture[]) {
+  private async sendHardware(hardware: MonitorSink, data: Uint8Array, frame: SentFixture[]) {
     try {
-      await this.hardware!.send(1, data);
+      await hardware.send(this.state.universe, data);
+      if (this.hardware !== hardware || this.closed) return;
       this.state.state = 'sending';
       this.state.sentFrames++;
       this.state.lastSentMs = Date.now();
       this.state.lastFrame = frame;
     } catch (error) {
+      if (this.hardware !== hardware || this.closed) return;
       // Stop further hardware sends after failure; restart is required to re-arm.
       this.state.state = 'error';
       this.state.error = errorMessage(error);

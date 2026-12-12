@@ -1,21 +1,26 @@
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { networkInterfaces, type NetworkInterfaceInfoIPv4 } from 'node:os';
+import { createServer } from 'node:http';
 import alphatheta, { type Device, type ProlinkNetwork } from 'alphatheta-connect';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { DiagnosticsEvent, ProDjLinkEvent } from '../src/domain/events';
 import { ProdjMixerOnAir } from '../src/infrastructure/prodj-mixer-on-air';
 import { decodeProdjBeat, ProdjDeckEvents } from '../src/infrastructure/prodj-deck-events';
 import { loadProdjTrackAssets } from '../src/infrastructure/prodj-track-assets';
+import { interfaceForPeer, localIPv4 } from '../src/infrastructure/local-ipv4';
+import { handleJsonCommand } from '../src/infrastructure/dmx-control-api';
+import { connectionCommandSchema } from '../src/domain/connection-command';
 
-const ifaceName = process.env.PRODJ_LINK_INTERFACE?.trim() ?? '';
-const iface = networkInterfaces()[ifaceName]?.find((entry): entry is NetworkInterfaceInfoIPv4 =>
-  entry.family === 'IPv4' && !entry.internal);
+const interfaceOverride = process.env.PRODJ_LINK_INTERFACE?.trim();
 const virtualPlayer = 3;
 const xdjs = [1, 2, 33];
 
 async function receive() {
-  if (ifaceName && !iface) throw new Error('PRODJ_LINK_INTERFACE must name an Ethernet interface with an IPv4 address.');
+  const override = localIPv4().find(entry => entry.name === interfaceOverride);
+  if (interfaceOverride && !override) throw new Error('PRODJ_LINK_INTERFACE must name an Ethernet interface with an IPv4 address.');
+  let selectedInterface = override;
+  let selectedAddress: string | undefined;
+  let link: ProlinkNetwork | undefined;
 
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -25,7 +30,23 @@ async function receive() {
   process.once('SIGTERM', stop);
 
   // The dev proxy and server-side consumers share this local endpoint.
-  const ws = new WebSocketServer({ host: '127.0.0.1', port: 8787, path: '/events', maxPayload: 1024 });
+  const server = createServer((request, response) => {
+    if (request.url !== '/select') { response.writeHead(404).end(); return; }
+    void handleJsonCommand(request, response, connectionCommandSchema, command => {
+      if (command.type !== 'prodj-link') return 400;
+      const peers = link?.deviceManager.devices;
+      if (!peers || ![...peers.values()].some(peer => xdjs.includes(peer.id)
+        && peer.ip.address === command.address && /XDJ-XZ/i.test(peer.name))) return 404;
+      if (selectedAddress === command.address) return 204;
+      if (link?.isConnected()) return 409;
+      const candidate = interfaceForPeer(command.address, override ? [override] : undefined);
+      if (!candidate) return 409;
+      selectedAddress = command.address;
+      selectedInterface = candidate;
+      return 204;
+    });
+  });
+  const ws = new WebSocketServer({ server, path: '/events', maxPayload: 1024 });
   const udp = createSocket({ type: 'udp4', reuseAddr: true });
   const publish = (event: ProDjLinkEvent) => {
     const message = JSON.stringify(event);
@@ -34,7 +55,6 @@ async function receive() {
       else if (client.readyState === WebSocket.OPEN) client.send(message);
     }
   };
-  let link: ProlinkNetwork | undefined;
   const decks = new ProdjDeckEvents(publish, async status => {
     const network = link;
     if (!network?.isConnected()) return null;
@@ -52,32 +72,26 @@ async function receive() {
     if (event.type === 'device' && !event.payload.active) decks.lost(event.payload.player, event.ms);
   });
   const diagnostics = (now: number): DiagnosticsEvent => ({ type: 'diagnostics', version: 2, ms: now,
-    payload: { running: link?.isConnected() ?? false, address: iface?.address ?? null, interfaceName: ifaceName || null,
-      interfaceLabel: ifaceName || null, player: link?.virtualDevice?.id ?? null, sendingStatus: iface ? false : null,
-      interfaces: iface ? [{ name: ifaceName, label: ifaceName, addresses: [iface.address] }] : [], statuses: decks.statuses() } });
+    payload: { running: link?.isConnected() ?? false, address: selectedInterface?.info.address ?? null, interfaceName: selectedInterface?.name ?? null,
+      interfaceLabel: selectedInterface?.name ?? null, player: link?.virtualDevice?.id ?? null,
+      sendingStatus: selectedInterface ? false : null,
+      interfaces: localIPv4().map(({name, info}) => ({ name, label: name, addresses: [info.address] })), statuses: decks.statuses() } });
   let timer: ReturnType<typeof setInterval> | undefined;
   let bound = false;
   let nextDiagnostics = 0;
 
   try {
     ws.on('error', fail);
-    await once(ws, 'listening', { signal });
+    server.on('error', fail);
+    server.listen(8787, '127.0.0.1');
+    await once(server, 'listening', { signal });
     ws.on('connection', client => {
       client.on('error', () => client.terminate());
       const now = Date.now();
       for (const event of [...state.snapshot(now), ...decks.snapshot(now), diagnostics(now)]) client.send(JSON.stringify(event));
     });
 
-    if (!iface) {
-      console.info('[Pro DJ Link] Set PRODJ_LINK_INTERFACE to enable XDJ-XZ reception. OSC and replay are available.');
-      if (!signal.aborted) await once(signal, 'abort');
-      signal.throwIfAborted();
-      return;
-    }
-
-    const network = link = await alphatheta.bringOnline({
-      iface, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats', connectMethod: 'active', fullStartup: true
-    });
+    const network = link = await alphatheta.bringOnline();
     signal.throwIfAborted();
 
     // The active library owns a socket on 50001. The XDJ-XZ uses broadcast
@@ -88,6 +102,7 @@ async function receive() {
       const now = Date.now();
       const beat = decodeProdjBeat(packet);
       const device = beat && network.deviceManager.devices.get(beat.player);
+      if (remote.address !== selectedAddress) return;
       if (beat && device && beat.player < 33 && /XDJ-XZ/i.test(device.name) && device.ip.address === remote.address) decks.beat(beat, now);
       else if (!beat) state.receive(packet, remote.address, now);
     });
@@ -104,7 +119,7 @@ async function receive() {
     network.deviceManager.on('disconnected', device => onDevice(device, false));
     for (const device of network.deviceManager.devices.values()) onDevice(device, true);
 
-    console.info(`[Pro DJ Link] TypeScript receiver ready on ${ifaceName}, waiting for XDJ-XZ.`);
+    console.info('[Pro DJ Link] Searching for an XDJ-XZ. Select the device in Connections.');
     timer = setInterval(() => {
       const now = Date.now();
       state.expire(now);
@@ -116,7 +131,8 @@ async function receive() {
       if (network.isConnected()) return;
       const { devices } = network.deviceManager;
       const mixer = devices.get(33);
-      if (!mixer || !xdjs.every(id => {
+      if (!mixer || !selectedInterface || (override
+        ? !interfaceForPeer(mixer.ip.address, [override]) : mixer.ip.address !== selectedAddress) || !xdjs.every(id => {
         const device = devices.get(id);
         return device?.ip.address === mixer.ip.address && /XDJ-XZ/i.test(device.name);
       })) return;
@@ -125,10 +141,13 @@ async function receive() {
         return;
       }
       try {
+        selectedAddress = mixer.ip.address;
+        network.configure({ iface: selectedInterface.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
+          connectMethod: 'active', fullStartup: true });
         network.connect();
         network.statusEmitter?.on('status', status => {
           const device = devices.get(status.deviceId);
-          if (device && status.deviceId < 33 && /XDJ-XZ/i.test(device.name)) decks.status(status, Date.now());
+          if (device && device.ip.address === selectedAddress && status.deviceId < 33 && /XDJ-XZ/i.test(device.name)) decks.status(status, Date.now());
         });
         console.info(`[Pro DJ Link] XDJ-XZ connected as virtual player ${virtualPlayer}.`);
       } catch (error) {
@@ -149,7 +168,8 @@ async function receive() {
     await Promise.all([
       link?.close(),
       bound ? new Promise<void>(resolve => udp.close(resolve)) : undefined,
-      new Promise<void>(resolve => ws.close(() => resolve()))
+      new Promise<void>(resolve => ws.close(() => resolve())),
+      new Promise<void>(resolve => server.close(() => resolve()))
     ]);
   }
 }
@@ -157,5 +177,6 @@ async function receive() {
 try { await receive(); }
 catch (error) {
   console.error('[Pro DJ Link]', error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+  // The library can leave earlier UDP sockets open if a later bind fails.
+  process.exit(1);
 }

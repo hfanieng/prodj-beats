@@ -62,6 +62,25 @@ test('enabled Showtec uses Universe 1 with identical bytes, ephemeral source por
   await assert.rejects(output.send(0, data), /closed/);
 });
 
+test('runtime selection changes device and universe, blacking out the old destination and preserving loopback', async () => {
+  const h = harness();
+  const output = await LightingOutput.open({}, h.open);
+  const localAddress = '192.0.2.10';
+  const data = new Uint8Array(512).fill(40);
+  assert.equal(await output.select({ device: 'A', address: '192.0.2.19', universe: 7, localAddress }), true);
+  await output.send(0, data);
+  assert.equal(await output.select({ device: 'B', address: '192.0.2.20', universe: 19, localAddress }), true);
+  await output.send(0, data);
+  assert.equal(await output.select(null), true);
+  await output.send(0, data);
+  assert.deepEqual(h.sent.map(({target, universe, data}) => [target, universe, data[0]]),
+    [[0, 0, 40], [1, 7, 40], [1, 7, 0], [0, 0, 40], [2, 19, 40], [2, 19, 0], [0, 0, 40]]);
+  assert.deepEqual(h.closed, [1, 2]);
+  assert.equal(output.status().address, null);
+  assert.equal(output.status().state, 'disabled');
+  await output.close();
+});
+
 test('invalid hardware configuration never opens a LAN socket, preserving loopback', async () => {
   for (const address of ['', 'localhost', '127.0.0.1', '0.0.0.0', '255.255.255.255', '224.0.0.1']) {
     const h = harness();

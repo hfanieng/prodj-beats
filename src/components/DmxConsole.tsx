@@ -5,9 +5,6 @@ import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import { observeLightingOutput, sendDmxCommand } from '../infrastructure/lighting-status-source';
 
-const hardwareStatus = {
-  disabled: 'Deaktiviert', ready: 'Bereit', sending: 'UDP gesendet', error: 'Ausgabefehler', closed: 'Beendet'
-};
 const parameters = Object.keys(DMX_PARAMETERS) as DmxParameter[];
 const faderLabels: Record<DmxParameter, string> = { red: 'R', green: 'G', blue: 'B', white: 'W', intensity: 'Dimmer' };
 
@@ -15,7 +12,6 @@ export default function DmxConsole() {
   const [status, setStatus] = useState<LightingOutputStatus | null>();
   const [error, setError] = useState('');
   const [blackoutPending, setBlackoutPending] = useState(false);
-  const [monitoring, setMonitoring] = useState('protokol');
   const pending = useRef<DmxCommand[]>([]);
   const sending = useRef(false);
 
@@ -61,7 +57,7 @@ export default function DmxConsole() {
 
   return (
     <div class="dmx-console">
-      <aside class="dmx-sidebar" aria-label="DMX-Steuerung und Ausgabe">
+      <aside class="dmx-sidebar" aria-label="DMX-Steuerung">
         <div class="dmx-master-controls">
           <div class="dmx-fixture-title"><strong>Master</strong></div>
           <DmxSlider id="dmx-master" label="Master-Dimmer" shortLabel="Dimmer" level={control?.master} disabled={!control}
@@ -77,31 +73,11 @@ export default function DmxConsole() {
               onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
           </div>
         </div>
-        <div class="dmx-settings">
+        {(!control || error) && <div class="dmx-settings">
           {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
             : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
           {error && <p class="dmx-error" role="alert">{error}</p>}
-          <section class="dmx-output" aria-label="Ausgabe und Monitoring">
-            <div class="dmx-field">
-              <label for="dmx-interface">Ausgabe</label>
-              <select id="dmx-interface" aria-describedby="dmx-interface-status">
-                <option>{status?.device ?? 'Showtec NET-2'}</option>
-              </select>
-              <p id="dmx-interface-status" role="status">{status ? hardwareStatus[status.state] : 'Status unbekannt'}</p>
-            </div>
-            <div class="dmx-field">
-              <label for="dmx-monitoring">Monitoring</label>
-              <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
-                onChange={event => setMonitoring(event.currentTarget.value)}>
-                <option value="protokol">Protokol</option>
-                <option value="other">Andere App</option>
-              </select>
-              <p id="dmx-monitoring-setup">{monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
-                <span>127.0.0.1:6454 · Universe 0</span>
-              </p>
-            </div>
-          </section>
-        </div>
+        </div>}
       </aside>
 
       <div class="dmx-faders">

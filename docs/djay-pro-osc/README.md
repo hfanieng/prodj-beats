@@ -3,7 +3,8 @@
 ## Einrichtung und Versand
 
 In **djay Pro → Einstellungen → Erweitert** OSC aktivieren. Für den lokalen
-Empfänger in ProDJ Beats `127.0.0.1:10000` eintragen. djay sendet über UDP und
+Empfänger in ProDJ Beats `127.0.0.1:10000` auf demselben Mac oder die LAN-Adresse
+aus **Connections** mit UDP-Port 10000 eintragen. djay sendet über UDP und
 empfängt keine OSC-Befehle. Die Schnittstelle gilt für Mac und Windows. Der
 Empfänger filtert die Nachrichten. Positions- und Pegeldaten laufen laut
 Hersteller mit 60 Hz. Andere Werte kommen bei Änderungen. Die Statuszeile zeigt
@@ -67,6 +68,11 @@ Details zu Messaufbau, Abschnittswechseln und lokalem Recorder stehen bei den
 Im OSC-Pilot übernimmt `segment/type` bereits die Rolle des aktuellen
 Abschnitts. Der Adapter reicht den aktuellen und nächsten Abschnitt pro Deck
 weiter. Die gemeinsame Lichtlogik wählt auf Beat 1 Profil, Muster und Palette.
+Auf Beat 1 steuert der bestätigte aktuelle Abschnitt auch die Traversen.
+Die Front Truss führt standardmäßig. Im Break, Pre-Chorus und Build-up führt
+die Backtruss, und im Chorus und Drop spielen beide Traversen. Die Helligkeit
+beider Traversen wechselt über einen Beat. `upcomingType` allein löst keinen
+Wechsel aus.
 Intro, Outro, Verse, Bridge, Chorus und Break behalten ihre bestehenden
 Zuordnungen. Groove und Instrumental verwenden Gruppen, Buildup öffnet die
 Spots paarweise von innen nach außen, und Drop verwendet alle Spots. Trim und
@@ -96,7 +102,7 @@ weitere Grenzinformation anhand der OSC-Referenz nicht zuverlässig unterscheide
 | `playback/key`, `song/key` | Musikalisch verwandte Tonarten erhalten benachbarte Farbfamilien, etwa über einen festgelegten Quintenzirkel. Einen bestätigten Tonartwechsel auf Beat 1 weich überblenden. Die vollständige numerische Zuordnung und Wechsel im laufenden Track vor der Aktivierung gegen die djay-Anzeige prüfen. Eine statische Tracktonart ist auch über Beat Link als Metadatum abrufbar. Der Zusatznutzen hier ist die aktuelle Wiedergabetonart einschließlich Transposition. |
 | `meter`, `lineFader`, `externalLineFader`, `crossfader` | Den Peak des letzten Beats glätten und begrenzt auf die Helligkeit anwenden. Kanal- und Crossfader können den Beitrag des Decks dämpfen, sobald Zuordnung und Kurve im Setup geprüft sind. Der Meter liegt vor Fader und Limiter. Die Faderpositionen ergeben daher allein weder den Ausgangspegel noch einen Wechsel des Führungsdecks. |
 | Neural Mix `audibleVolume` | Drums steuern die Stärke des Beatpulses, Bass die Akzente auf Beat 1, Harmonic den Farbanteil und Vocals einen dezenten Weißanteil. `audibleVolume` bildet laut Referenz die wirksame Stem-Einstellung ab. Es ist kein separat gemessener Audiopegel jedes Stems. Fehlende Werte lassen die Szene unverändert. |
-| `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. Die Beat-Quelle bleibt das manuell gewählte Deck. |
+| `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. |
 
 Im redigierten Mitschnitt vom **2. Dezember 2026, 21:33–21:39 Uhr MEZ**, waren
 `Drop`, `Groove`, `Instrumental`, `Trim`, Kanalpegel, Crossfader und
@@ -119,17 +125,32 @@ Messgrundlage. Fehlende OSC-Werte bleiben im Eventvertrag optional.
 
 ## OSC-Pilot in ProDJ Beats
 
-Auf der Startseite djay Pro OSC für Decks oder Lighting öffnen. Beide Live-Quellen
-werden parallel beobachtet. Die Auswahl gilt für den jeweiligen Browser-Tab.
+In Connections djay Pro OSC über die Checkbox **Decks**, **Lighting** oder
+beide zuweisen. Connections zeigt die IPs der Absender mit kürzlich empfangenen
+OSC-Paketen. Der erste djay-Pro-Absender wird gewählt. Liefert er keine
+aktuellen Deck-Transportdaten mehr, kann ein anderer djay-Pro-Absender mit
+Deckdaten automatisch übernehmen. Senden beide weiter Deckdaten, bleibt der
+gewählte Absender aktiv und lässt sich im Dropdown wechseln. Die Nullwerte
+ungeladener Decks zählen dabei nicht als Deckdaten. Andere OSC-Geräte
+erscheinen in der Liste, sobald sie an ProDJ Beats senden. Die automatische
+Taktwahl übernimmt ein Deck, wenn es als einziges aktuelle Beats liefert.
+Kommen weitere Decks hinzu, bleibt die Taktquelle aktiv, solange sie frische
+Beats liefert. Bei Pause oder Signalausfall kann das einzige verbleibende
+Deck mit aktuellen Beats mit seinem nächsten Beat übernehmen. Bei mehreren
+gleichzeitig verfügbaren Decks ohne bisherige Taktquelle wartet Lighting.
 
-In `.env.local` legt `PUBLIC_PRODJ_LIVE_SOURCE` die Quelle des Art-Net-Senders und
-die Vorgabe für direkte Aufrufe ohne Quellenauswahl fest. Für die OSC-Lichtvorschau
-`PUBLIC_PRODJ_DJAY_LEAD_DECK` setzen (`1` bis `4`). Die OSC-Decks sind auch ohne
-Führungsdeck sichtbar. Für Art-Net aus OSC ist das Führungsdeck erforderlich.
+In Connections kann ein erkanntes Deck die Automatik übersteuern. Der Eintrag
+**Automatische Taktwahl** hebt die manuelle Wahl wieder auf. Die Vorschauquelle
+gilt im jeweiligen Browser-Tab. Die Taktwahl gilt für den gemeinsamen
+OSC-Empfänger bis zum Neustart.
+
+Entwickler können die serverseitige Art-Net-Automatikquelle und den
+Startwert des Führungsdecks in `.env.local` vorgeben. Die folgenden Werte
+sind ein optionales Profil für den OSC-Pilotbetrieb.
+`PUBLIC_PRODJ_DJAY_LEAD_DECK` kann zusätzlich ein Deck von 1 bis 4 festlegen.
 
 ```dotenv
 PUBLIC_PRODJ_LIVE_SOURCE=djay-osc
-PUBLIC_PRODJ_DJAY_LEAD_DECK=1
 PRODJ_DJAY_OSC_MIRROR=true
 ```
 
@@ -140,9 +161,9 @@ Entwicklungsserver läuft, und danach starten.
 npm run dev
 ```
 
-- **djay:** OSC weiterhin an `127.0.0.1:10000` senden. In der Vorschau zeigt
-  die Karte **djay Pro OSC** das manuell eingestellte Führungsdeck. Andere
-  Decks bleiben sichtbar, wenn sie einen Track melden.
+- **djay:** OSC an `127.0.0.1:10000` oder die passende LAN-Adresse aus **Connections** senden.
+  Decks bleiben sichtbar, wenn sie einen Track melden. Die Deck-Ansicht
+  markiert die aktuelle Taktquelle als **Lighting Lead**.
 - **Deck-Karten:** Basis- und Live-BPM erscheinen getrennt. Die Restzeit
   ergibt sich aus Position und Dauer. `Current key` zeigt die von djay
   gemeldete Wiedergabetonart in numerischer Notation (zum Beispiel `8A`).
@@ -171,13 +192,15 @@ npm run dev
   hält die Lichtstimmung, und ein Seek
   setzt die Beat-Synchronisierung bis zur nächsten beobachteten Beatgrenze
   zurück. Ausbleibende OSC-Daten führen nach rund 1,5 s zum Blackout.
-  Auf `/lighting/` stehen zusätzlich der Live-Pegel vor dem Fader je Deck,
-  die Crossfader-Position und der aktuelle und nächste Abschnitt von Deck 1.
+  Auf `/lighting/` zeigt die Vorschau acht RGBW-Spots an der Front Truss
+  und vier 10°-Spots mit eigenen Lichtwerten an der Backtruss. Für B1–B4
+  gelten im Art-Net-Patch die DMX-Startadressen 65, 73, 81 und 89.
 - **Art-Net-Quelle:** `PUBLIC_PRODJ_LIVE_SOURCE=prodj-link` wählen und neu starten.
   Das ist auch der Standard ohne Einstellung. `?source=replay` bleibt eine
   Wiedergabe im Browser. Der bestehende Art-Net-Sender folgt der serverseitig
   gewählten Live-Quelle.
 
 Absolute Track-Beats und vollständige Trackanalysen bleiben für OSC unbekannt.
-Die Showtec-Ausgabe verwendet weiterhin ihren eigenen Schalter
-`ARTNET_SHOWTEC_ENABLED`. Der Pilot ist eine Entwicklungsfunktion.
+Die physische Art-Net-Ausgabe wird separat über die Checkbox **DMX Control**
+in Connections aktiviert.
+Der Pilot ist eine Entwicklungsfunktion.

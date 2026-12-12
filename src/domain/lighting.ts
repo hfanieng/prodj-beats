@@ -3,13 +3,16 @@ import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switches
 import type { DeckState } from './deck';
 import type { MasterEvent, ProDjLinkEvent } from './events';
 
-import type { LightOutput, RGBW } from './light-output';
+import { BACKTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
 export interface ParSpot extends LightOutput {
   id: string;
-  side: 'left' | 'right';
+  side: 'left' | 'right' | 'back';
 }
 export type LightingPattern = 'fan' | 'groups' | 'all' | 'wash' | 'buildup';
 export interface LightingProfile { stepBeats: number; fadeFraction: number; pulseStrength: number }
+type TrussGains = readonly [front: number, back: number];
+interface TrussFade { from: TrussGains; to: TrussGains; at: number; duration: number }
+
 export function lightingProfile(mood: string | null, phrase: string | null, bank: string | null = null): LightingProfile {
   const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
   const breakPhrase = phrase?.startsWith('break');
@@ -40,6 +43,7 @@ export interface LightingSnapshot {
   animation: {
     from: number[];
     colorFade?: { from: RGBW[]; at: number; duration: number };
+    trussFade?: TrussFade;
     at: number;
     duration: number;
     frozenAt: number | null;
@@ -49,21 +53,38 @@ export interface LightingSnapshot {
 }
 
 const DARK: RGBW = [0, 0, 0, 0];
+const FRONT_TRUSS: TrussGains = [1, 0];
+const BACKTRUSS: TrussGains = [0.2, 1];
+const BOTH_TRUSSES: TrussGains = [1, 1];
 const isPaused = (deck: DeckState | null) => !!deck && ['paused', 'cued', 'ended', 'stopped'].includes(deck.playbackStatus);
+
+function trussTarget(phrase: string | null): TrussGains {
+  const kind = phrase?.toLowerCase().replace(/[-_\s]+/g, '');
+  if (kind?.startsWith('chorus') || kind === 'drop') return BOTH_TRUSSES;
+  if (kind?.startsWith('break') || kind?.startsWith('prechorus') || kind === 'buildup') return BACKTRUSS;
+  return FRONT_TRUSS;
+}
+
+function trussGains(transition: TrussFade | undefined, now: number): TrussGains {
+  if (!transition) return FRONT_TRUSS;
+  const blend = fade(now - transition.at, transition.duration);
+  const mix = (index: 0 | 1) => transition.from[index] * (1 - blend) + transition.to[index] * blend;
+  return [mix(0), mix(1)];
+}
 
 // Phrase-driven looks; without structure, rotate every four bars using only
 // observed beat positions. No random choices or additional timing source.
 function selectPattern(phrase: string | null, step: number, beat: number): LightingPattern {
   if (phrase?.startsWith('intro') || phrase?.startsWith('outro')) return 'fan';
   if (phrase?.startsWith('break')) return 'wash';
-  if (phrase === 'buildup') return 'buildup';
+  if (phrase === 'buildup' || phrase === 'prechorus') return 'buildup';
   if (phrase === 'drop') return 'all';
   if (phrase?.startsWith('chorus')) return beat % 2 === 1 ? 'all' : 'groups';
   if (phrase?.startsWith('verse') || phrase?.startsWith('bridge') || phrase === 'groove' || phrase === 'instrumental') return 'groups';
   return (['fan', 'groups', 'all'] as const)[Math.floor(step / 16) % 3]!;
 }
 
-function spotIntensity(pattern: LightingPattern, side: ParSpot['side'], index: number, step: number): number {
+function frontIntensity(pattern: LightingPattern, side: 'left' | 'right', index: number, step: number): number {
   if (pattern === 'all') return 1;
   if (pattern === 'wash') return 0.55;
   if (pattern === 'buildup') {
@@ -79,6 +100,18 @@ function spotIntensity(pattern: LightingPattern, side: ParSpot['side'], index: n
   }
   const fan = [0, 1, 2, 3, 2, 1][step % 6]!;
   return index === (side === 'left' ? fan : 3 - fan) ? 1 : 0;
+}
+
+function backtrussIntensity(pattern: LightingPattern, index: number, step: number): number {
+  if (pattern === 'wash') return 0.3;
+  return pattern === 'all' || index === step % BACKTRUSS_SPOT_IDS.length ? 0.65 : 0;
+}
+
+function rigColors(phrase: string | null, palette: readonly [RGBW, RGBW], energy?: number): RGBW[] {
+  return [
+    ...phraseColors(phrase, palette, energy),
+    ...BACKTRUSS_SPOT_IDS.map((_, index) => phrase?.startsWith('break') ? WARM_WHITE : palette[index % 2]!)
+  ];
 }
 
 // Logical preview only. No clocks, network, DMX channels or hardware dependencies.
@@ -101,8 +134,9 @@ export class LightingPreview {
   private effectStep = -1;
   private profileOrigin = 0;
   private pattern: LightingPattern = 'fan';
-  private colors = phraseColors(null, phrasePalette(null));
+  private colors = rigColors(null, phrasePalette(null));
   private colorFade: LightingSnapshot['animation']['colorFade'];
+  private trussFade: TrussFade | undefined;
   private beatBrightness: number | undefined;
   private sectionCue = false;
   private state: LightingSnapshot = this.render(null, null);
@@ -126,8 +160,9 @@ export class LightingPreview {
       this.effectStep = -1;
       this.profileOrigin = 0;
       this.frozenAt = null;
-      this.colors = phraseColors(null, phrasePalette(null));
+      this.colors = rigColors(null, phrasePalette(null));
       this.colorFade = undefined;
+      this.trussFade = undefined;
       this.beatBrightness = undefined;
       this.sectionCue = false;
     }
@@ -137,7 +172,7 @@ export class LightingPreview {
       this.sectionCue = false;
     }
     // Resume waits for the next real beat; it never invents chase steps.
-    if (player !== null && !paused && event.type === 'beat' && event.payload.player === player &&
+    if (player !== null && event.type === 'beat' && (!paused || event.payload.beatWithinBar === null) && event.payload.player === player &&
         event.ms >= this.since && event.ms > this.beatAt && deck?.beat?.updatedAt === event.ms) {
       const beat = event.payload.beatWithinBar;
       const key = `${beat}:${event.payload.trackBeat}`;
@@ -147,7 +182,11 @@ export class LightingPreview {
         this.beatAt = event.ms;
         this.beatBrightness = undefined;
         this.sectionCue = false;
+        this.trussFade = undefined;
       } else if (key !== this.beatKey) {
+        if (this.trussFade && this.frozenAt !== null) {
+          this.trussFade = { ...this.trussFade, at: this.trussFade.at + event.ms - this.frozenAt };
+        }
         const peak = event.payload.previousBeatPeakDb;
         // Use the previous beat over a limited dB range, then smooth beat-to-beat.
         const level = peak === undefined ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
@@ -164,15 +203,24 @@ export class LightingPreview {
         const oldPhrase = this.activePhrase;
         const tempo = event.payload.tempo ?? master?.payload.tempo;
         this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
+        let trussChanged = false;
         if (beat === 1) {
           this.activePhrase = sectionKind(deck);
+          const target = trussTarget(this.activePhrase);
+          // Upcoming sections can arrive several bars early. Only the current section drives this fade.
+          if (target !== (this.trussFade?.to ?? FRONT_TRUSS)) {
+            trussChanged = true;
+            this.trussFade = {
+              from: trussGains(this.trussFade, event.ms), to: target, at: event.ms, duration: this.duration
+            };
+          }
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
           const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
           const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
           const energy = waveformEnergy(deck?.waveform, position);
           const palette = phrasePalette(this.activePhrase, energy,
             deck?.structure?.bank, deck?.structure?.mood);
-          const colors = phraseColors(this.activePhrase, palette, energy);
+          const colors = rigColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
             this.colorFade = this.beat === null ? undefined : {
@@ -190,7 +238,8 @@ export class LightingPreview {
           this.from = this.effectStep < 0 ? [] : this.state.spots.map(spot => spot.intensity);
           this.effectStep = effectStep;
           this.transitionAt = event.ms;
-          this.transitionDuration = this.duration * this.profile.stepBeats * this.profile.fadeFraction;
+          const movementBeats = this.profile.stepBeats * this.profile.fadeFraction;
+          this.transitionDuration = this.duration * (trussChanged ? Math.min(1, movementBeats) : movementBeats);
           this.pattern = selectPattern(this.activePhrase, this.step, effectStep % 4 + 1);
         }
         this.frozenAt = null;
@@ -216,6 +265,13 @@ export class LightingPreview {
     const bar = Math.floor(Math.max(0, this.step - this.profileOrigin) / 4);
     const whitePair = highlight && (this.beat === 1 || this.beat === 3)
       ? 3 - ((bar % 2) * 2 + (this.beat === 3 ? 1 : 0)) : null;
+    const synced = player !== null && this.beat !== null;
+    const step = Math.max(0, this.effectStep);
+    const front: ParSpot[] = (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => ({
+      id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side,
+      color: this.colors[(side === 'left' ? 0 : 4) + index]!,
+      intensity: synced ? frontIntensity(this.pattern, side, index, step) : 0
+    })));
     return {
       dynamics: deck?.waveform && deck.positionMs !== null ? {
         waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
@@ -228,17 +284,16 @@ export class LightingPreview {
       profile: this.profile,
       phraseLevel: this.phraseLevel,
       pattern: this.pattern,
-      status: player === null ? 'waiting' : paused ? 'paused' : this.beat === null ? 'waiting' : 'synced',
+      status: !synced ? 'waiting' : paused ? 'paused' : 'synced',
       player,
       tempo: player === null ? null : master?.payload.tempo ?? null,
       phrase,
       beatWithinBar: this.beat,
-      animation: { from: this.from, colorFade: this.colorFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
-      spots: (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => {
-        const color = this.colors[(side === 'left' ? 0 : 4) + index]!;
-        const intensity = player !== null && this.beat !== null ? spotIntensity(this.pattern, side, index, Math.max(0, this.effectStep)) : 0;
-        return { id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side, color, intensity };
-      }))
+      animation: { from: this.from, colorFade: this.colorFade, trussFade: this.trussFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
+      spots: [...front, ...BACKTRUSS_SPOT_IDS.map((id, index): ParSpot => ({
+        id, side: 'back', color: this.colors[front.length + index]!,
+        intensity: synced ? backtrussIntensity(this.pattern, index, step) : 0
+      }))]
     };
   }
 }
@@ -257,7 +312,9 @@ export function barAccent(phrase: string | null, beat: number | null): number {
 
 function sectionKind(deck: DeckState | null) {
   const section = deck?.beat?.section?.toLowerCase();
-  return deck?.beat?.phrase?.kind ?? (section?.replace(/[-_\s]+/g, '') === 'buildup' ? 'buildup' : section ?? null);
+  const compact = section?.replace(/[-_\s]+/g, '');
+  const kind = compact === 'buildup' || compact === 'prechorus' ? compact : section;
+  return deck?.beat?.phrase?.kind ?? kind ?? null;
 }
 
 function fade(elapsed: number, duration: number): number {
@@ -278,6 +335,7 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   if (state.status === 'waiting') return { ...state, spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
   const { from, colorFade, at, duration, frozenAt, transitionAt, transitionDuration } = state.animation;
   const now = frozenAt ?? timeMs;
+  const [frontGain, backGain] = trussGains(state.animation.trussFade, now);
   const phase = Math.max(0, (now - at) / duration);
   const smooth = fade(now - transitionAt, transitionDuration);
   const colorBlend = colorFade ? fade(now - colorFade.at, colorFade.duration) : 1;
@@ -292,10 +350,11 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
     let intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
-    const pair = Math.min(index, 7 - index);
+    const back = target.side === 'back';
+    const pair = back ? index - 8 : Math.min(index, 7 - index);
     let color = target.color;
     if (colorFade && colorBlend < 1) {
-      const previous = colorFade.from[index]!;
+      const previous = colorFade.from[index] ?? color;
       // Stagger emitter changes from the centre so a wash never blacks out all eight spots together.
       const switching = switchesWhite(previous, color);
       const blend = switching
@@ -303,10 +362,11 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
         : colorBlend;
       color = fadeSpotColor(previous, color, blend);
     }
-    if (white && pair === state.whitePair) {
+    if (!back && white && pair === state.whitePair) {
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }
-    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel };
+    const gain = back ? backGain : frontGain;
+    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain };
   }) };
 }

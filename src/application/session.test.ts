@@ -53,15 +53,15 @@ function loadedSession() {
 const later = 1725728650000;
 function deck(session: ProDjLinkSession) { return session.snapshot().decks[0]!; }
 
-test('lighting shows only the title of the tempo master or explicitly selected OSC deck', () => {
+test('lighting reads artist and title only from the tempo master or explicitly selected OSC deck', () => {
   const session = loadedSession();
   const track = fixtureEvents.find(event => event.type === 'track')!;
-  session.apply({ ...track, ms: later, payload: { ...track.payload, player: 2, title: 'Second track' } });
+  session.apply({ ...track, ms: later, payload: { ...track.payload, player: 2, artist: null, title: 'Second track' } });
   const snapshot = session.snapshot();
-  assert.deepEqual(lightingTempoDeck(snapshot), { player: 1, title: 'Wollt ihr das Bett in Flammen sehen' });
-  assert.deepEqual(lightingTempoDeck(snapshot, 2), { player: 2, title: 'Second track' });
-  assert.deepEqual(lightingTempoDeck(snapshot, null), { player: null, title: null });
-  assert.deepEqual(lightingTempoDeck(session.disconnect(), 2), { player: 2, title: null });
+  assert.deepEqual(lightingTempoDeck(snapshot), { player: 1, artist: 'Rammstein', title: 'Wollt ihr das Bett in Flammen sehen' });
+  assert.deepEqual(lightingTempoDeck(snapshot, 2), { player: 2, artist: null, title: 'Second track' });
+  assert.deepEqual(lightingTempoDeck(snapshot, null), { player: null, artist: null, title: null });
+  assert.deepEqual(lightingTempoDeck(session.disconnect(), 2), { player: 2, artist: null, title: null });
 });
 
 test('same identity retains assets; changing source player or slot clears all track data', () => {

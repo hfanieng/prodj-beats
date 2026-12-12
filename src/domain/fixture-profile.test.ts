@@ -13,7 +13,8 @@ test('the lighting preview patch assigns the first DMX channel of each eight-cha
   const fixtures = decodeMonitorUniverse(new Uint8Array(512));
   assert.deepEqual(fixtures.map(({ id, startAddress }) => [id, startAddress]), [
     ['L1', 1], ['L2', 9], ['L3', 17], ['L4', 25],
-    ['R1', 33], ['R2', 41], ['R3', 49], ['R4', 57]
+    ['R1', 33], ['R2', 41], ['R3', 49], ['R4', 57],
+    ['B1', 65], ['B2', 73], ['B3', 81], ['B4', 89]
   ]);
 });
 

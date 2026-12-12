@@ -1,14 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import SourceOverview from '../components/SourceOverview';
-import '../styles/sources.css';
+import LandingCarousel from '../components/LandingCarousel';
+import decksArtwork from '../assets/landing/decks.svg?url';
+import lightingArtwork from '../assets/landing/lighting.svg?url';
+import dmxArtwork from '../assets/landing/dmx-control.svg?url';
+import '../styles/landing.css';
+
+const views = [
+  { title: 'Decks', description: 'Live-Quellen, Tracks und Wiedergabe im Blick.', artwork: decksArtwork },
+  { title: 'Lighting', description: 'Lichtvorschau, Tempoquelle und Synchronisation prüfen.', artwork: lightingArtwork },
+  { title: 'DMX Control', description: 'Spots steuern und Art-Net-Verbindungen prüfen.', artwork: dmxArtwork }
+];
 ---
 
-<BaseLayout view="sources" title="ProDJ Beats" description="Pro DJ Link, djay Pro OSC und Art-Net-Geräte prüfen.">
+<BaseLayout view="home" title="ProDJ Beats" description="Arbeitsansichten für Decks, Lighting und DMX Control.">
   <script is:inline>
     if (new URLSearchParams(location.search).get('source') === 'replay') {
       location.replace('/decks/' + location.search + location.hash);
     }
   </script>
-  <SourceOverview client:load />
+  <div class="landing">
+    <h1 class="sr-only">ProDJ Beats</h1>
+    <LandingCarousel cards={views} client:load />
+  </div>
 </BaseLayout>

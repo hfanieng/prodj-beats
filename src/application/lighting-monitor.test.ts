@@ -18,18 +18,20 @@ class Source implements EventSource {
   }
 }
 
-test('all eight fixture IDs map to exact start addresses; channels 65–512 remain zero', () => {
-  assert.deepEqual(MONITOR_PATCH.map(p => p.startAddress), [1, 9, 17, 25, 33, 41, 49, 57]);
+test('all twelve fixture IDs map to exact start addresses; channels 97–512 remain zero', () => {
+  assert.deepEqual(MONITOR_PATCH.map(p => p.startAddress), [1, 9, 17, 25, 33, 41, 49, 57, 65, 73, 81, 89]);
   const state = new ProDjLinkSession().snapshot().lighting;
   state.status = 'synced';
-  state.spots = MONITOR_PATCH.map((p, index) => ({ id: p.id, side: 'left', color: [1, 0.5, 0.25, 0.125], intensity: (index + 1) / 8 }));
+  state.spots = MONITOR_PATCH.map((p, index) => ({
+    id: p.id, side: 'left', color: [1, 0.5, 0.25, 0.125], intensity: (index + 1) / MONITOR_PATCH.length
+  }));
   state.spots.reverse(); // Patch by ID, not array order.
   const data = encodeMonitorUniverse(state);
   for (const patch of MONITOR_PATCH) {
     assert.deepEqual(data.slice(patch.startAddress - 1, patch.startAddress + 7),
       encodeApeLabsRgbw16(state.spots.find(s => s.id === patch.id)!));
   }
-  assert.ok(data.slice(64).every(value => value === 0));
+  assert.ok(data.slice(96).every(value => value === 0));
   state.spots = [];
   assert.ok(encodeMonitorUniverse(state).every(value => value === 0));
 });
@@ -45,7 +47,7 @@ test('central monitor samples shared session frames, fades without beats and bla
   await monitor.tick();
   assert.ok(frames.at(-1)!.every(value => value === 0));
   const session = new ProDjLinkSession();
-  let sawLight = false;
+  let sawBacktrussLight = false;
   for (const event of fixtureEvents) {
     source.observer.event(event);
     const snapshot = session.applyRaw(event);
@@ -53,9 +55,9 @@ test('central monitor samples shared session frames, fades without beats and bla
     await monitor.tick();
     const expected = encodeMonitorUniverse(lightingFrame(snapshot.lighting, event.ms + 50));
     assert.deepEqual(frames.at(-1), expected);
-    if (expected.some(value => value > 0)) sawLight = true;
+    if (expected.subarray(64, 96).some(value => value > 0)) sawBacktrussLight = true;
   }
-  assert.ok(sawLight);
+  assert.ok(sawBacktrussLight);
   now += 10000;
   await monitor.tick();
   assert.ok(frames.at(-1)!.every(value => value === 0));

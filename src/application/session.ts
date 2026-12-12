@@ -163,8 +163,8 @@ export class ProDjLinkSession {
 }
 
 export function lightingTempoDeck(snapshot: SessionSnapshot, player = snapshot.lighting.player) {
-  const deck = snapshot.decks.find(deck => deck.player === player);
-  return { player, title: deck?.track?.title?.trim() || null };
+  const track = snapshot.decks.find(deck => deck.player === player)?.track;
+  return { player, artist: track?.artist?.trim() || null, title: track?.title?.trim() || null };
 }
 
 export function masterTempo(snapshot: SessionSnapshot) {

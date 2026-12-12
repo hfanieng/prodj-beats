@@ -7,16 +7,20 @@ import { phraseSchema } from '../domain/events';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
 import { assessInput, ObservedInput, type InputOverview } from '../application/input-status';
+import { OscSenders } from '../application/osc-senders';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { DmxControl } from '../application/dmx-control';
-import { handleDmxControl } from './dmx-control-api';
+import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
+import { connectionCommandSchema } from '../domain/connection-command';
+import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { LightingOutput } from './lighting-output';
+import { ApeConnectMonitor } from './ape-connect';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { liveInputConfig } from '../domain/live-input';
-import { djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
+import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
 /** One development sender; hardware is opt-in. Uses the existing HTTP server. */
 export function protokolMonitor(): Plugin[] {
@@ -30,6 +34,13 @@ export function protokolMonitor(): Plugin[] {
   let listening = false;
   let osc: DjayOscEventSource | undefined;
   const oscClients = new Set<() => void>();
+  const oscSenders = new OscSenders();
+  function resetOscOnSenderChange(previous: string | null) {
+    if (previous !== oscSenders.selected && previous !== null) osc?.disconnect(liveInputConfig(env).leader);
+  }
+  let oscInterfaces = localIPv4();
+  const oscEndpoints = () => ['127.0.0.1', ...new Set(oscInterfaces.map(({info}) => info.address))]
+    .map(address => `${address}:${DJAY_OSC_PORT}`);
   const monitorPlugin: Plugin = {
     name: 'prodj-protokol-monitor',
     apply: 'serve',
@@ -37,7 +48,7 @@ export function protokolMonitor(): Plugin[] {
     async configureServer(server) {
       const input = liveInputConfig(env);
       const source = osc = new DjayOscEventSource(input.leader);
-      server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'unset'}`);
+      server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
@@ -96,37 +107,91 @@ export function protokolMonitor(): Plugin[] {
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
-      let viewers = 0;
+      const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
+      server.middlewares.use('/api/connections/select', (request, response) => {
+        void handleJsonCommand(request, response, connectionCommandSchema, async command => {
+          if (command.type === 'prodj-link') {
+            try {
+              const result = await fetch('http://127.0.0.1:8787/select', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(command), signal: AbortSignal.timeout(2000)
+              });
+              return result.status;
+            } catch { return 503; }
+          }
+          if (command.type === 'djay-osc-sender') {
+            const previous = oscSenders.selected;
+            if (!oscSenders.select(command.address, Date.now())) return 404;
+            resetOscOnSenderChange(previous);
+            return 204;
+          }
+          if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
+          if (command.type === 'art-net-off') return await sink.select(null) ? 204 : 409;
+          const scan = discovery?.status(Date.now());
+          const node = scan?.state === 'complete' ? scan.nodes.find(device => device.address === command.address) : undefined;
+          if (!node?.ports.some(port => port.direction === 'output' && port.universe === command.universe)) return 404;
+          const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
+          const iface = interfaceForPeer(node.address, candidates);
+          if (!iface) return 409;
+          const device = node.name || node.address;
+          if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
+          server.config.logger.info(`[Art-Net] Ausgabe · ${device} · ${node.address} · Universum ${command.universe}`);
+          return 204;
+        });
+      });
+      const bluetooth = new ApeConnectMonitor();
       const overview = (now: number): InputOverview => {
         const { state, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
-          sender: input.source, control: { mode, blackout }, output: state, leader: input.leader,
+          sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
+          leaderOverride: source.leaderOverride,
           target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
-          discovery: viewers ? discovery?.status(now) ?? null : null,
+          apeConnect: bluetooth.status,
+          discovery: discovery?.status(now) ?? null,
+          oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },
           inputs: {
             'prodj-link': assessInput(linkInput, now),
             'djay-osc': assessInput(oscInput, now, {
-              leader: input.leader, listening, hasTransport: player => source.hasTransport(player, now)
+              leader: source.leader, listening, hasTransport: player => source.hasTransport(player, now)
             })
           }
         };
       };
       server.middlewares.use('/api/inputs/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
-        if (new URL(request.url ?? '/', 'http://localhost').searchParams.get('discover') === '1') {
-          viewers++;
-          response.once('close', () => { viewers--; });
-        }
+        bluetooth.observe(request.url, response);
         inputs.connect(response, overview(Date.now()));
       });
       let nextOverview = 0;
+      let loggedDevices: string[] = [];
+      let reportedFirstScan = false;
       const reported = new Set<string>();
       timer = setInterval(() => {
         const now = Date.now();
+        const previous = oscSenders.selected;
+        oscSenders.expireSelection(now);
+        resetOscOnSenderChange(previous);
         osc?.expire(now);
         if (now >= nextOverview) {
-          inputs.publish(overview(now));
+          void bluetooth.refresh(now);
+          oscInterfaces = localIPv4();
+          const status = overview(now);
+          inputs.publish(status);
+          const devices = [
+            ...status.inputs['prodj-link'].devices.map(device =>
+              `[Pro DJ Link] ${device.name} · ${device.address ?? 'IP unbekannt'} · Geräte-IDs ${device.players.map(player => player.number).join(', ')}`),
+            ...status.inputs['djay-osc'].decks.map(deck => `[djay Pro OSC] Deck ${deck.player} erkannt`),
+            ...status.oscSenders.devices.map(device => `[OSC] ${device.djay ? 'djay Pro' : 'OSC'}-Sender ${device.address} erkannt`),
+            ...(status.discovery?.state === 'complete' ? status.discovery.nodes.map(device =>
+              `[Art-Net] ${device.name || 'Gerät'} · ${device.address} · ${device.ports.length} Ports`) : [])
+          ];
+          for (const device of devices) if (!loggedDevices.includes(device)) server.config.logger.info(device);
+          loggedDevices = devices;
+          if (status.discovery?.state === 'complete' && !reportedFirstScan) {
+            reportedFirstScan = true;
+            if (!status.discovery.nodes.length) server.config.logger.info('[Art-Net] Keine Geräte beim Start erkannt.');
+          }
           nextOverview = now + 250;
         }
         stream.publish(lightingStatus(now));
@@ -140,9 +205,13 @@ export function protokolMonitor(): Plugin[] {
           }
         });
       }, 1000 / 30);
-      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4 · channels 1–64');
+      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');
+      server.config.logger.info('[Connections] Gerätesuche für Pro DJ Link und Art-Net läuft.');
+      server.config.logger.info(`[OSC] Empfangsadressen · ${oscEndpoints().join(' · ')} (UDP)`);
       const hardware = sink.status();
-      server.config.logger.info(`[Showtec] ${hardware.state} · ${hardware.address ?? 'no address'} · Universe 1${hardware.error ? ` · ${hardware.error}` : ''}`);
+      server.config.logger.info(hardware.address
+        ? `[Art-Net] ${hardware.state} · ${hardware.address} · Universum ${hardware.universe}${hardware.error ? ` · ${hardware.error}` : ''}`
+        : '[Art-Net] Physische Ausgabe deaktiviert.');
     },
     async closeBundle() {
       clearInterval(timer);
@@ -156,6 +225,17 @@ export function protokolMonitor(): Plugin[] {
     }
   };
   return [monitorPlugin, djayOscRecorder({
+    address: '0.0.0.0',
+    acceptSender: address => {
+      if (address === '127.0.0.1') return true;
+      return oscInterfaces.some(({info}) => info.address === address) || !!interfaceForPeer(address, oscInterfaces);
+    },
+    onDatagram: (address, ms, djay, transport) => {
+      const previous = oscSenders.selected;
+      const accepted = oscSenders.observe(address, ms, djay, transport);
+      resetOscOnSenderChange(previous);
+      return accepted;
+    },
     onListening: active => { listening = active; if (!active) osc?.disconnect(); },
     onPacket: (messages, ms, restoredTracks) => osc?.accept(messages, ms, restoredTracks),
     mirrorPort: () => env.PRODJ_DJAY_OSC_MIRROR === 'true' ? 10001 : undefined

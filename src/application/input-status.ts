@@ -21,19 +21,38 @@ export class ObservedInput {
   }
 }
 
+export type ApeConnectStatus = 'off' | 'unavailable' | string[];
+
 export interface InputOverview {
+  apeConnect: ApeConnectStatus | null;
   sender: LiveSource;
   control: Pick<DmxControlState, 'mode' | 'blackout'>;
   output: LightingOutputStatus['state'];
   target: Pick<LightingOutputStatus, 'device' | 'address' | 'universe'> & { recent: boolean };
   discovery: ArtNetDiscoveryStatus | null;
+  oscSenders: { selected: string | null; devices: { address: string; djay: boolean }[]; endpoints: string[] };
   leader: number | null;
+  leaderOverride: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
 }
 
 // Bridge diagnostics refresh every five seconds. Allow one interval plus jitter.
 const statusWindow = 7000;
 const beatWindow = 2000;
+
+function announcedDevices(snapshot: SessionSnapshot, currentPlayers: Set<number>) {
+  const devices = new Map<string, {
+    name: string; address: string | null; players: { number: number; current: boolean }[];
+  }>();
+  for (const { device } of snapshot.decks) {
+    if (!device?.active || snapshot.connection.devices[device.player]?.device == null) continue;
+    const key = device.address ?? `player-${device.player}`;
+    const group = devices.get(key) ?? { name: device.name, address: device.address, players: [] };
+    group.players.push({ number: device.player, current: currentPlayers.has(device.player) });
+    devices.set(key, group);
+  }
+  return [...devices.values()];
+}
 
 export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, now: number,
   osc?: { leader: number | null; listening: boolean; hasTransport: (player: number) => boolean }) {
@@ -61,8 +80,12 @@ export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, n
   });
   const lead = decks.find(deck => deck.player === leader);
   const connected = osc ? osc.listening : status === 'live';
-  const receiving = connected && (osc ? status === 'live' : decks.some(deck => deck.current)
-    || snapshot.mixers.some(event => !event.restored && fresh(event.ms, statusWindow)));
+  const currentMixers = snapshot.mixers.filter(event => !event.restored && fresh(event.ms, statusWindow));
+  const receiving = connected && (osc ? status === 'live' : decks.some(deck => deck.current) || currentMixers.length > 0);
+  const devices = !osc && connected ? announcedDevices(snapshot, new Set([
+    ...decks.filter(deck => deck.current).map(deck => deck.player),
+    ...currentMixers.map(event => event.payload.player)
+  ])) : [];
   const stale = connected && !receiving && (osc ? status === 'offline' : decks.some(deck => deck.stale));
   const ready = receiving && decks.some(deck => deck.current);
   let lighting: 'ready' | 'no-leader' | 'waiting' | 'paused' | 'stale' = 'waiting';
@@ -70,5 +93,5 @@ export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, n
   else if (receiving && lead?.paused) lighting = 'paused';
   else if (receiving && lead?.beat && snapshot.lighting.player === leader && snapshot.lighting.status === 'synced') lighting = 'ready';
   else if (stale || lead?.stale) lighting = 'stale';
-  return { connected, receiving, stale, ready, lighting, leader, decks };
+  return { connected, receiving, stale, ready, lighting, leader, decks, devices };
 }

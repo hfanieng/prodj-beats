@@ -1,6 +1,8 @@
 // Linear control values in [0, 1]; keep floating-point precision until encoding.
 export type RGBW = readonly [red: number, green: number, blue: number, warmWhite: number];
 
+export const BACKTRUSS_SPOT_IDS = ['B1', 'B2', 'B3', 'B4'] as const;
+
 export interface LightOutput {
   color: RGBW;
   /** Logical fixture dimmer, independent of the fixture's physical channels. */

@@ -336,8 +336,17 @@ is verified separately.
 
 The development server observes the bridge and djay OSC in separate sessions.
 `/api/inputs/events` streams changes to their readiness and the configured
-Art-Net source. Only the configured session feeds the sender. The landing
-page links to `/decks/` and `/lighting/` with a per-tab `source` query parameter.
+Art-Net source. Only Connections subscribes with `?view=connections`.
+The server shares one Bluetooth check across these subscribers and stops
+polling when the last one disconnects. Only the configured session feeds the sender. The source checkboxes
+in Connections set separate `decksSource` and `lightingSource` query parameters.
+The header carries those assignments between workspaces. Existing links can
+still use the shared `source` query parameter. The Decks footer shows reception
+and recognized players. Lighting shows tempo source and sync status in its
+analysis and Art-Net output in its footer. Connections shows OSC deck status,
+announced Pro DJ Link devices grouped by address, and Art-Net discovery, output
+selection and monitoring. The landing page preserves the legacy
+`/?source=replay` entry.
 
 Bridge reconnect snapshots and retained OSC events carry optional
 `restored: true` in the v2 envelope. Their timestamps support state restoration.
@@ -351,10 +360,10 @@ reception while the deck and lighting views are still waiting.
 ## Development process ownership
 
 `npm run dev` / `npm start` run Astro and the TypeScript receiver in the
-foreground through `scripts/dev.mjs`. Configure live reception with
-`PRODJ_LINK_INTERFACE=en5 npm run dev` and use the Ethernet interface connected
-to the XDJ-XZ. Without an interface setting, the local receiver reports
-inactive and the app supports djay OSC and replay. Both processes log to the
+foreground through `scripts/dev.mjs`. Developers can set
+`PRODJ_LINK_INTERFACE=en5` to use the Ethernet interface connected
+to the XDJ-XZ when overriding discovery. By default, the receiver waits for an
+XDJ-XZ announcement and joins after selection in Connections. Both processes log to the
 same VS Code terminal. `Ctrl+C` or receiver failure closes both services.
 Changes to the receiver require restarting the combined command. Use the
 existing services for verification.

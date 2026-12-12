@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assessInput, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
-import { liveInputConfig, viewSource, viewUrl } from '../domain/live-input';
+import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
 
 function bridge() {
@@ -113,7 +113,7 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   const config = liveInputConfig({ PUBLIC_PRODJ_DJAY_LEAD_DECK: '3' });
   assert.deepEqual(config, { source: 'prodj-link', leader: 3 });
   for (const source of ['prodj-link', 'djay-osc', 'replay'] as const) {
-    for (const view of ['decks', 'lighting'] as const) {
+    for (const view of ['decks', 'lighting', 'connections'] as const) {
       const url = new URL(viewUrl(view, source), 'http://localhost:4325');
       assert.equal(url.pathname, '/' + view + '/');
       assert.equal(viewSource(url.search, config.source), source);
@@ -122,6 +122,36 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   assert.equal(viewSource('?source=invalid', 'djay-osc'), 'djay-osc');
   assert.equal(viewSource('', config.source), 'prodj-link');
   input.close();
+});
+
+test('workspace assignments override legacy links independently and can disable a source', () => {
+  const assigned = '?source=replay&decksSource=djay-osc&lightingSource=off';
+  assert.equal(workspaceSource(assigned, 'decks', 'prodj-link'), 'djay-osc');
+  assert.equal(workspaceSource(assigned, 'lighting', 'prodj-link'), null);
+  assert.equal(workspaceSource('?source=replay&decksSource=djay-osc', 'lighting', 'prodj-link'), 'replay');
+  assert.equal(workspaceSource('?lightingSource=unknown', 'lighting', 'prodj-link'), 'prodj-link');
+});
+
+test('a GUI-selected OSC leader must have current transport and becomes master on a fresh beat', () => {
+  const osc = new DjayOscEventSource(1);
+  const input = new ObservedInput(osc);
+  const beatOn = (player: number, ms: number, beat: number) => osc.accept(Object.entries({
+    'playback/playing': 1, 'playback/time': beat / 2, 'playback/bar': 1, 'playback/beat': beat,
+    'playback/bpm': 120
+  }).map(([field, value]) => ({ address: `/djay/turntable${player}/${field}`, args: [value] })), ms);
+  beatOn(1, 10, 2);
+  beatOn(1, 510, 3);
+  assert.equal(input.snapshot.master?.payload.player, 1);
+  assert.equal(osc.selectLeader(2, 520), false);
+  beatOn(2, 530, 2);
+  assert.equal(osc.selectLeader(2, 540), true);
+  assert.equal(input.snapshot.master?.payload.player, null);
+  beatOn(1, 1010, 4);
+  assert.equal(input.snapshot.master?.payload.player, null);
+  beatOn(2, 1030, 3);
+  assert.equal(input.snapshot.master?.payload.player, 2);
+  input.close();
+  osc.disconnect();
 });
 
 test('overview keeps the announced device per player, including shared IPs and players without beats', () => {
@@ -145,5 +175,26 @@ test('overview expires live beat details without estimating track position', () 
   assert.equal(live.decks[0]?.beatWithinBar, 1);
   assert.equal(live.decks[0]?.trackBeat, null);
   assert.equal(assessInput(input, 2100).decks[0]?.tempo, null);
+  input.close();
+});
+
+test('connections groups physical devices by IP, includes the mixer and drops lost players', () => {
+  const { input, emit, observer } = bridge();
+  const controller = { name: 'XDJ-XZ', address: '192.0.2.1' };
+  for (const player of [1, 2, 33]) emit('device', 1, { player, active: true, ...controller });
+  emit('device', 1, { player: 4, active: true, name: 'CDJ-3000', address: '192.0.2.4' });
+  emit('beat', 2, beat);
+  assert.deepEqual(assessInput(input, 3).devices, [
+    { ...controller, players: [
+      { number: 1, current: true }, { number: 2, current: false }, { number: 33, current: false }
+    ] },
+    { name: 'CDJ-3000', address: '192.0.2.4', players: [{ number: 4, current: false }] }
+  ]);
+  emit('device', 4, { player: 2, active: false, ...controller });
+  assert.deepEqual(assessInput(input, 2002).devices[0]?.players, [
+    { number: 1, current: false }, { number: 33, current: false }
+  ]);
+  observer.status('offline');
+  assert.deepEqual(assessInput(input, 2003).devices, []);
   input.close();
 });

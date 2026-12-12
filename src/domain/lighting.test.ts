@@ -17,15 +17,16 @@ function setup() {
   emit('position', { player: 1, source, positionMs: 0, playbackStatus: 'playing' });
   return { session, emit, beat };
 }
-const lit = (session: ProDjLinkSession) => session.snapshot().lighting.spots.filter(spot => spot.intensity > 0).map(spot => spot.id);
+const litFront = (session: ProDjLinkSession) =>
+  session.snapshot().lighting.spots.filter(spot => spot.side !== 'back' && spot.intensity > 0).map(spot => spot.id);
 
-test('eight RGB-PAR spots mirror actual master beats 1–4 with no free running BPM clock', () => {
+test('front spots mirror actual master beats 1–4 with no free running BPM clock', () => {
   const { session, emit, beat } = setup();
-  assert.equal(session.snapshot().lighting.spots.length, 8);
-  assert.deepEqual(lit(session), []);
+  assert.equal(session.snapshot().lighting.spots.length, 12);
+  assert.deepEqual(litFront(session), []);
   for (let bar = 1; bar <= 4; bar++) {
     beat(bar);
-    assert.deepEqual(lit(session), [`L${bar}`, `R${5 - bar}`]);
+    assert.deepEqual(litFront(session), [`L${bar}`, `R${5 - bar}`]);
     assert.equal(session.snapshot().lighting.status, 'synced');
   }
   const before = session.snapshot().lighting;
@@ -35,8 +36,89 @@ test('eight RGB-PAR spots mirror actual master beats 1–4 with no free running 
   emit('master', { ...master(), beatWithinBar: 2 }); // status reports are not beat triggers
   assert.deepEqual(session.snapshot().lighting, before);
   beat(null, null);
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   assert.equal(session.snapshot().lighting.status, 'waiting');
+});
+
+test('Backtruss advances its own four-spot chase in the encoded automatic frame', () => {
+  const { session, emit } = setup();
+  for (let count = 1; count <= 4; count++) {
+    emit('beat', { player: 1, tempo: 126, beatWithinBar: count, trackBeat: count, section: 'Build-up' });
+    const state = session.snapshot().lighting;
+    const rear = state.spots.filter(spot => spot.side === 'back');
+    assert.deepEqual(rear.map(spot => spot.intensity), rear.map((_, index) => index === count - 1 ? 0.65 : 0));
+    const front = state.spots.filter(spot => spot.side !== 'back');
+    assert.notDeepEqual(rear.map(spot => spot.intensity), front.slice(2, 6).map(spot => spot.intensity));
+    const frame = lightingFrame(state, state.animation.at + state.animation.duration * 0.5);
+    const active = decodeMonitorUniverse(encodeMonitorUniverse(frame))
+      .filter(spot => spot.startAddress >= 65 && spot.values.some(value => value > 0));
+    assert.deepEqual(active.map(spot => spot.startAddress), [65 + (count - 1) * 8]);
+    assert.ok(active[0]!.values[count % 2 ? 1 : 2] > 0);
+  }
+  assert.ok(encodeMonitorUniverse(session.disconnect().lighting).every(value => value === 0));
+});
+
+test('only the current section on beat one switches trusses and the fade lasts one beat', () => {
+  const { session } = setup();
+  const beat = (ms: number, trackBeat: number, section?: string, upcomingSection?: string) =>
+    session.applyRaw({ type: 'beat', version: 2, ms, payload: {
+      player: 1, tempo: 120, trackBeat, beatWithinBar: (trackBeat - 1) % 4 + 1, section, upcomingSection
+    } }).lighting;
+  const levels = (state: ReturnType<typeof beat>, ms: number) => lightingFrame(state, ms).spots
+    .map(spot => spot.intensity);
+
+  const verse = beat(500, 1, 'Verse', 'Break');
+  assert.equal(verse.animation.trussFade, undefined);
+  assert.ok(levels(verse, 750).slice(0, 8).some(level => level > 0));
+  assert.ok(levels(verse, 750).slice(8).every(level => level === 0));
+  assert.equal(beat(1000, 2, 'Break').animation.trussFade, undefined);
+
+  const brk = beat(2500, 5, 'Break');
+  assert.deepEqual(brk.animation.trussFade, { from: [1, 0], to: [0.2, 1], at: 2500, duration: 500 });
+  assert.ok(levels(brk, 2500).slice(8).every(level => level === 0));
+  const unweighted = levels({ ...brk, animation: {
+    ...brk.animation, trussFade: { from: [1, 1], to: [1, 1], at: 2500, duration: 500 }
+  } }, 2750);
+  levels(brk, 2750).forEach((level, index) => {
+    assert.ok(Math.abs(level - unweighted[index]! * (index < 8 ? 0.6 : 0.5)) < 1e-9);
+  });
+  assert.ok(levels(brk, 3000).slice(8).every(level => level > levels(brk, 3000)[0]!));
+  assert.deepEqual(beat(3000, 6, 'Break', 'Chorus').animation.trussFade, brk.animation.trussFade);
+
+  const chorus = beat(4500, 9, 'Chorus');
+  assert.deepEqual(chorus.animation.trussFade, { from: [0.2, 1], to: [1, 1], at: 4500, duration: 500 });
+  assert.ok(levels(chorus, 4725).every(level => level > 0));
+  assert.deepEqual(beat(6500, 13).animation.trussFade?.to, [1, 0]);
+});
+
+test('pause holds a truss fade and a seek or track change clears the old scene', () => {
+  const { session } = setup();
+  const send = (type: string, ms: number, payload: unknown) =>
+    session.applyRaw({ type, version: 2, ms, payload }).lighting;
+  const beat = (ms: number, bar: number | null, section?: string) =>
+    send('beat', ms, { player: 1, tempo: 120, beatWithinBar: bar, trackBeat: null, section });
+  const position = (ms: number, playbackStatus: 'paused' | 'playing') =>
+    send('position', ms, { player: 1, source, positionMs: 125, playbackStatus });
+
+  const back = beat(500, 1, 'Pre-Chorus');
+  assert.equal(back.pattern, 'buildup');
+  assert.deepEqual(back.animation.trussFade?.to, [0.2, 1]);
+  const paused = position(625, 'paused');
+  assert.deepEqual(lightingFrame(paused, 3000).spots, lightingFrame(back, 625).spots);
+  position(3125, 'playing');
+  const resumed = beat(3250, 2, 'Pre-Chorus');
+  assert.equal(resumed.animation.trussFade?.at, 3125);
+
+  position(3500, 'paused');
+  const seek = beat(3600, null);
+  assert.equal(seek.animation.trussFade, undefined);
+  assert.ok(lightingFrame(seek, 3600).spots.every(spot => spot.intensity === 0));
+  position(3700, 'playing');
+  assert.equal(beat(3800, 2).animation.trussFade, undefined);
+  assert.deepEqual(beat(5000, 1, 'Drop').animation.trussFade?.to, [1, 1]);
+  const changed = send('track', 5100, { player: 1, source: { ...source, id: 11 } });
+  assert.equal(changed.animation.trussFade, undefined);
+  assert.equal(changed.status, 'waiting');
 });
 
 test('pause holds the chase; master/track changes reset it until a new matching beat', () => {
@@ -45,24 +127,24 @@ test('pause holds the chase; master/track changes reset it until a new matching 
   emit('position', { player: 1, source, positionMs: 1000, playbackStatus: 'paused' });
   beat(3);
   assert.equal(session.snapshot().lighting.status, 'paused');
-  assert.deepEqual(lit(session), ['L2', 'R3']);
+  assert.deepEqual(litFront(session), ['L2', 'R3']);
   emit('position', { player: 1, source, positionMs: 1000, playbackStatus: 'playing' });
   beat(4);
-  assert.deepEqual(lit(session), ['L4', 'R1']);
+  assert.deepEqual(litFront(session), ['L4', 'R1']);
   emit('master', master(2));
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   beat(1, 5); // old master
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   beat(3, 3, 2);
-  assert.deepEqual(lit(session), ['L3', 'R2']);
+  assert.deepEqual(litFront(session), ['L3', 'R2']);
   emit('master', master());
   beat(2, 6);
   emit('track', { player: 1, source: { ...source, id: 11 }, title: 'Next track' });
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   beat(1, 1);
-  assert.deepEqual(lit(session), ['L1', 'R4']);
+  assert.deepEqual(litFront(session), ['L1', 'R4']);
   emit('track', { player: 1, source: null });
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
 });
 
 test('phrase palettes use known track structure and clear with loss/reset', () => {
@@ -75,13 +157,13 @@ test('phrase palettes use known track structure and clear with loss/reset', () =
   beat(1, 5);
   assert.deepEqual(session.snapshot().lighting.spots[2]!.color, [1, 220 / 255, 20 / 255, 0]);
   session.applyRaw({ type: 'beat', version: 2, ms: 1, payload: { player: 1, tempo: 126, beatWithinBar: 3, trackBeat: 3 } });
-  assert.equal(lit(session).length, 8);
+  assert.equal(litFront(session).length, 8);
   emit('device', { player: 1, active: false, name: 'Controller A' });
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   assert.equal(session.snapshot().lighting.player, null);
   assert.equal(session.snapshot().lighting.status, 'waiting');
   emit('master', master()); // a status-only report cannot revive a lost device
-  assert.deepEqual(lit(session), []);
+  assert.deepEqual(litFront(session), []);
   assert.equal(session.snapshot().lighting.tempo, null);
   assert.ok(session.disconnect().lighting.spots.every(spot => spot.intensity === 0));
   emit('master', master());
@@ -94,7 +176,7 @@ test('fan travels out and back using absolute beats and seeks deterministically'
   const { session, beat } = setup();
   for (const [track, left] of [[1, 1], [2, 2], [3, 3], [4, 4], [5, 3], [6, 2], [7, 1], [2, 2]]) {
     beat((track! - 1) % 4 + 1, track);
-    assert.deepEqual(lit(session), [`L${left}`, `R${5 - left!}`]);
+    assert.deepEqual(litFront(session), [`L${left}`, `R${5 - left!}`]);
   }
 });
 
@@ -154,37 +236,37 @@ function structure(emit: ReturnType<typeof setup>['emit'], kind: string) {
     phrases: [{ startBeat: 1, beats: 64, kind }] });
 }
 
-test('chorus alternates full-rig pulses and groups, lighting all eight actual spots', () => {
+test('chorus alternates full-rig pulses and front groups', () => {
   const { session, emit, beat } = setup();
   structure(emit, 'chorus');
   beat(1, 1);
   assert.equal(session.snapshot().lighting.pattern, 'all');
-  assert.deepEqual(lit(session), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(litFront(session), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
   const state = session.snapshot().lighting;
   assert.ok(lightingFrame(state, state.animation.at + state.animation.duration * 0.45).spots.every(spot => spot.intensity > 0));
   beat(2, 2);
   assert.equal(session.snapshot().lighting.pattern, 'groups');
-  assert.deepEqual(lit(session), ['R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(litFront(session), ['R1', 'R2', 'R3', 'R4']);
   beat(3, 3);
-  assert.equal(lit(session).length, 8);
+  assert.equal(litFront(session).length, 8);
 });
 
 test('verse exchanges left/right banks, then inner/outer pairs with smooth overlap', () => {
   const { session, emit, beat } = setup();
   structure(emit, 'verse-1');
   beat(1, 1);
-  assert.deepEqual(lit(session), ['L1', 'L2', 'L3', 'L4']);
+  assert.deepEqual(litFront(session), ['L1', 'L2', 'L3', 'L4']);
   beat(2, 2);
-  assert.deepEqual(lit(session), ['L1', 'L2', 'L3', 'L4']); // two beats per step
+  assert.deepEqual(litFront(session), ['L1', 'L2', 'L3', 'L4']); // two beats per step
   beat(3, 3);
-  assert.deepEqual(lit(session), ['R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(litFront(session), ['R1', 'R2', 'R3', 'R4']);
   const state = session.snapshot().lighting;
   const mid = lightingFrame(state, state.animation.at + state.animation.duration * 0.2);
-  assert.ok(mid.spots.every(spot => spot.intensity > 0 && spot.intensity <= 1));
+  assert.ok(mid.spots.filter(spot => spot.side !== 'back').every(spot => spot.intensity > 0 && spot.intensity <= 1));
   beat(1, 9);
-  assert.deepEqual(lit(session), ['L2', 'L3', 'R2', 'R3']);
+  assert.deepEqual(litFront(session), ['L2', 'L3', 'R2', 'R3']);
   beat(3, 11);
-  assert.deepEqual(lit(session), ['L1', 'L4', 'R1', 'R4']);
+  assert.deepEqual(litFront(session), ['L1', 'L4', 'R1', 'R4']);
 });
 
 test('break uses a subdued full-rig wash; intro/outro retain fanning', () => {
@@ -194,8 +276,8 @@ test('break uses a subdued full-rig wash; intro/outro retain fanning', () => {
     beat(1, 1);
     const state = session.snapshot().lighting;
     assert.equal(state.pattern, kind === 'break' ? 'wash' : 'fan');
-    assert.equal(lit(session).length, kind === 'break' ? 8 : 2);
-    if (kind === 'break') assert.ok(state.spots.every(spot => spot.intensity === 0.55));
+    assert.equal(litFront(session).length, kind === 'break' ? 8 : 2);
+    if (kind === 'break') assert.ok(state.spots.every(spot => spot.intensity === (spot.side === 'back' ? 0.3 : 0.55)));
   }
 });
 
@@ -319,7 +401,8 @@ test('a long verse keeps its mirrored colours across beat 17 while the dimmers m
     beat((n - 1) % 4 + 1, n);
     assert.deepEqual(session.snapshot().lighting.spots.map(spot => spot.color), first);
   }
-  assert.deepEqual(first, [...first].reverse());
+  const front = first.slice(0, 8);
+  assert.deepEqual(front, [...front].reverse());
   assert.notDeepEqual(first[0], first[3]);
 });
 
@@ -377,7 +460,7 @@ test('every patched spot keeps RGB and white exclusive through phrase changes an
         }
       }
     }
-    if (kind === 'break') assert.equal(litWhite.size, 8);
+    if (kind === 'break') assert.equal(litWhite.size, 12);
     if (kind === 'intro' || kind === 'outro') assert.deepEqual([...litWhite].sort(), ['L2', 'R3']);
     if (kind === 'verse-1' || kind === 'bridge') assert.deepEqual([...litWhite].sort(), ['L3', 'R2']);
   }
