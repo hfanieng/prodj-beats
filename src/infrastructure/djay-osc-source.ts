@@ -70,7 +70,9 @@ export class DjayOscEventSource implements EventSource {
   private updateLeader(ms: number, previous = this.leader) {
     if (this.manualLeader === null && !this.hasFreshBeat(this.autoLeader, ms)) {
       const candidates = [...this.decks.keys()].filter(player => this.hasFreshBeat(player, ms));
-      this.autoLeader = candidates.length === 1 ? candidates[0]! : null;
+      const pausedLeader = this.autoLeader !== null && this.hasTransport(this.autoLeader, ms)
+        && this.decks.get(this.autoLeader)?.playing === false;
+      this.autoLeader = candidates.length === 1 ? candidates[0]! : pausedLeader ? this.autoLeader : null;
     }
     if (this.leader === previous) return;
     this.publish({ type: 'master', version: 2, ms, payload: { player: null, beatWithinBar: null,
