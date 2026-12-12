@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { apeCommand, apeHex, encodeApeFrame, type ApeAction, type ApeStatus } from '../domain/ape-lights';
+import { apeCommand, apeHex, encodeApeFrame, parseApeFixture, type ApeAction, type ApeStatus } from '../domain/ape-lights';
 import { ApeBle, type ApeLink } from './ape-ble';
 import { handleJsonCommand } from './dmx-control-api';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -9,10 +9,12 @@ export class ApeLights {
   private readonly sessions = new Map<string, LightingStatusStream<ApeStatus>>();
   private owner: string | null = null;
   private link?: ApeLink;
+  private readonly lastSeen = new Map<number, number>();
+  private connection = 0;
   private busy = false;
   private lastWriteAt = -Infinity;
   private status: ApeStatus = {
-    session: '', devices: [], connected: null, enabled: false, received: 0, lastWrite: null, message: ''
+    session: '', devices: [], fixtures: [], connected: null, enabled: false, received: 0, lastWrite: null, message: ''
   };
 
   constructor(private readonly ble: Pick<ApeBle, 'scan' | 'connect'> = new ApeBle()) {}
@@ -42,7 +44,19 @@ export class ApeLights {
     for (const [session, stream] of this.sessions) stream.publish(this.snapshot(session));
   }
 
+  expireFixtures(now: number) {
+    for (const [id, seen] of this.lastSeen) {
+      if (now - seen >= 35000) this.lastSeen.delete(id);
+    }
+    if (this.lastSeen.size === this.status.fixtures.length) return;
+    this.status.fixtures = this.status.fixtures.filter(light => this.lastSeen.has(light.id));
+    this.publish();
+  }
+
   private release(message: string) {
+    this.connection++;
+    this.lastSeen.clear();
+    this.status.fixtures = [];
     this.owner = null;
     const link = this.link;
     this.link = undefined;
@@ -63,11 +77,18 @@ export class ApeLights {
       } else if (action.type === 'connect') {
         if (this.link || !this.status.devices.includes(action.name)) return 409;
         this.owner = session;
+        const connection = ++this.connection;
         const link = await this.ble.connect(action.name, () => {
-          if (this.owner === session) this.release('Bluetooth-Verbindung verloren.');
-        }, length => {
-          if (this.owner !== session) return;
-          this.status.received += length;
+          if (this.connection === connection) this.release('Bluetooth-Verbindung verloren.');
+        }, data => {
+          if (this.connection !== connection) return;
+          this.status.received += data.length;
+          const light = parseApeFixture(data);
+          if (light) {
+            this.lastSeen.set(light.id, Date.now());
+            const others = this.status.fixtures.filter(item => item.id !== light.id);
+            this.status.fixtures = [...others, light].sort((a, b) => a.id - b.id);
+          }
           this.publish();
         });
         if (this.owner !== session) {

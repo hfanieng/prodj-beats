@@ -40,7 +40,7 @@ test('only the connected tab can enable writes and disconnect clears authorizati
     scan: async () => [name],
     connect: async (_, disconnect, receive) => {
       lost = disconnect;
-      receive(20);
+      receive(new Uint8Array(20));
       return { write: async bytes => { writes.push(apeHex(bytes)); }, close: () => { closed++; } };
     }
   });
@@ -68,5 +68,43 @@ test('only the connected tab can enable writes and disconnect clears authorizati
   client.end();
   assert.equal(closed, 2);
   assert.equal(await server.apply(session, enable), 409);
+  server.close();
+});
+
+test('CONNECT reports only recent fixtures and ignores stale callbacks after reconnect', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const name = 'APE-9-0-1234';
+  let notify!: (data: Uint8Array) => void;
+  const server = new ApeLights({
+    scan: async () => [name],
+    connect: async (_, _lost, receive) => {
+      notify = receive;
+      return { write: async () => {}, close() {} };
+    }
+  });
+  const client = new Client(server);
+  const { session } = client.status;
+  await server.apply(session, { type: 'scan' });
+  await server.apply(session, { type: 'connect', name });
+  notify(Uint8Array.of(0x53, 0x90, 1, 2, 3, 0, 100));
+  notify(Uint8Array.of(0x52, 0xa0, 1));
+  notify(Uint8Array.of(0x01, 0x30, 1, 2, 3, 0, 70));
+  assert.equal(client.status.fixtures.length, 0);
+  notify(Uint8Array.of(0x52, 0xa0, 1, 2, 3, 0, 0, 0, 0, 0, 3));
+  notify(Uint8Array.of(0x53, 0x30, 2, 0, 0, 0, 80));
+  assert.deepEqual(client.status.fixtures, [
+    { type: 0x30, id: 2, group: null, battery: 80 },
+    { type: 0xa0, id: 0x030201, group: 4, battery: null }
+  ]);
+  t.mock.timers.tick(10000);
+  notify(Uint8Array.of(0x53, 0x30, 2, 0, 0, 0, 255, 0, 0, 0, 0));
+  server.expireFixtures(36000);
+  assert.deepEqual(client.status.fixtures, [{ type: 0x30, id: 2, group: 1, battery: null }]);
+  const previous = notify;
+  await server.apply(session, { type: 'disconnect' });
+  await server.apply(session, { type: 'connect', name });
+  previous(Uint8Array.of(0x53, 0x30, 2, 0, 0, 0, 80));
+  assert.deepEqual(client.status.fixtures, []);
+  assert.equal(client.status.received, 0);
   server.close();
 });

@@ -1,12 +1,11 @@
-.ape { max-width: 82rem; padding-block: 1.25rem; margin-inline: auto; }
-.ape h1 { font-size: 1.65rem; margin-bottom: 1rem; }
 .ape h2 { font-size: 1.2rem; }
-.ape-grid { display: grid; grid-template-columns: 2fr 3fr; align-items: start; gap: 1rem; }
+.ape-grid { display: grid; grid-template-columns: 1fr 1.3fr 1fr; }
 .ape section {
   display: grid;
   min-width: 0;
   gap: 1rem;
-  padding: 1.2rem;
+  align-content: start;
+  padding: clamp(0.75rem, 1.5vw, 1.2rem);
   border: 1px solid var(--color-border);
   background: var(--color-surface-panel);
 }
@@ -43,6 +42,16 @@
 .ape input { accent-color: var(--color-accent); min-width: 0; height: 40px; }
 .ape input[type=checkbox] { width: 1.25rem; }
 .ape output { text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 62rem) {
+.ape table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ape :is(th, td) { padding-block: 0.5rem; border-bottom: 1px solid var(--color-border); text-align: left; }
+.ape thead { color: var(--color-text-subtle); font-size: 0.9rem; }
+.ape section + section { border-inline-start: 0; }
+@media (max-width: 70rem) {
+  .ape-grid { grid-template-columns: 1fr 1.3fr; }
+  .ape section:last-child { grid-column: 1 / -1; }
+  .ape section + section:last-child { border-inline-start: 1px solid var(--color-border); border-top: 0; }
+}
+@media (max-width: 50rem) {
+  .ape section + section { border-inline-start: 1px solid var(--color-border); border-top: 0; }
   .ape-grid { grid-template-columns: 1fr; }
 }

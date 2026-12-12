@@ -33,7 +33,33 @@ export const apeCommand = z.object({
 });
 export type ApeAction = z.infer<typeof apeCommand>['action'];
 
+export interface ApeFixture {
+  id: number;
+  type: number;
+  group: number | null;
+  battery: number | null;
+}
+
+// LightRepository and Devices, IVIanuu/apelabs 0fc78344. Type 0x90 is CONNECT itself.
+export function parseApeFixture(data: Uint8Array): ApeFixture | null {
+  if (data.length < 7 || (data[0] !== 0x52 && data[0] !== 0x53) || data[1] === 0x90) return null;
+  const type = data[1];
+  return {
+    id: data[2] | (data[3] << 8) | (data[4] << 16),
+    type,
+    group: data[10] < 4 ? data[10] + 1 : null,
+    battery: type === 0x30 && data[6] <= 100 ? data[6] : null
+  };
+}
+
+export function apeFixtureName(type: number) {
+  if (type === 0xa0) return 'ApeCoin';
+  if (type === 0x30) return 'LightCan';
+  return 'Typ 0x' + type.toString(16).padStart(2, '0').toUpperCase();
+}
+
 export interface ApeStatus {
+  fixtures: ApeFixture[];
   session: string;
   devices: string[];
   connected: string | null;

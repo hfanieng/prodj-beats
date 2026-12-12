@@ -31,8 +31,55 @@ beizubehalten. Der CONNECT übernimmt weiterhin die Funkübertragung zu den
 Leuchten. Damit könnten die Hersteller-App, der Showtec NET-2 und das
 DMX-Kabel für diesen Steuerweg entfallen.
 
-Ein separater CoreBluetooth-Testclient hat bei laufender Hersteller-App
-direkt vom CONNECT eine Benachrichtigung mit 20 Byte empfangen. Offen ist,
-ob sich bei geschlossener App zwei ApeCoins derselben Gruppe unabhängig
-dimmen und färben lassen und welche Aktualisierungsrate für flüssige
-Überblendungen erreichbar ist.
+## Ape Lights Testseite
+
+1. CONNECT im App-Modus starten. Die Verbindung in der Hersteller-App
+   trennen, damit der CONNECT wieder in der Gerätesuche erscheint.
+2. In [Ape Lights](http://localhost:4325/apelights/) **Geräte suchen**
+   wählen. Die Suche läuft auf dem Mac mit dem Dev-Server. Falls macOS
+   beim ersten Versuch nach Bluetooth-Zugriff fragt, die Suche nach der
+   Freigabe erneut starten.
+3. CONNECT auswählen, **Verbinden** und den Empfangszähler prüfen.
+   Die Gruppenwahl und die Regler ändern zunächst nur die Vorschau.
+4. Für einen Lichttest die Funkgruppe wählen, **Lichtausgabe freigeben**
+   und zunächst einen niedrigen Dimmerwert senden. **Farbe senden**
+   überträgt RGBW separat. **Gruppe abdunkeln** sendet Dimmer 0.
+   Die BLE-Bestätigung belegt den Schreibvorgang. Die Reaktion an den
+   Leuchten separat prüfen.
+5. Beim Trennen, Verbindungsverlust oder Schließen des steuernden Tabs
+   erlischt die Freigabe. Trennen sendet keinen Blackout.
+
+Der TypeScript-Adapter nutzt `@stoprocent/noble` mit CoreBluetooth und den
+Nordic UART Service. Die Testseite sendet einzelne Gruppenbefehle unabhängig
+von der Art-Net-Automatik. Die Gruppen 1 bis 4 entsprechen den hexadezimalen
+Masken `01`, `02`, `04` und `08`. Beispiel für Gruppe 3 mit 47 % Helligkeit
+ist `44 44 04 01 2F`. Die statische Farbe verwendet `44 44 <Maske> 04 1E`
+gefolgt von je einem Byte für Rot, Grün, Blau und Warmweiß.
+
+Protokollreferenz vom 13. März 2024 aus IVIanuu/apelabs
+([WappRemote](https://archive.softwareheritage.org/browse/content/sha1_git:ecbb2cbbf30376753f7694cfdedb72e7d28aa409/),
+[ApeLabsConfigApplier](https://archive.softwareheritage.org/browse/content/sha1_git:171f784643ac9f422947565460ae6abf8fb53b5b/)).
+
+**Hardwarestand vom 12. Dezember 2026** – Mit Firmware 3.8.4 fand die
+Testseite den CONNECT nach dem Trennen in der weiterhin geöffneten
+Hersteller-App. ProDJ Beats stellte selbst die Verbindung her und empfing
+mindestens 60 Byte. Die Lichtausgabe blieb dabei gesperrt. Offen sind
+der Test mit vollständig beendeter App, die Wirkung der Gruppenbefehle,
+die Einzelsteuerung zweier ApeCoins derselben Gruppe und die erreichbare
+Aktualisierungsrate.
+
+### Geräte am CONNECT
+
+Die dritte Karte zeigt die Geräte, die der verbundene CONNECT innerhalb
+der letzten 35 Sekunden gemeldet hat. Dazu genügt die BLE-Verbindung bei
+gesperrter Lichtausgabe. Der CONNECT selbst zählt nicht mit. Die Liste
+wird beim Trennen geleert. Ausbleibende Meldungen lassen offen, welche
+Geräte im CONNECT gespeichert sind.
+
+Die Meldungen `0x52` und `0x53` liefern Typ und eine 24-Bit-Geräte-ID.
+Die Karte zeigt die Funkgruppe, soweit übermittelt, und für LightCan
+den Akkustand. Unbekannte Typen erscheinen mit ihrem Typcode, fehlende
+Werte als Strich. Grundlage sind
+[LightRepository](https://archive.softwareheritage.org/browse/content/sha1_git:c0083b6cb69e6e26cd95f90473e7b97515425ff6/)
+und [Devices](https://archive.softwareheritage.org/browse/content/sha1_git:7557c3de077305886b58aa8d66727e523c5aa827/)
+aus dem archivierten Stand vom 13. März 2024.

@@ -177,6 +177,7 @@ export function protokolMonitor(): Plugin[] {
         resetOscOnSenderChange(previous);
         osc?.expire(now);
         if (now >= nextOverview) {
+          apeLights.expireFixtures(now);
           void bluetooth.refresh(now);
           oscInterfaces = localIPv4();
           const status = overview(now);

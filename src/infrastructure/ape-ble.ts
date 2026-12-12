@@ -44,7 +44,7 @@ export class ApeBle {
     return [...this.devices.keys()].sort();
   }
 
-  async connect(name: string, lost: () => void, receive: (length: number) => void): Promise<ApeLink> {
+  async connect(name: string, lost: () => void, receive: (data: Uint8Array) => void): Promise<ApeLink> {
     const device = this.devices.get(name);
     if (!device) throw new Error('Unknown CONNECT');
     const close = () => {
@@ -58,7 +58,7 @@ export class ApeBle {
       const writer = characteristics.find(item => item.uuid === tx);
       const reader = characteristics.find(item => item.uuid === rx);
       if (!writer || !reader) throw new Error('Nordic UART missing');
-      const onData = (data: Buffer) => receive(data.length);
+      const onData = (data: Buffer) => receive(data);
       await timed(reader.subscribeAsync());
       reader.on('data', onData);
       const cleanup = () => reader.removeListener('data', onData);

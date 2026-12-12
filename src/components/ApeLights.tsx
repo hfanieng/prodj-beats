@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { apeHex, encodeApeFrame, type ApeAction, type ApeFrame, type ApeStatus } from '../domain/ape-lights';
+import { apeFixtureName, apeHex, encodeApeFrame, type ApeAction, type ApeFrame, type ApeStatus } from '../domain/ape-lights';
 
 const channels = ['Rot', 'Grün', 'Blau', 'Warmweiß'];
 
@@ -33,6 +33,7 @@ export default function ApeLights() {
     finally { setPending(''); }
   }
 
+  const fixtures = status?.fixtures ?? [];
   const selected = status?.devices.includes(choice) ? choice : status?.devices[0] ?? '';
   const locked = !status?.enabled || !!pending;
   const color: ApeFrame = { type: 'rgbw', group, values: rgbw };
@@ -42,7 +43,7 @@ export default function ApeLights() {
   const preview = `rgb(${r + w} ${g + w * 0.8} ${b + w * 0.55})`;
 
   return <div class="ape">
-    <h1>Ape Lights</h1>
+    <h1 class="sr-only">Ape Lights</h1>
     <div class="ape-grid">
       <section>
         <h2>Ape Labs CONNECT</h2>
@@ -99,6 +100,21 @@ export default function ApeLights() {
         </div>
         <button disabled={locked} onClick={() => send({ ...dimmer, percent: 0 })}>Gruppe {group} abdunkeln</button>
         <p>Farbe und Dimmer werden einzeln gesendet. Trennen sendet keinen Blackout.</p>
+      </section>
+      <section>
+        <h2>Geräte am CONNECT{fixtures.length > 0 && ` (${fixtures.length})`}</h2>
+        {!status?.connected ? <p>CONNECT verbinden, um die Geräte anzuzeigen.</p>
+          : !status.fixtures ? <p>Für die Geräteanzeige den Dev-Server neu starten.</p>
+          : !fixtures.length ? <p>Noch keine Gerätemeldungen in den letzten 35 Sekunden.</p>
+          : <table>
+            <thead><tr><th>Gerät</th><th>ID</th><th>Gruppe</th><th>Akku</th></tr></thead>
+            <tbody>{fixtures.map(light => <tr key={light.id}>
+              <th scope="row">{apeFixtureName(light.type)}</th>
+              <td>{light.id}</td>
+              <td>{light.group ?? '–'}</td>
+              <td>{light.battery === null ? '–' : `${light.battery} %`}</td>
+            </tr>)}</tbody>
+          </table>}
       </section>
     </div>
   </div>;
