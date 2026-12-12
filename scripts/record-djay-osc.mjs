@@ -435,7 +435,7 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
       const recordedMessages = djay.map((message) => message.address.includes('/song/') && message.types.includes('s')
         ? { ...message, args: message.args.map((value) => typeof value === 'string' ? '[redacted]' : value) }
         : message);
-      writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, messages: recordedMessages })}\n`);
+      writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, sender: remote.address, messages: recordedMessages })}\n`);
       const restoredTracks = beats.observe(djay, elapsedMs, wallTime);
       onPacket?.(djay, wallTime, restoredTracks);
     } catch (error) {
