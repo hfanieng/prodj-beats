@@ -29,10 +29,10 @@ Für die App-Steuerung wechselt der CONNECT in den Bluetooth-Betrieb.
 
 ## Direkte Bluetooth-Steuerung aus ProDJ Beats
 
-Ziel ist, jede Leuchte einzeln anzusteuern und die vier App-Gruppen
-beizubehalten. Der CONNECT übernimmt weiterhin die Funkübertragung zu den
-Leuchten. Damit könnten die Hersteller-App, der Showtec NET-2 und das
-DMX-Kabel für diesen Steuerweg entfallen.
+Der [Bluetooth-Proof-of-Concept](blutooth/README.md) dokumentiert
+Geräteerkennung, Schnittstellen, Paketformate und Messwerte. Für den
+Patchabgleich reicht die Verbindung ohne Lichtfreigabe. Die zuverlässige
+Einzelsteuerung über mehrere Gruppen bleibt offen.
 
 ## Ape Lights Testseite
 

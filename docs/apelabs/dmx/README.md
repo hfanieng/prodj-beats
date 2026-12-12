@@ -81,7 +81,77 @@ Quellen: [CONNECT – Betriebsmodus wechseln](https://apelabs.com/de/manual/conn
 
 Stand der Handbuchprüfung: 12. Dezember 2026.
 
+## Gegencheck mit L1 und B1
+
+**Stand 12. Dezember 2026 · offline vorbereitet.** Erreichen die Werte
+eines DMX-Universums beide Leuchten, wenn sich nur die Sendergruppe ändert?
+Der [DMX-Guide des Herstellers, Seite 4](https://apelabs.com/manual-assets/media/shared/dmx-guide.pdf#page=4)
+verlangt eine übereinstimmende Gruppe. Die folgende Tabelle enthält die
+daraus abgeleitete Erwartung. Die tatsächliche Funkwirkung ist offen.
+
+| Ziel | Montageort | Gerätegruppe | Start | Testfarbe | Grob/Fein |
+| --- | --- | ---: | ---: | --- | --- |
+| L1 | Fronttruss links | 1 | 1 | Rot | DMX 1/2 |
+| B1 | Backtruss Mitte | 2 | 65 | Warmweiß | DMX 71/72 |
+
+Das Profil verwendet acht Kanäle pro Spot. Warmweiß beginnt sechs Kanäle
+nach der Startadresse. Rot und Warmweiß liegen in beiden aktuell verwendeten
+Farbfolgen an denselben Stellen. Bei 100 % Farbwert, 100 % Spot-Helligkeit
+und 8 % Master beträgt der 16-Bit-Wert 5243 (hexadezimal `14 7B`).
+Alle anderen Kanäle bleiben null.
+
+### Offline prüfen
+
+Im Projektverzeichnis ausführen. Der [Regressionstest](../../../src/infrastructure/ape-dmx-patch.test.ts)
+verwendet die echte manuelle DMX-Berechnung und den ArtDmx-Encoder im Speicher.
+Er prüft Universum 1, alle 512 Nutzbytes jeder Phase und Blackout.
+Er öffnet keinen Socket, ändert keine Serverwerte und greift nicht auf BLE zu.
+
+```sh
+node --test --import tsx src/infrastructure/ape-dmx-patch.test.ts
+```
+
+### Späterer Hardwarelauf nach Freigabe
+
+1. Gerätegruppen und Patch unverändert lassen. Nur den CONNECT in den
+   DMX-Sendermodus versetzen. NET-2 Port 1 (Ausgang, Universum 1 laut
+   letzter Erkennung) mit DMX IN verbinden. Andere Zuspieler ausschließen.
+   Während des Versuchs die physische Ausgabe für diesen Aufbau reservieren.
+2. Vor dem Aktivieren der physischen Ausgabe in [DMX Control](http://localhost:4325/dmx/)
+   Blackout einschalten, Manuell wählen, alle Farbregler auf null setzen.
+   Master auf 8 %, Helligkeit von L1 und B1 auf 100 %. Erst dann unter
+   [Connections](http://localhost:4325/connections/) den NET-2 und das
+   geprüfte Universum auswählen und die Ausgabe freigeben.
+3. Am CONNECT Gruppe 1 anhand der LED prüfen. Pro Phase bei aktivem
+   Blackout die beiden Farbregler einstellen, dann Blackout für etwa
+   drei Sekunden lösen. Beobachten, Blackout wieder einschalten und
+   Dunkelheit prüfen. Bei unerwarteter Reaktion abbrechen und Befund notieren.
+4. Erst bei dunklen Spots am CONNECT zur Gruppe 2 wechseln. Dieselben
+   vier Phasen mit unverändertem Art-Net-Universum wiederholen. Keine
+   Gerätegruppen, DMX-Adressen oder Patchwerte ändern.
+5. Mit beiden Farbreglern auf null und aktivem Blackout beenden.
+   Physische Ausgabe deaktivieren, erst danach die Ausgangseinstellungen
+   wiederherstellen. Den vorherigen Senderzustand dokumentieren.
+
+| Phase | L1 Rot | B1 Warmweiß | Erwartung Sender G1 | Ist G1 | Erwartung Sender G2 | Ist G2 |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| Nur L1 | 100 % | 0 % | L1 rot | offen | dunkel | offen |
+| Nur B1 | 0 % | 100 % | dunkel | offen | B1 warmweiß | offen |
+| Beide | 100 % | 100 % | L1 rot | offen | B1 warmweiß | offen |
+| Nullwerte | 0 % | 0 % | dunkel | offen | dunkel | offen |
+
+**Auswertung:** Reagiert jeweils nur die gewählte Gruppe, greift die
+Gruppenfilterung beim getesteten Aufbau. Für gruppenübergreifenden Empfang
+müssen bei unveränderter Sendergruppe beide Einzelphasen und die gemeinsame
+Phase reproduzierbar zur richtigen Farbe führen. Stehen gebliebene Werte
+nach einem Wechsel zählen nicht als Empfang. Reagiert ein Spot auch in
+seiner eigenen Gruppe nicht, ist der Vergleich für ihn nicht aussagekräftig.
+Firmware, Pairing-Netz, Sender-LED, Port, Universum, beide sichtbaren
+Reaktionen und unerwartete weitere Spots je Lauf protokollieren.
+
 ## DMX über BLE
+
+Die [Bluetooth-Spezifikation](../connect/blutooth/README.md) beschreibt den separaten App-Modus.
 
 Am 12. Dezember 2026 bestätigte der Nutzer den sichtbaren Farbtausch
 zweier ApeCoins in Gruppe 1 mit CONNECT 3.8.4 im App-Modus. Der Versuch
