@@ -11,6 +11,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "test": "node --test --import tsx src/**/*.test.ts scripts/*.test.mjs",
+    "ape:test": "node --import tsx src/scripts/ape-test.ts",
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"

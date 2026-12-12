@@ -157,3 +157,61 @@ sichtbare Aktualisierungsrate wären zusätzliche Messungen am Licht nötig.
 Stand 12. Dezember 2026 sind die vier Fragmente und die Messlogik mit
 Testdaten geprüft. Die 96-Kanal-Ausgabe wurde noch nicht an der Hardware
 gestartet. Der frühere 16-Kanal-Versuch mit Pausen liefert keinen Maximalwert.
+
+## Hardwaretest für acht Front-ApeCoins
+
+Im Projektverzeichnis in einem eigenen VS-Code-Terminal ausführen. Der Test
+verwendet den BLE-Adapter direkt und braucht keinen Dev-Server. Die Vorschau
+öffnet keine Bluetooth-Verbindung.
+
+```sh
+npm run ape:test
+```
+
+**Vorbereitung am Aufbau.** Ape Lights vom CONNECT trennen, Hersteller-App
+schließen, keine DMX-Zuspielung. CONNECT im App-Modus ohne Pairing-Netz.
+Nur die acht Front-ApeCoins in Gruppe 1 im 8-Kanal-Modus einschalten.
+Backtruss ausschalten, da die Wirkung außerhalb von DMX 1–64 ungeprüft ist.
+Bei den folgenden Befehlen den Beispielnamen durch den eigenen CONNECT ersetzen.
+
+**Adressprüfung ohne Lichtbefehle.** Der Test sammelt 30 Sekunden lang
+Meldungen und zeigt Position, Solladresse und gemeldete IDs an. Er erwartet
+genau einen ApeCoin pro Startadresse. Zusätzliche Geräte in Gruppe 1,
+unbekannte Gruppen, fehlende oder doppelte Adressen blockieren den Live-Test.
+Die letzte Meldung pro ID zählt. Unentdeckte Geräte können trotzdem reagieren.
+
+```sh
+npm run ape:test -- --connect APE-9-0-1234
+```
+
+**Erst bei freigegebenem Aufbau mit Licht ausführen.** Nach der Eingabe
+von `LICHT` im Terminal und bestandener Adressprüfung beginnt die Ausgabe
+automatisch. Alle Werte auf DMX 1–64 werden überschrieben. Der Test endet
+mit zwei Nullframes. Bei Ctrl+C während der Ausgabe versucht er ebenfalls,
+zweimal Nullwerte zu senden. Bei Verbindungsverlust oder Schreibfehler
+kann Licht stehen bleiben. Den Zustand vor Ort kontrollieren.
+
+```sh
+npm run ape:test -- --connect APE-9-0-1234 --live
+```
+
+| Phase | Sollbeobachtung |
+| --- | --- |
+| Fronttruss links | L1 → L2 → L3 → L4 an 1, 9, 17, 25 jeweils einzeln 2 s warmweiß |
+| Fronttruss rechts | R1 → R2 → R3 → R4 an 33, 41, 49, 57 jeweils einzeln 2 s warmweiß |
+| Kanalfolge | Nur L1 an DMX 1 für je 2 s grün, dann blau |
+| Durchsatz | Alle acht mit versetztem Verlauf von Rot zu Warmweiß, 15 s, maximal 8 % |
+| Ende | Alle acht dunkel |
+
+Jeder Stand umfasst eine Ankündigung und drei Fragmente mit 24, 24 und
+16 Kanalwerten. Nur die Messphase zählt. Der Sender wartet ohne Zusatzpause
+auf vier BLE-Bestätigungen pro Stand. Das Terminal zeigt vollständige Frames,
+Messdauer, Gesamtdurchschnitt und höchste Rate eines Fensters von mindestens
+einer Sekunde. Das ist die beobachtete Spitze für 64 Kanäle mit bestätigten
+Schreibvorgängen. Die 96-Kanal-Ausgabe benötigt fünf Schreibvorgänge.
+Die Werte sind weder direkt übertragbar noch ein Nachweis der sichtbaren Rate.
+
+Je Lauf Datum, Firmware, beobachtete Reihenfolge, abweichende Positionen,
+Farben, Aussetzer und Terminalwerte protokollieren. Die physische Position
+lässt sich nur durch Beobachtung bestätigen. Geräte-IDs vor Veröffentlichung
+anonymisieren. Bisher nur offline geprüft.

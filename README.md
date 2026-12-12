@@ -486,6 +486,9 @@ Bluetooth-Verbindung aufbauen. Die Lichtausgabe muss separat freigegeben
 werden. Neben der Gruppensteuerung gibt es eine experimentelle
 [Einzelsteuerung über BLE-DMX](docs/apelabs/dmx/README.md#einzelsteuerung-in-ape-lights)
 für zwölf ApeCoins in Gruppe 1 mit Messung der BLE-Übertragungsrate.
+Mit `npm run ape:test` lässt sich der
+[Hardwaretest für acht Front-ApeCoins](docs/apelabs/dmx/README.md#hardwaretest-für-acht-front-apecoins)
+offline und ohne Bluetooth vorab ansehen.
 [Ablauf und Hardwarestand](docs/apelabs/connect/README.md#ape-lights-testseite)
 
 Die Karte selbst zeigt bestehende Bluetooth-LE-Verbindungen
