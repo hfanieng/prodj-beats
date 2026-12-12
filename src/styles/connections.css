@@ -83,3 +83,5 @@
 @media (max-width: 700px) {
   .connections-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.ape-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-accent); }

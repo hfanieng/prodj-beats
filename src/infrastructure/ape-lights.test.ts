@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import test from 'node:test';
+import { apeFrame, apeHex, encodeApeFrame, type ApeStatus } from '../domain/ape-lights';
+import { ApeLights } from './ape-lights';
+
+const frame = { type: 'dimmer', group: 3, percent: 47 } as const;
+
+test('Ape Lights encodes individual group bits, RGBW byte order and dimmer limits', () => {
+  assert.deepEqual([1, 2, 3, 4].map(group => encodeApeFrame({ ...frame, group })[2]), [1, 2, 4, 8]);
+  assert.equal(apeHex(encodeApeFrame(frame)), '44 44 04 01 2F');
+  assert.equal(apeHex(encodeApeFrame({ ...frame, percent: 0 })), '44 44 04 01 00');
+  const color = { type: 'rgbw', group: 4, values: [255, 128, 0, 7] };
+  assert.equal(apeHex(encodeApeFrame(apeFrame.parse(color))), '44 44 08 04 1E FF 80 00 07');
+  for (const invalid of [{ ...frame, group: 0 }, { ...frame, group: 5 }, { ...frame, percent: 101 },
+    { ...color, values: [0, -1, 0, 0] }, { ...color, values: [0, 256, 0, 0] }]) {
+    assert.equal(apeFrame.safeParse(invalid).success, false);
+  }
+});
+
+class Client extends EventEmitter {
+  status!: ApeStatus;
+  writeHead() {}
+  flushHeaders() {}
+  write(data: string) { this.status = JSON.parse(data.slice(6)); return true; }
+  end() { this.emit('close'); }
+  constructor(server: ApeLights) {
+    super();
+    server.handle({ method: 'GET', url: '/events' } as IncomingMessage, this as unknown as ServerResponse);
+  }
+}
+
+test('only the connected tab can enable writes and disconnect clears authorization', async () => {
+  const name = 'APE-9-0-1234';
+  const writes: string[] = [];
+  let lost!: () => void;
+  let closed = 0;
+  const server = new ApeLights({
+    scan: async () => [name],
+    connect: async (_, disconnect, receive) => {
+      lost = disconnect;
+      receive(20);
+      return { write: async bytes => { writes.push(apeHex(bytes)); }, close: () => { closed++; } };
+    }
+  });
+  const client = new Client(server);
+  const other = new Client(server);
+  const { session } = client.status;
+  const send = { type: 'send', frame } as const;
+  const enable = { type: 'enable', enabled: true } as const;
+  assert.equal(await server.apply(session, { type: 'connect', name }), 409);
+  await server.apply(session, { type: 'scan' });
+  assert.equal(await server.apply(session, { type: 'connect', name }), 204);
+  assert.equal(client.status.received, 20);
+  assert.equal(await server.apply(session, send), 409);
+  assert.equal(await server.apply(other.status.session, enable), 409);
+  assert.equal(await server.apply(session, enable), 204);
+  assert.equal(other.status.enabled, false);
+  assert.deepEqual(writes, []);
+  assert.equal(await server.apply(session, send), 204);
+  assert.deepEqual(writes, ['44 44 04 01 2F']);
+  lost();
+  assert.equal(client.status.enabled, false);
+  assert.equal(client.status.connected, null);
+  await server.apply(session, { type: 'connect', name });
+  assert.equal(await server.apply(session, send), 409);
+  client.end();
+  assert.equal(closed, 2);
+  assert.equal(await server.apply(session, enable), 409);
+  server.close();
+});

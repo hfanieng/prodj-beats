@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { apeCommand, apeHex, encodeApeFrame, type ApeAction, type ApeStatus } from '../domain/ape-lights';
+import { ApeBle, type ApeLink } from './ape-ble';
+import { handleJsonCommand } from './dmx-control-api';
+import { LightingStatusStream } from './lighting-status-stream';
+
+export class ApeLights {
+  private readonly sessions = new Map<string, LightingStatusStream<ApeStatus>>();
+  private owner: string | null = null;
+  private link?: ApeLink;
+  private busy = false;
+  private lastWriteAt = -Infinity;
+  private status: ApeStatus = {
+    session: '', devices: [], connected: null, enabled: false, received: 0, lastWrite: null, message: ''
+  };
+
+  constructor(private readonly ble: Pick<ApeBle, 'scan' | 'connect'> = new ApeBle()) {}
+
+  handle(request: IncomingMessage, response: ServerResponse) {
+    if (request.url === '/events' && request.method === 'GET') {
+      const session = randomUUID();
+      const stream = new LightingStatusStream<ApeStatus>();
+      this.sessions.set(session, stream);
+      response.once('close', () => {
+        this.sessions.delete(session);
+        if (this.owner === session) this.release('');
+      });
+      stream.connect(response, this.snapshot(session));
+      return;
+    }
+    void handleJsonCommand(request, response, apeCommand, ({ session, action }) => this.apply(session, action));
+  }
+
+  private snapshot(session: string): ApeStatus {
+    const other = this.owner && this.owner !== session;
+    return { ...this.status, session, enabled: !other && this.status.enabled,
+      message: other ? 'Ein anderer Tab steuert den CONNECT.' : this.status.message };
+  }
+
+  private publish() {
+    for (const [session, stream] of this.sessions) stream.publish(this.snapshot(session));
+  }
+
+  private release(message: string) {
+    this.owner = null;
+    const link = this.link;
+    this.link = undefined;
+    Object.assign(this.status, { connected: null, enabled: false, received: 0, lastWrite: null, message });
+    link?.close();
+    this.publish();
+  }
+
+  async apply(session: string, action: ApeAction) {
+    if (!this.sessions.has(session) || this.busy || (this.owner && this.owner !== session)) return 409;
+    this.busy = true;
+    try {
+      if (action.type === 'scan') {
+        if (this.link) return 409;
+        this.status.devices = [];
+        this.status.devices = await this.ble.scan();
+        this.status.message = this.status.devices.length ? 'Suche abgeschlossen.' : 'Kein CONNECT gefunden. App-Modus prüfen und Hersteller-App schließen.';
+      } else if (action.type === 'connect') {
+        if (this.link || !this.status.devices.includes(action.name)) return 409;
+        this.owner = session;
+        const link = await this.ble.connect(action.name, () => {
+          if (this.owner === session) this.release('Bluetooth-Verbindung verloren.');
+        }, length => {
+          if (this.owner !== session) return;
+          this.status.received += length;
+          this.publish();
+        });
+        if (this.owner !== session) {
+          link.close();
+          return 409;
+        }
+        this.link = link;
+        this.status.connected = action.name;
+        this.status.message = 'Nordic UART verbunden.';
+      } else if (action.type === 'disconnect') {
+        this.release('Verbindung getrennt.');
+      } else if (action.type === 'enable') {
+        if (!this.link) return 409;
+        this.status.enabled = action.enabled;
+        this.status.message = action.enabled ? 'Ausgabe freigegeben.' : 'Ausgabe gesperrt.';
+      } else {
+        if (!this.link || !this.status.enabled || performance.now() - this.lastWriteAt < 200) return 409;
+        const frame = encodeApeFrame(action.frame);
+        this.lastWriteAt = performance.now();
+        await this.link.write(frame);
+        if (this.owner !== session) return 409;
+        this.status.lastWrite = apeHex(frame);
+        this.status.message = 'BLE-Schreibvorgang bestätigt. Licht am Gerät prüfen.';
+      }
+      return 204;
+    } catch (error) {
+      console.warn('[Ape Lights]', action.type, error instanceof Error ? error.message : 'BLE error');
+      this.release(action.type === 'scan' ? 'Bluetooth am Mac und Zugriffsrechte prüfen.' : 'Verbindung fehlgeschlagen. CONNECT erneut suchen.');
+      return 503;
+    } finally {
+      this.busy = false;
+      this.publish();
+    }
+  }
+
+  close() {
+    this.release('');
+    for (const stream of this.sessions.values()) stream.close();
+    this.sessions.clear();
+  }
+}
