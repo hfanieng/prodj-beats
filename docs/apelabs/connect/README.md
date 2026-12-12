@@ -13,9 +13,14 @@ flowchart LR
     beats -.->|Bluetooth LE · Lichtwerte je Leuchte| bridge
     bridge -->|Ape Labs Funk · 2,4 GHz| coins["ApeCoins"]
     bridge -->|Ape Labs Funk · 2,4 GHz| fixtures["Weitere Ape Labs Leuchten"]
+    remote["Ape Labs Remote Control"] -->|Ape Labs Funk| coins
+    remote -->|Ape Labs Funk| fixtures
 ```
 
-Im DMX-Senderbetrieb überträgt der CONNECT das eingehende Universum an die
+Die [Remote Control](../remotecontrol/README.md) sendet direkt an die
+Leuchten und benötigt dafür keinen CONNECT.
+
+Im [DMX-Senderbetrieb](../dmx/README.md) überträgt der CONNECT das eingehende Universum an die
 gewählte Funkgruppe. Bluetooth kann in diesem Modus deaktiviert sein.
 Für die App-Steuerung wechselt der CONNECT in den Bluetooth-Betrieb.
 
