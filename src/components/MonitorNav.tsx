@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 
-export type MonitorView = 'home' | 'decks' | 'lighting' | 'dmx' | 'connections';
+export type MonitorView = 'home' | 'decks' | 'lighting' | 'dmx' | 'connections' | 'apelights';
 
 export default function MonitorNav({ view }: { view: MonitorView }) {
   const [query, setQuery] = useState('');

@@ -41,11 +41,11 @@ Quellen: [Ape Labs – DMX-Sender und Gruppenauswahl](https://apelabs.com/de/man
    übernehmen** wählen. Überlappende Kanäle steuern mehrere Leuchten mit
    denselben Werten.
 
-| Position | Startadressen in Reihenfolge | Belegte Kanäle |
-| --- | --- | --- |
-| Links L1–L4 | 1, 9, 17, 25 | 1–32 |
-| Rechts R1–R4 | 33, 41, 49, 57 | 33–64 |
-| Boden B1–B4 | 65, 73, 81, 89 | 65–96 |
+| Truss | Position | Spots | DMX-Startadressen | Kanäle |
+| --- | --- | --- | --- | --- |
+| Fronttruss | Links | L1–L4 | 1, 9, 17, 25 | 1–32 |
+| Fronttruss | Rechts | R1–R4 | 33, 41, 49, 57 | 33–64 |
+| Backtruss | Mitte | B1–B4 | 65, 73, 81, 89 | 65–96 |
 
 Jeder Spot belegt acht aufeinanderfolgende Kanäle. Rot, Grün, Blau und
 Warmweiß verwenden jeweils zuerst den Grobwert und dann den Feinwert.
@@ -80,3 +80,300 @@ Quellen: [CONNECT – Betriebsmodus wechseln](https://apelabs.com/de/manual/conn
 [ProDJ Beats – physische Art-Net-Ausgabe](../../../README.md#physische-art-net-ausgabe)
 
 Stand der Handbuchprüfung: 12. Dezember 2026.
+
+## Gegencheck mit L1 und B1
+
+**Stand 12. Dezember 2026 · offline vorbereitet.** Erreichen die Werte
+eines DMX-Universums beide Leuchten, wenn sich nur die Sendergruppe ändert?
+Der [DMX-Guide des Herstellers, Seite 4](https://apelabs.com/manual-assets/media/shared/dmx-guide.pdf#page=4)
+verlangt eine übereinstimmende Gruppe. Die folgende Tabelle enthält die
+daraus abgeleitete Erwartung. Die tatsächliche Funkwirkung ist offen.
+
+| Ziel | Montageort | Gerätegruppe | Start | Testfarbe | Grob/Fein |
+| --- | --- | ---: | ---: | --- | --- |
+| L1 | Fronttruss links | 1 | 1 | Rot | DMX 1/2 |
+| B1 | Backtruss Mitte | 2 | 65 | Warmweiß | DMX 71/72 |
+
+Das Profil verwendet acht Kanäle pro Spot. Warmweiß beginnt sechs Kanäle
+nach der Startadresse. Rot und Warmweiß liegen in beiden aktuell verwendeten
+Farbfolgen an denselben Stellen. Bei 100 % Farbwert, 100 % Spot-Helligkeit
+und 8 % Master beträgt der 16-Bit-Wert 5243 (hexadezimal `14 7B`).
+Alle anderen Kanäle bleiben null.
+
+### Offline prüfen
+
+Im Projektverzeichnis ausführen. Der [Regressionstest](../../../src/infrastructure/ape-dmx-patch.test.ts)
+verwendet die echte manuelle DMX-Berechnung und den ArtDmx-Encoder im Speicher.
+Er prüft Universum 1, alle 512 Nutzbytes jeder Phase und Blackout.
+Er öffnet keinen Socket, ändert keine Serverwerte und greift nicht auf BLE zu.
+
+```sh
+node --test --import tsx src/infrastructure/ape-dmx-patch.test.ts
+```
+
+### Späterer Hardwarelauf nach Freigabe
+
+1. Gerätegruppen und Patch unverändert lassen. Nur den CONNECT in den
+   DMX-Sendermodus versetzen. NET-2 Port 1 (Ausgang, Universum 1 laut
+   letzter Erkennung) mit DMX IN verbinden. Andere Zuspieler ausschließen.
+   Während des Versuchs die physische Ausgabe für diesen Aufbau reservieren.
+2. Vor dem Aktivieren der physischen Ausgabe in [DMX Control](http://localhost:4325/dmx/)
+   Blackout einschalten, Manuell wählen, alle Farbregler auf null setzen.
+   Master auf 8 %, Helligkeit von L1 und B1 auf 100 %. Erst dann unter
+   [Connections](http://localhost:4325/connections/) den NET-2 und das
+   geprüfte Universum auswählen und die Ausgabe freigeben.
+3. Am CONNECT Gruppe 1 anhand der LED prüfen. Pro Phase bei aktivem
+   Blackout die beiden Farbregler einstellen, dann Blackout für etwa
+   drei Sekunden lösen. Beobachten, Blackout wieder einschalten und
+   Dunkelheit prüfen. Bei unerwarteter Reaktion abbrechen und Befund notieren.
+4. Erst bei dunklen Spots am CONNECT zur Gruppe 2 wechseln. Dieselben
+   vier Phasen mit unverändertem Art-Net-Universum wiederholen. Keine
+   Gerätegruppen, DMX-Adressen oder Patchwerte ändern.
+5. Mit beiden Farbreglern auf null und aktivem Blackout beenden.
+   Physische Ausgabe deaktivieren, erst danach die Ausgangseinstellungen
+   wiederherstellen. Den vorherigen Senderzustand dokumentieren.
+
+| Phase | L1 Rot | B1 Warmweiß | Erwartung Sender G1 | Ist G1 | Erwartung Sender G2 | Ist G2 |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| Nur L1 | 100 % | 0 % | L1 rot | offen | dunkel | offen |
+| Nur B1 | 0 % | 100 % | dunkel | offen | B1 warmweiß | offen |
+| Beide | 100 % | 100 % | L1 rot | offen | B1 warmweiß | offen |
+| Nullwerte | 0 % | 0 % | dunkel | offen | dunkel | offen |
+
+**Auswertung:** Reagiert jeweils nur die gewählte Gruppe, greift die
+Gruppenfilterung beim getesteten Aufbau. Für gruppenübergreifenden Empfang
+müssen bei unveränderter Sendergruppe beide Einzelphasen und die gemeinsame
+Phase reproduzierbar zur richtigen Farbe führen. Stehen gebliebene Werte
+nach einem Wechsel zählen nicht als Empfang. Reagiert ein Spot auch in
+seiner eigenen Gruppe nicht, ist der Vergleich für ihn nicht aussagekräftig.
+Firmware, Pairing-Netz, Sender-LED, Port, Universum, beide sichtbaren
+Reaktionen und unerwartete weitere Spots je Lauf protokollieren.
+
+## DMX über BLE
+
+Die [Bluetooth-Spezifikation](../connect/blutooth/README.md) beschreibt den separaten App-Modus.
+
+Am 12. Dezember 2026 bestätigte der Nutzer den sichtbaren Farbtausch
+zweier ApeCoins in Gruppe 1 mit CONNECT 3.8.4 im App-Modus. Der Versuch
+verwendete einen separaten CoreBluetooth-Client und den vorhandenen
+TypeScript-DMX-Encoder. Der Versuch benötigte keinen Art-Net-Ausgang.
+
+| Sequenz | DMX 1–8 | DMX 9–16 |
+| --- | --- | --- |
+| 1–32 | Rot 8 % | Warmweiß 8 % |
+| 33–64 | Warmweiß 8 % | Rot 8 % |
+| 65–68 | Nullwerte gesendet | Nullwerte gesendet |
+
+Der CONNECT bestätigte 136 Schreibvorgänge zu je 34 Byte über Nordic UART.
+Auf jede Bestätigung folgte eine Pause von 60 ms. Jeder Stand bestand aus
+einer Ankündigung und einem Datenpaket mit je 32 Funkbytes hinter dem
+BLE-Präfix. Die beiden Leuchten wählen ihre Werte über die DMX-Startadresse.
+Das Feld für die Sender-ID in der Ankündigung gehört zum CONNECT.
+
+- `59 03` mit `apw` kündigt Gruppe 1, Funkkanal 5, Sequenz und 16 Kanäle an.
+- `59 05` mit `44 91 01`, Sequenz, `00 A0` und Startcode 0 überträgt
+  16 unkomprimierte Kanalwerte ab DMX 1 im letzten und einzigen Fragment.
+- Die letzte Funkposition enthält die Summe der ersten 31 Funkbytes
+  plus `60` bzw. `5F` (hexadezimal), auf ein Byte begrenzt.
+
+Die [Offline-Reproduktion](../../../src/domain/ape-ble-dmx.test.ts) verwendet
+eine synthetische Sender-ID. Grundlage sind die [lokal untersuchten
+Firmwarepakete](../connect/README.md#einzeladressierung-per-uid), insbesondere
+WappApp.bin bei Offset `0x5B8A`, `0x5E88` und `0x5F20` sowie zephyr.bin
+bei `0x7778` und `0x77D4`.
+
+Offen sind weitere Gruppen, Pairing-Netze, mehrere Fragmente, die Wirkung
+auf Leuchten außerhalb der 16 Kanäle und die erreichbare Aktualisierungsrate.
+Der Versuch prüfte Rot und Warmweiß. Das [ApeCoin-Handbuch](https://apelabs.com/en/manual/apecoin/dmx.html)
+ordnet Grün vor Blau an. Das aktuelle Projektprofil verwendet Blau vor Grün.
+Die BLE-Einzelsteuerung verwendet die ApeCoin-Reihenfolge. Der bestehende
+Art-Net-Pfad bleibt unverändert. Grün und Blau sind an der Hardware noch zu prüfen.
+
+## Einzelsteuerung in Ape Lights
+
+1. CONNECT im App-Modus ohne Pairing-Netz verbinden. Alle ApeCoins
+   verwenden Gruppe 1 und den 8-Kanal-Modus. Die Positionen entsprechen
+   dem [Patch](#leuchten-einrichten). Eine Geräte-ID ordnet die Meldung
+   einer Leuchte zu. Die Steuerung erfolgt über die DMX-Startadresse.
+2. **Lichtausgabe freigeben** und **BLE-DMX starten**. Der Start sendet
+   DMX 1–96 mit Nullwerten. Währenddessen sind Gruppensteuerung und
+   Blinken gesperrt. Jeder der zwölf Reglerblöcke stellt RGBW und Dimmer
+   für einen Spot ein. Der Dimmer startet bei 10 %, die Farben bei 0 %.
+   Auch Positionen ohne aktuelle Meldung erhalten ihre Kanalwerte.
+   Gleiche Startadressen bewirken identische Farben.
+3. **Blackout** in der Einzelsteuerung setzt alle zwölf Dimmer auf null.
+   **BLE-DMX stoppen** beendet den Strom ohne zusätzlichen Blackout.
+   Entzug der Freigabe, Tab-Schließen und Verbindungsverlust beenden die
+   Ausgabe ebenfalls. Nach einem Neustart ist eine neue Freigabe nötig.
+
+### Messung der BLE-Rate
+
+Der [Encoder](../../../src/domain/ape-ble-dmx.ts) erzeugt je Stand fünf
+Schreibvorgänge zu je 34 Byte. Eine Ankündigung mit 96 Kanälen und vier
+unkomprimierte Fragmente mit den Offsets 0, 24, 48 und 72 teilen sich
+eine 8-Bit-Sequenznummer. Die beiden Headerbytes sind `00 30`, `18 30`,
+`30 30`, `48 B0` (Little Endian, Abschlussbit nur im letzten Fragment).
+Der nächste Stand übernimmt alle zwischenzeitlichen Regleränderungen.
+
+Unterstützt der CONNECT 34 Byte ohne Antwort, sendet Ape Lights die
+Ankündigung und die ersten drei Fragmente ohne Einzelbestätigung.
+Das letzte Fragment wird bestätigt. Für Nullframes und bei fehlender
+Unterstützung wartet der Sender auf jede einzelne Antwort. Auch bei unveränderten Reglern wiederholt er den aktuellen Stand.
+Die Anzeige zählt vollständige Fünferfolgen pro verstrichener Sekunde.
+**Spitze** ist der größte Wert eines Messfensters von mindestens einer
+Sekunde. **Ø 10 s** hält den Mittelwert vom Start bis zum ersten Fensterende
+nach mindestens zehn Sekunden fest. Der nächste Start setzt die Messung zurück.
+Die Rate zählt gesendete Frames nach der letzten Antwort. Für die
+sichtbare Aktualisierungsrate wären zusätzliche Messungen am Licht nötig.
+
+Der [96-Kanal-Test](#hardwaretest-mit-zwölf-apecoins) prüft den Betrieb
+mit zwei getrennten Gruppen. Die Anzeige von ID und Gruppe am Regler
+beruht auf der gemeldeten Adresse und belegt keine Lichtreaktion.
+
+## Hardwaretest für acht Front-ApeCoins
+
+Im Projektverzeichnis in einem eigenen VS-Code-Terminal ausführen. Der Test
+verwendet den BLE-Adapter direkt und braucht keinen Dev-Server. Die Vorschau
+öffnet keine Bluetooth-Verbindung.
+
+```sh
+npm run ape:test
+```
+
+**Vorbereitung am Aufbau.** Ape Lights vom CONNECT trennen, Hersteller-App
+schließen, keine DMX-Zuspielung. CONNECT im App-Modus ohne Pairing-Netz.
+Die acht Front-ApeCoins in Gruppe 1 im 8-Kanal-Modus einschalten.
+Die Backtruss in Gruppe 2 separat beobachten oder ausschalten. Der Test
+sendet ausschließlich DMX 1–64 an Gruppe 1.
+Bei den folgenden Befehlen den Beispielnamen durch den eigenen CONNECT ersetzen.
+
+**Adressprüfung ohne Lichtbefehle.** Der Test sammelt 30 bis 60 Sekunden lang
+Meldungen und zeigt Position, Solladresse und gemeldete IDs an. Er erwartet
+genau einen ApeCoin pro Startadresse. Zusätzliche Geräte in Gruppe 1,
+unbekannte Gruppen, fehlende oder doppelte Adressen blockieren den Live-Test.
+Die letzte Meldung pro ID zählt. Unentdeckte Geräte können trotzdem reagieren.
+
+```sh
+npm run ape:test -- --connect APE-9-0-1234
+```
+
+**Erst bei freigegebenem Aufbau mit Licht ausführen.** Nach der Eingabe
+von `LICHT` im Terminal und bestandener Adressprüfung beginnt die Ausgabe
+automatisch. Alle Werte auf DMX 1–64 werden überschrieben. Der Test endet
+mit zwei Nullframes. Bei Ctrl+C während der Ausgabe versucht er ebenfalls,
+zweimal Nullwerte zu senden. Bei Verbindungsverlust oder Schreibfehler
+kann Licht stehen bleiben. Den Zustand vor Ort kontrollieren.
+
+```sh
+npm run ape:test -- --connect APE-9-0-1234 --live
+```
+
+| Phase | Sollbeobachtung |
+| --- | --- |
+| Fronttruss links | L1 → L2 → L3 → L4 an 1, 9, 17, 25 jeweils einzeln 2 s warmweiß |
+| Fronttruss rechts | R1 → R2 → R3 → R4 an 33, 41, 49, 57 jeweils einzeln 2 s warmweiß |
+| Kanalfolge | Nur L1 an DMX 1 für je 2 s grün, dann blau |
+| Durchsatz | Alle acht mit versetztem Verlauf von Rot zu Warmweiß, 15 s, maximal 8 % |
+| Ende | Alle acht dunkel |
+
+Jeder Stand umfasst eine Ankündigung und drei Fragmente mit 24, 24 und
+16 Kanalwerten. Nur die Messphase zählt. Der Sender wartet ohne Zusatzpause
+auf vier BLE-Bestätigungen pro Stand. Das Terminal zeigt vollständige Frames,
+Messdauer, Gesamtdurchschnitt und höchste Rate eines Fensters von mindestens
+einer Sekunde. Das ist die beobachtete Spitze für 64 Kanäle mit bestätigten
+Schreibvorgängen. Die 96-Kanal-Ausgabe benötigt fünf Schreibvorgänge.
+Die Werte sind weder direkt übertragbar noch ein Nachweis der sichtbaren Rate.
+
+Je Lauf Datum, Firmware, beobachtete Reihenfolge, abweichende Positionen,
+Farben, Aussetzer und Terminalwerte protokollieren. Die physische Position
+lässt sich nur durch Beobachtung bestätigen. Geräte-IDs vor Veröffentlichung
+anonymisieren.
+
+### Messung am 12. Dezember 2026
+
+Der CONNECT (zuletzt dokumentierte Firmware 3.8.4) meldete alle zwölf
+ApeCoins mit den erwarteten Startadressen. Für diesen Lauf blieb die
+Backtruss eingeschaltet. Vor dem Start wurde zusätzlich zu `checkFront`
+die vollständige Belegung von Gruppe 2 geprüft.
+
+| Traverse | Position | Gruppe | DMX-Startadressen | Testumfang |
+| --- | --- | --- | --- | --- |
+| Fronttruss | Links | 1 | 1, 9, 17, 25 | Lauflicht und Verlauf, Grün und Blau an L1 |
+| Fronttruss | Rechts | 1 | 33, 41, 49, 57 | Lauflicht und Verlauf |
+| Backtruss | Mitte | 2 | 65, 73, 81, 89 | Adressprüfung, keine Kanalwerte gesendet |
+
+`runFrontTest` übertrug in der Messphase 63 vollständige 64-Kanal-Frames
+in 15,153 s (252 bestätigte BLE-Schreibvorgänge). Der Mittelwert lag bei
+**4,16 Hz**, die Spitze bei **4,17 Hz**. Zwischen zwei vollständigen
+Frames lagen im Mittel 241 ms. Beide abschließenden Nullframes wurden
+vom CONNECT bestätigt. Die sichtbare Reaktion ist separat zu bewerten.
+
+### Vergleich der BLE-Schreibmodi
+
+Der Test verwendet denselben 64-Kanal-Verlauf mit maximal 8 % für drei
+Messphasen von je mindestens 15 Sekunden. Der Adresscheck bleibt aktiv.
+Das Lauflicht entfällt. Vor jeder Phase sendet der Test einen Nullframe,
+danach zwei, jeweils mit Bestätigung jedes Pakets. Zwischen den Phasen
+liegen zusätzlich 1,5 s Pause. Ohne `--live` bleibt die Ausgabe gesperrt.
+
+```sh
+npm run ape:test -- --compare
+npm run ape:test -- --connect APE-9-0-1234 --compare --live
+```
+
+Der CONNECT bot am 12. Dezember 2026 auf der UART-Schreibcharakteristik
+`write` und `writeWithoutResponse` an. CoreBluetooth meldete 34 Byte
+Nutzlast für unbestätigtes Schreiben. In `@stoprocent/noble` 2.8.0
+(`lib/mac/src/ble_manager.mm`, Methode `write:service:characteristic:data:withoutResponse:`)
+löst die unbestätigte Variante den lokalen Callback direkt nach Übergabe
+an CoreBluetooth aus. Daher wartet der Test spätestens beim achten Paket
+auf eine Antwort. Diese bestätigt nur den einzelnen Schreibvorgang.
+
+| Bestätigung | Frames | Dauer | Ø Senderate | Spitze | Bestätigte Pakete |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Jedes Paket | 62 | 15,030 s | 4,13 Hz | 4,18 Hz | 248 von 248 |
+| Letztes Paket je Frame | 155 | 15,093 s | 10,27 Hz | 11,43 Hz | 155 von 620 |
+| Letztes Paket je Framepaar | 158 | 15,033 s | 10,51 Hz | 12,61 Hz | 79 von 632 |
+
+Beim Framepaar wartet der Sender nach dem ersten Frame 20 ms. Der Vergleich
+mit dem zweiten Lauf enthält damit auch eine Änderung des Timings. Die
+Spitze bezieht sich auf ein Fenster von mindestens einer Sekunde. Alle
+abschließenden Nullframes wurden per BLE bestätigt. Die Zahlen messen
+die Senderate am Mac. Paketverluste und sichtbare Aktualisierungen an den
+Leuchten lassen sich daraus nicht ableiten. Ape Lights nutzt jetzt die zweite Variante für die 96-Kanal-Ausgabe.
+
+**Sichtprüfung am Aufbau.** Der Nutzer beobachtete im zweiten Lauf einen
+flüssigeren Verlauf und im dritten Aussetzer. Für weitere Tests mit acht
+Frontspots ist daher eine Bestätigung je Frame vorzuziehen. Die zusätzliche
+Senderate von 0,24 Hz beim Framepaar ging mit sichtbaren Aussetzern einher.
+Die Ursache ist offen. Eine optische Messung der tatsächlichen Rate steht aus.
+
+## Hardwaretest mit zwölf ApeCoins
+
+`--full` erwartet genau acht Frontspots in Gruppe 1 und vier Backspots in
+Gruppe 2 gemäß Patch. Es wird ein einziger Datenstrom für Gruppe 1 gesendet,
+ohne Änderung der Gruppenzuordnung. Die Schreibweise entspricht der
+Einzelsteuerung mit Bestätigung am Frameende. Fehlt die Unterstützung
+für 34 Byte ohne Antwort, startet dieser Vergleich nicht.
+
+```sh
+npm run ape:test -- --full
+npm run ape:test -- --connect APE-9-0-1234 --full --live
+```
+
+Der zweite Befehl benötigt die Freigabe wie beim Fronttest. Der Ablauf
+adressiert nacheinander L1–L4, R1–R4 und B1–B4 einzeln mit Warmweiß,
+dann L1 mit Grün und Blau. Es folgen 15 s Rot-Warmweiß-Verlauf auf
+allen zwölf Positionen bei maximal 8 % und zwei Nullframes für DMX 1–96.
+
+**12. Dezember 2026.** Beim ersten Versuch fehlte die Statusmeldung von
+L4 (DMX 25) nach 60 s. Die Ausgabe blieb aus. Beim zweiten Versuch
+stimmten alle zwölf Adressen und Gruppen. Der CLI-Test sendete 118 Frames
+in 15,093 s mit 118 bestätigten von 590 Schreibvorgängen. Die Senderate
+betrug im ersten 10-s-Fenster 7,84 Hz, insgesamt 7,82 Hz und in der
+Spitze 9,52 Hz. Für beide abschließenden Nullframes wurden alle zehn
+Schreibvorgänge bestätigt.
+
+Der Nutzer meldete bei der Sichtprüfung Abweichungen. Die Reaktion aller
+zwölf Positionen und insbesondere die Erreichbarkeit von Gruppe 2 über
+denselben Datenstrom sind damit noch offen.

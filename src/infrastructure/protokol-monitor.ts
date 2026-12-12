@@ -14,6 +14,7 @@ import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { LightingOutput } from './lighting-output';
+import { ApeLights } from './ape-lights';
 import { ApeConnectMonitor } from './ape-connect';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
@@ -28,6 +29,7 @@ export function protokolMonitor(): Plugin[] {
   let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
   const stream = new LightingStatusStream();
+  const apeLights = new ApeLights();
   const inputs = new LightingStatusStream<InputOverview>();
   let passive: ObservedInput | undefined;
   let discovery: ArtNetDiscovery | undefined;
@@ -139,6 +141,7 @@ export function protokolMonitor(): Plugin[] {
           return 204;
         });
       });
+      server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
       const bluetooth = new ApeConnectMonitor();
       const overview = (now: number): InputOverview => {
         const { state, device, address, universe, lastSentMs } = sink.status();
@@ -174,6 +177,7 @@ export function protokolMonitor(): Plugin[] {
         resetOscOnSenderChange(previous);
         osc?.expire(now);
         if (now >= nextOverview) {
+          apeLights.expireFixtures(now);
           void bluetooth.refresh(now);
           oscInterfaces = localIPv4();
           const status = overview(now);
@@ -219,6 +223,7 @@ export function protokolMonitor(): Plugin[] {
       for (const close of oscClients) close();
       osc?.disconnect();
       passive?.close();
+      apeLights.close();
       inputs.close();
       stream.close();
       await monitor?.close();

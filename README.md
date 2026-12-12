@@ -479,7 +479,22 @@ Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Für diesen
 Ablauf genügt der Start ohne `.env.local`.
 
-Die vierte Karte in **Connections** zeigt bestehende Bluetooth-LE-Verbindungen
+Die vierte Karte in **Connections** verlinkt auf die
+[Ape-Lights-Testseite](http://localhost:4325/apelights/). Dort kann der
+Dev-Server auf dem Mac selbst nach einem CONNECT suchen und eine direkte
+Bluetooth-Verbindung aufbauen. Die Lichtausgabe muss separat freigegeben
+werden. Neben der Gruppensteuerung gibt es eine experimentelle
+[Einzelsteuerung über BLE-DMX](docs/apelabs/dmx/README.md#einzelsteuerung-in-ape-lights)
+für zwölf ApeCoins in Gruppe 1 mit Messung der BLE-Übertragungsrate.
+Mit `npm run ape:test` lässt sich der
+[Hardwaretest für acht Front-ApeCoins](docs/apelabs/dmx/README.md#hardwaretest-für-acht-front-apecoins)
+offline und ohne Bluetooth vorab ansehen. Mit `npm run ape:test -- --compare`
+zeigt die Vorschau den [Vergleich der BLE-Schreibmodi](docs/apelabs/dmx/README.md#vergleich-der-ble-schreibmodi).
+Mit `npm run ape:test -- --full` erscheint die Vorschau für den
+[96-Kanal-Test mit zwei Gruppen](docs/apelabs/dmx/README.md#hardwaretest-mit-zwölf-apecoins).
+[Ablauf und Hardwarestand](docs/apelabs/connect/README.md#ape-lights-testseite)
+
+Die Karte selbst zeigt bestehende Bluetooth-LE-Verbindungen
 des Server-Macs zu Ape Labs CONNECT (Namensmuster `APE-9-0-<Nummer>`).
 Der Dev-Server liest dafür etwa alle fünf Sekunden den macOS-Systembericht,
 solange mindestens ein Connections-Tab den Status abonniert. Decks und

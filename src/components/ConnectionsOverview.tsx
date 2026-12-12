@@ -145,6 +145,7 @@ export default function ConnectionsOverview() {
     <section class="connections-card" aria-labelledby="connections-ape">
       <h2 id="connections-ape">Ape Labs CONNECT</h2>
       <p>Bluetooth Low Energy · Mac</p>
+      <a class="ape-link" href={`/apelights/${query ?? ''}`}>Ape Lights öffnen</a>
       <p role="status">{!ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
         : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet'
         : ape.length ? 'Mit dem Mac verbunden' : 'Keine Bluetooth-Verbindung'}</p>
