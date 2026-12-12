@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import type { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import type { ApeConnectStatus } from '../application/input-status';
@@ -32,5 +33,31 @@ export async function readApeConnect(): Promise<ApeConnectStatus> {
     return parseApeConnect(JSON.parse(stdout));
   } catch {
     return 'unavailable';
+  }
+}
+
+export class ApeConnectMonitor {
+  private subscribers = 0;
+  private nextCheck = 0;
+  status: ApeConnectStatus | null = null;
+
+  constructor(private readonly read = readApeConnect) {}
+
+  observe(url: string | undefined, response: EventEmitter) {
+    const query = new URLSearchParams(url?.split('?')[1]);
+    if (query.get('view') !== 'connections') return;
+    this.subscribers++;
+    response.once('close', () => {
+      this.subscribers--;
+      if (!this.subscribers) this.status = null;
+    });
+  }
+
+  async refresh(now: number) {
+    if (!this.subscribers || now < this.nextCheck) return;
+    this.nextCheck = Infinity;
+    const status = await this.read();
+    if (this.subscribers) this.status = status;
+    this.nextCheck = now + 5000;
   }
 }

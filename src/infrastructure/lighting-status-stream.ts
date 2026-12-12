@@ -6,8 +6,6 @@ export class LightingStatusStream<T = LightingOutputStatus> {
   private clients = new Map<ServerResponse, { blocked: boolean; pending: string | null; drain: () => void; close: () => void }>();
   private last = '';
 
-  get hasClients() { return this.clients.size > 0; }
-
   connect(response: ServerResponse, status: T) {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no', Connection: 'keep-alive' });
     response.flushHeaders();

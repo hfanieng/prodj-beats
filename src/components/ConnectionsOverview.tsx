@@ -23,7 +23,7 @@ export default function ConnectionsOverview() {
     decks: query === null ? null : workspaceSource(query, 'decks', config.source),
     lighting: query === null ? null : workspaceSource(query, 'lighting', config.source)
   };
-  const overview = useInputOverview();
+  const overview = useInputOverview('connections');
   const ape = overview?.apeConnect;
   const link = overview?.inputs['prodj-link'];
   const osc = overview?.inputs['djay-osc'];

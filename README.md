@@ -482,7 +482,8 @@ Ablauf genügt der Start ohne `.env.local`.
 Die vierte Karte in **Connections** zeigt bestehende Bluetooth-LE-Verbindungen
 des Server-Macs zu Ape Labs CONNECT (Namensmuster `APE-9-0-<Nummer>`).
 Der Dev-Server liest dafür etwa alle fünf Sekunden den macOS-Systembericht,
-solange die Verbindungsübersicht abonniert ist. Im DMX-Modus kann Bluetooth
+solange mindestens ein Connections-Tab den Status abonniert. Decks und
+Lighting allein lösen auch im Replay keine Bluetooth-Abfragen aus. Im DMX-Modus kann Bluetooth
 deaktiviert sein. Aus einer fehlenden Verbindung lässt sich der Betriebsmodus
 nicht bestimmen.
 

@@ -11,10 +11,10 @@ export async function selectConnection(command: ConnectionCommand) {
   if (!response.ok) throw new Error('Verbindung konnte nicht übernommen werden. Prüfe den Status und das Serverprotokoll.');
 }
 
-export function useInputOverview() {
+export function useInputOverview(view?: 'connections') {
   const [overview, setOverview] = useState<InputOverview | null>(null);
   useEffect(() => {
-    const stream = new EventSource('/api/inputs/events');
+    const stream = new EventSource(view === 'connections' ? '/api/inputs/events?view=connections' : '/api/inputs/events');
     stream.onmessage = ({ data }) => {
       try {
         const value = JSON.parse(data);
@@ -23,6 +23,6 @@ export function useInputOverview() {
     };
     stream.onerror = () => setOverview(null);
     return () => { stream.onmessage = stream.onerror = null; stream.close(); };
-  }, []);
+  }, [view]);
   return overview;
 }

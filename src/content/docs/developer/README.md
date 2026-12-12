@@ -336,7 +336,9 @@ is verified separately.
 
 The development server observes the bridge and djay OSC in separate sessions.
 `/api/inputs/events` streams changes to their readiness and the configured
-Art-Net source. Only the configured session feeds the sender. The source checkboxes
+Art-Net source. Only Connections subscribes with `?view=connections`.
+The server shares one Bluetooth check across these subscribers and stops
+polling when the last one disconnects. Only the configured session feeds the sender. The source checkboxes
 in Connections set separate `decksSource` and `lightingSource` query parameters.
 The header carries those assignments between workspaces. Existing links can
 still use the shared `source` query parameter. The Decks footer shows reception
