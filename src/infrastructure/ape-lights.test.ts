@@ -108,3 +108,36 @@ test('CONNECT reports only recent fixtures and ignores stale callbacks after rec
   assert.equal(client.status.received, 0);
   server.close();
 });
+
+test('static light sends separate group commands and identify only targets a reported ID', async () => {
+  const name = 'APE-9-0-1234';
+  const writes: string[] = [];
+  let lost!: () => void;
+  const server = new ApeLights({
+    scan: async () => [name],
+    connect: async (_, disconnect, receive) => {
+      lost = disconnect;
+      receive(Uint8Array.of(0x53, 0xa0, 1, 2, 3, 0, 0));
+      return { write: async bytes => { writes.push(apeHex(bytes)); }, close() {} };
+    }
+  });
+  const client = new Client(server);
+  const { session } = client.status;
+  const light = { type: 'static', group: 3, values: [255, 0, 0, 0], percent: 10 } as const;
+  const identify = { type: 'identify', id: 0x030201 } as const;
+  await server.apply(session, { type: 'scan' });
+  await server.apply(session, { type: 'connect', name });
+  assert.equal(await server.apply(session, identify), 409);
+  assert.equal(await server.apply(session, { ...light, values: [...light.values] }), 409);
+  await server.apply(session, { type: 'enable', enabled: true });
+  assert.equal(await server.apply(session, { ...identify, id: 42 }), 409);
+  assert.equal(await server.apply(session, identify), 204);
+  assert.equal(await server.apply(session, { ...light, values: [...light.values] }), 204);
+  assert.deepEqual(writes, ['48 64 01 02 03', '44 44 04 05 00 00', '44 44 04 03 00 00',
+    '44 44 04 02 00', '44 44 04 01 0A', '44 44 04 04 1E FF 00 00 00']);
+  const pending = server.apply(session, { ...light, values: [...light.values] });
+  lost();
+  assert.equal(await pending, 409);
+  assert.equal(writes.length, 6);
+  server.close();
+});

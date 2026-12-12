@@ -28,12 +28,15 @@ export default function ApeLights() {
         body: JSON.stringify({ session: status.session, action }), signal: AbortSignal.timeout(35000)
       });
       if (result.status === 409) setError('Aktion nicht verfügbar. Verbindung und Freigabe prüfen.');
+      else if (result.status === 400 && (action.type === 'static' || action.type === 'identify'))
+        setError('Befehl abgelehnt. Dev-Server für die neuen Lichtbefehle neu starten.');
       else if (!result.ok && result.status !== 503) setError('Aktion fehlgeschlagen.');
     } catch { setError('Keine Rückmeldung vom Server. Verbindungsstatus prüfen.'); }
     finally { setPending(''); }
   }
 
   const fixtures = status?.fixtures ?? [];
+  const count = fixtures.filter(light => light.group === group).length;
   const selected = status?.devices.includes(choice) ? choice : status?.devices[0] ?? '';
   const locked = !status?.enabled || !!pending;
   const color: ApeFrame = { type: 'rgbw', group, values: rgbw };
@@ -75,9 +78,10 @@ export default function ApeLights() {
       <section>
         <h2>Gruppensteuerung</h2>
         <div class="ape-row" role="group" aria-label="Funkgruppe">
-          {[1, 2, 3, 4].map(number => <button key={number} aria-pressed={group === number}
+          {[1, 2, 3, 4].map(number => <button key={number} disabled={!!pending} aria-pressed={group === number}
             onClick={() => setGroup(number)}>Gruppe {number}</button>)}
         </div>
+        <p>Ziel für den nächsten Befehl · Gruppe {group} ({count} gemeldet). Die Auswahl ändert keine Geräteeinstellungen.</p>
         <div class="ape-color">
           <div>{channels.map((name, i) => <label key={name}>{name}
             <input type="range" min="0" max="255" value={rgbw[i]} onInput={event => {
@@ -98,8 +102,12 @@ export default function ApeLights() {
           <button disabled={locked} onClick={() => send(dimmer)}>Dimmer senden</button>
           <code>{apeHex(encodeApeFrame(dimmer))}</code>
         </div>
+        <button disabled={locked} onClick={() => run({ type: 'static', group, values: rgbw, percent })}>
+          {pending === 'static' ? 'Sende …' : `Standlicht an Gruppe ${group} senden`}
+        </button>
+        <p>Standlicht setzt Strobo, Musikmodus und Geschwindigkeit auf null und sendet Dimmer und Farbe.</p>
         <button disabled={locked} onClick={() => send({ ...dimmer, percent: 0 })}>Gruppe {group} abdunkeln</button>
-        <p>Farbe und Dimmer werden einzeln gesendet. Trennen sendet keinen Blackout.</p>
+        <p>Trennen sendet keinen Blackout.</p>
       </section>
       <section>
         <h2>Geräte am CONNECT{fixtures.length > 0 && ` (${fixtures.length})`}</h2>
@@ -107,12 +115,14 @@ export default function ApeLights() {
           : !status.fixtures ? <p>Für die Geräteanzeige den Dev-Server neu starten.</p>
           : !fixtures.length ? <p>Noch keine Gerätemeldungen in den letzten 35 Sekunden.</p>
           : <table>
-            <thead><tr><th>Gerät</th><th>ID</th><th>Gruppe</th><th>Akku</th></tr></thead>
+            <thead><tr><th>Gerät</th><th>ID</th><th>Gruppe</th><th>Akku</th><th>Test</th></tr></thead>
             <tbody>{fixtures.map(light => <tr key={light.id}>
               <th scope="row">{apeFixtureName(light.type)}</th>
               <td>{light.id}</td>
               <td>{light.group ?? '–'}</td>
               <td>{light.battery === null ? '–' : `${light.battery} %`}</td>
+              <td><button disabled={locked} aria-label={`Gerät ${light.id} einmal aufblinken lassen`}
+                onClick={() => run({ type: 'identify', id: light.id })}>Blinken</button></td>
             </tr>)}</tbody>
           </table>}
       </section>

@@ -1,6 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { apeCommand, apeHex, encodeApeFrame, parseApeFixture, type ApeAction, type ApeStatus } from '../domain/ape-lights';
+import { apeCommand, apeHex, apeWrites, parseApeFixture, type ApeAction, type ApeStatus } from '../domain/ape-lights';
 import { ApeBle, type ApeLink } from './ape-ble';
 import { handleJsonCommand } from './dmx-control-api';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -105,13 +106,23 @@ export class ApeLights {
         this.status.enabled = action.enabled;
         this.status.message = action.enabled ? 'Ausgabe freigegeben.' : 'Ausgabe gesperrt.';
       } else {
-        if (!this.link || !this.status.enabled || performance.now() - this.lastWriteAt < 200) return 409;
-        const frame = encodeApeFrame(action.frame);
-        this.lastWriteAt = performance.now();
-        await this.link.write(frame);
-        if (this.owner !== session) return 409;
-        this.status.lastWrite = apeHex(frame);
-        this.status.message = 'BLE-Schreibvorgang bestätigt. Licht am Gerät prüfen.';
+        const link = this.link;
+        if (!link || !this.status.enabled) return 409;
+        if (action.type === 'identify' && !this.status.fixtures.some(item => item.id === action.id)) return 409;
+        const frames = apeWrites(action);
+        const target = action.type === 'identify' ? 'Gerät ' + action.id
+          : 'Gruppe ' + (action.type === 'send' ? action.frame.group : action.group);
+        for (const frame of frames) {
+          const wait = this.lastWriteAt + 200 - performance.now();
+          if (wait > 0) await delay(Math.ceil(wait));
+          if (this.link !== link || this.owner !== session || !this.status.enabled) return 409;
+          this.lastWriteAt = performance.now();
+          await link.write(frame);
+          if (this.link !== link || this.owner !== session) return 409;
+          this.status.lastWrite = apeHex(frame);
+        }
+        this.status.message = target + ' · ' + frames.length + ' BLE-Schreibvorgang'
+          + (frames.length === 1 ? '' : 'e') + ' bestätigt. Wirkung am Gerät prüfen.';
       }
       return 204;
     } catch (error) {

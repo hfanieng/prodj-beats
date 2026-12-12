@@ -40,10 +40,17 @@ DMX-Kabel für diesen Steuerweg entfallen.
    beim ersten Versuch nach Bluetooth-Zugriff fragt, die Suche nach der
    Freigabe erneut starten.
 3. CONNECT auswählen, **Verbinden** und den Empfangszähler prüfen.
-   Die Gruppenwahl und die Regler ändern zunächst nur die Vorschau.
+   Die Gruppenwahl bestimmt das Ziel des nächsten Befehls. Ein Klick
+   allein sendet nichts und ändert weder die DMX-Startgruppe des CONNECT
+   noch die Gruppenzuordnung der Leuchten.
 4. Für einen Lichttest die Funkgruppe wählen, **Lichtausgabe freigeben**
-   und zunächst einen niedrigen Dimmerwert senden. **Farbe senden**
-   überträgt RGBW separat. **Gruppe abdunkeln** sendet Dimmer 0.
+   und **Blinken** bei einer gemeldeten Leuchte testen. Dieser einzelne
+   Identifikationsbefehl adressiert die Geräte-ID unabhängig von der Gruppe.
+   Für **Standlicht** z. B. Rot 255 und Dimmer 10 % einstellen. Fünf
+   BLE-Schreibvorgänge im Abstand von mindestens 200 ms setzen Strobo,
+   Musikmodus und Geschwindigkeit auf null und senden Dimmer und RGBW.
+   Die Einzeltasten senden weiterhin nur den jeweiligen Wert.
+   **Gruppe abdunkeln** sendet Dimmer 0.
    Die BLE-Bestätigung belegt den Schreibvorgang. Die Reaktion an den
    Leuchten separat prüfen.
 5. Beim Trennen, Verbindungsverlust oder Schließen des steuernden Tabs
@@ -63,10 +70,14 @@ Protokollreferenz vom 13. März 2024 aus IVIanuu/apelabs
 **Hardwarestand vom 12. Dezember 2026** – Mit Firmware 3.8.4 fand die
 Testseite den CONNECT nach dem Trennen in der weiterhin geöffneten
 Hersteller-App. ProDJ Beats stellte selbst die Verbindung her und empfing
-mindestens 60 Byte. Die Lichtausgabe blieb dabei gesperrt. Offen sind
-der Test mit vollständig beendeter App, die Wirkung der Gruppenbefehle,
-die Einzelsteuerung zweier ApeCoins derselben Gruppe und die erreichbare
-Aktualisierungsrate.
+Meldungen von sechs ApeCoins in Gruppe 1. Der Nutzer beobachtete
+trotz bestätigter BLE-Schreibvorgänge keine Lichtreaktion. Der letzte
+dokumentierte Farbbefehl enthielt vier Nullwerte. Die Wirkung von
+Standlicht und Identifikation auf Firmware 3.8.4 ist noch zu prüfen.
+Die Befehle stammen aus ApeLabsConfigApplier und LightRepository.
+Die Reihenfolge des Standlichttests ist eine eigene Testfolge.
+Für die Identifikation senden wir einmal `48 64 <ID in 3 Bytes, Little Endian>`.
+Eine Einzelsteuerung der Farbe ist damit noch nicht belegt.
 
 ### Geräte am CONNECT
 

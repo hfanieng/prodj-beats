@@ -2,9 +2,11 @@ import { z } from 'zod';
 
 const byte = z.int().min(0).max(255);
 const group = z.int().min(1).max(4);
+const color = z.object({ type: z.literal('rgbw'), group, values: z.tuple([byte, byte, byte, byte]) });
+const brightness = z.int().min(0).max(100);
 export const apeFrame = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('rgbw'), group, values: z.tuple([byte, byte, byte, byte]) }),
-  z.object({ type: z.literal('dimmer'), group, percent: z.int().min(0).max(100) })
+  color,
+  z.object({ type: z.literal('dimmer'), group, percent: brightness })
 ]);
 export type ApeFrame = z.infer<typeof apeFrame>;
 
@@ -28,10 +30,31 @@ export const apeCommand = z.object({
     z.object({ type: z.literal('connect'), name: z.string() }),
     z.object({ type: z.literal('disconnect') }),
     z.object({ type: z.literal('enable'), enabled: z.boolean() }),
-    z.object({ type: z.literal('send'), frame: apeFrame })
+    z.object({ type: z.literal('send'), frame: apeFrame }),
+    color.extend({ type: z.literal('static'), percent: brightness }),
+    z.object({ type: z.literal('identify'), id: z.int().min(0).max(0xffffff) })
   ])
 });
 export type ApeAction = z.infer<typeof apeCommand>['action'];
+
+// Separate UART writes. Never concatenate commands into one characteristic value.
+export function apeWrites(action: Extract<ApeAction, { type: 'send' | 'static' | 'identify' }>) {
+  if (action.type === 'send') return [encodeApeFrame(action.frame)];
+  if (action.type === 'identify') {
+    // One LightRepository identification request, without the repeating flash loop.
+    return [Uint8Array.of(0x48, 100, action.id, action.id >> 8, action.id >> 16)];
+  }
+  const { group, values, percent } = action;
+  const rgbw = encodeApeFrame({ type: 'rgbw', group, values });
+  const header = rgbw.slice(0, 3);
+  return [
+    Uint8Array.of(...header, 5, 0, 0), // strobe off
+    Uint8Array.of(...header, 3, 0, 0), // music off
+    Uint8Array.of(...header, 2, 0), // speed zero
+    encodeApeFrame({ type: 'dimmer', group, percent }),
+    rgbw
+  ];
+}
 
 export interface ApeFixture {
   id: number;
