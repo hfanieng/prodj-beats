@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { apeCommand, apeHex, apeWrites, parseApeFixture, type ApeAction, type ApeStatus } from '../domain/ape-lights';
+import { apeChannels, apeDmxPackets, ApeRateMeter, darkRig } from '../domain/ape-ble-dmx';
 import { ApeBle, type ApeLink } from './ape-ble';
 import { handleJsonCommand } from './dmx-control-api';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -13,9 +14,12 @@ export class ApeLights {
   private readonly lastSeen = new Map<number, number>();
   private connection = 0;
   private busy = false;
+  private dmx?: { channels: Uint8Array };
+  private sequence = 0;
+  private draining?: Promise<void>;
   private lastWriteAt = -Infinity;
   private status: ApeStatus = {
-    session: '', devices: [], fixtures: [], connected: null, enabled: false, received: 0, lastWrite: null, message: ''
+    dmxActive: false, rate: null, session: '', devices: [], fixtures: [], connected: null, enabled: false, received: 0, lastWrite: null, message: ''
   };
 
   constructor(private readonly ble: Pick<ApeBle, 'scan' | 'connect'> = new ApeBle()) {}
@@ -54,7 +58,38 @@ export class ApeLights {
     this.publish();
   }
 
+  private stopDmx() {
+    this.dmx = undefined;
+    this.status.dmxActive = false;
+  }
+
+  private async streamDmx(link: ApeLink, sender: number, stream: { channels: Uint8Array }) {
+    const meter = new ApeRateMeter(performance.now());
+    try {
+      while (this.dmx === stream) {
+        this.sequence = (this.sequence + 1) & 255;
+        const packets = apeDmxPackets(sender, this.sequence, stream.channels);
+        for (const packet of packets) {
+          if (this.dmx !== stream) return;
+          await link.write(packet);
+        }
+        if (this.dmx !== stream) return;
+        const rate = meter.complete(performance.now());
+        if (rate) {
+          this.status.rate = rate;
+          this.status.lastWrite = apeHex(packets[packets.length - 1]);
+          this.publish();
+        }
+      }
+    } catch {
+      if (this.dmx === stream) this.release('BLE-DMX unterbrochen. CONNECT erneut verbinden.');
+    }
+  }
+
   private release(message: string) {
+    this.stopDmx();
+    this.status.rate = null;
+    this.draining = undefined;
     this.connection++;
     this.lastSeen.clear();
     this.status.fixtures = [];
@@ -104,11 +139,33 @@ export class ApeLights {
         this.release('Verbindung getrennt.');
       } else if (action.type === 'enable') {
         if (!this.link) return 409;
+        if (!action.enabled) this.stopDmx();
         this.status.enabled = action.enabled;
         this.status.message = action.enabled ? 'Ausgabe freigegeben.' : 'Ausgabe gesperrt.';
+      } else if (action.type === 'dmxStop') {
+        if (!this.dmx) return 409;
+        this.stopDmx();
+        this.status.message = 'BLE-DMX gestoppt.';
+      } else if (action.type === 'dmxLevels') {
+        if (!this.dmx || !this.status.enabled) return 409;
+        // Swap only the next complete frame. The current four fragments stay together.
+        this.dmx.channels = apeChannels(action.levels);
       } else {
+        if (this.dmx) return 409;
+        if (this.draining) await this.draining;
         const link = this.link;
-        if (!link || !this.status.enabled) return 409;
+        if (!link || !this.status.enabled || this.owner !== session) return 409;
+        if (action.type === 'dmxStart') {
+          const sender = Number(this.status.connected?.match(/^APE-9-0-(\d+)$/)?.[1]);
+          if (!Number.isInteger(sender) || sender < 1 || sender > 0xffffff) return 409;
+          this.dmx = { channels: apeChannels(darkRig()) };
+          this.status.dmxActive = true;
+          this.status.rate = null;
+          this.status.lastWrite = null;
+          this.status.message = 'BLE-DMX aktiv · Gruppe 1 · Kanal 1–96';
+          this.draining = this.streamDmx(link, sender, this.dmx);
+          return 204;
+        }
         if (action.type === 'identify' && !this.status.fixtures.some(item => item.id === action.id)) return 409;
         const frames = apeWrites(action);
         const target = action.type === 'identify' ? 'Gerät ' + action.id

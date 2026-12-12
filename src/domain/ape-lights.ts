@@ -1,3 +1,4 @@
+import { apeLevels, type ApeRate } from './ape-ble-dmx';
 import { z } from 'zod';
 
 const byte = z.int().min(0).max(255);
@@ -27,6 +28,9 @@ export const apeCommand = z.object({
   session: z.uuid(),
   action: z.discriminatedUnion('type', [
     z.object({ type: z.literal('scan') }),
+    z.object({ type: z.literal('dmxStart') }),
+    z.object({ type: z.literal('dmxStop') }),
+    z.object({ type: z.literal('dmxLevels'), levels: apeLevels }),
     z.object({ type: z.literal('connect'), name: z.string() }),
     z.object({ type: z.literal('disconnect') }),
     z.object({ type: z.literal('enable'), enabled: z.boolean() }),
@@ -86,6 +90,8 @@ export function apeFixtureName(type: number) {
 }
 
 export interface ApeStatus {
+  dmxActive: boolean;
+  rate: ApeRate | null;
   fixtures: ApeFixture[];
   session: string;
   devices: string[];

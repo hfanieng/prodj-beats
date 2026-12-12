@@ -483,7 +483,10 @@ Die vierte Karte in **Connections** verlinkt auf die
 [Ape-Lights-Testseite](http://localhost:4325/apelights/). Dort kann der
 Dev-Server auf dem Mac selbst nach einem CONNECT suchen und eine direkte
 Bluetooth-Verbindung aufbauen. Die Lichtausgabe muss separat freigegeben
-werden. [Ablauf und Hardwarestand](docs/apelabs/connect/README.md#ape-lights-testseite)
+werden. Neben der Gruppensteuerung gibt es eine experimentelle
+[Einzelsteuerung über BLE-DMX](docs/apelabs/dmx/README.md#einzelsteuerung-in-ape-lights)
+für zwölf ApeCoins in Gruppe 1 mit Messung der BLE-Übertragungsrate.
+[Ablauf und Hardwarestand](docs/apelabs/connect/README.md#ape-lights-testseite)
 
 Die Karte selbst zeigt bestehende Bluetooth-LE-Verbindungen
 des Server-Macs zu Ape Labs CONNECT (Namensmuster `APE-9-0-<Nummer>`).

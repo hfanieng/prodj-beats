@@ -2,15 +2,17 @@
 
 ## Kommunikationsaufbau
 
-Durchgezogene Pfeile zeigen die bestehenden Verbindungen. Der gestrichelte
-Pfeil zeigt den geplanten direkten Bluetooth-Ausgang von ProDJ Beats.
+Durchgezogene Pfeile zeigen bestehende Verbindungen. Der gestrichelte
+Pfeil zeigt die [BLE-DMX-Einzelsteuerung](../dmx/README.md#einzelsteuerung-in-ape-lights).
+Zwei Adressen sind an der Hardware bestätigt, zwölf im Test abgedeckt.
 
 ```mermaid
 flowchart LR
     beats["ProDJ Beats"] -->|Art-Net| nodeDMX["Showtec NET-2"]
     nodeDMX -->|DMX-Kabel| bridge["Ape Labs CONNECT"]
     app["Ape Labs App"] -->|Bluetooth LE| bridge
-    beats -.->|Bluetooth LE · Lichtwerte je Leuchte| bridge
+    beats -->|Bluetooth LE · Gruppensteuerung| bridge
+    beats -.->|Bluetooth LE · DMX 1–96 · Gruppe 1| bridge
     bridge -->|Ape Labs Funk · 2,4 GHz| coins["ApeCoins"]
     bridge -->|Ape Labs Funk · 2,4 GHz| fixtures["Weitere Ape Labs Leuchten"]
     remote["Ape Labs Remote Control"] -->|Ape Labs Funk| coins
@@ -56,7 +58,10 @@ DMX-Kabel für diesen Steuerweg entfallen.
    **Blackout** setzt den Dimmer der gewählten Gruppe auf 0 %.
    Die BLE-Bestätigung belegt den Schreibvorgang. Die Reaktion an den
    Leuchten separat prüfen.
-5. Beim Trennen, Verbindungsverlust oder Schließen des steuernden Tabs
+5. Alternativ **BLE-DMX starten** für die Einzelsteuerung der zwölf
+   Positionen in Gruppe 1 ohne Pairing-Netz. Der Start sendet Nullwerte.
+   [Patch und Messverfahren](../dmx/README.md#einzelsteuerung-in-ape-lights)
+6. Beim Trennen, Verbindungsverlust oder Schließen des steuernden Tabs
    erlischt die Freigabe. Trennen sendet keinen Blackout.
 
 Der TypeScript-Adapter nutzt `@stoprocent/noble` mit CoreBluetooth und den
@@ -80,6 +85,41 @@ Die Reihenfolge des Standlichttests ist eine eigene Testfolge.
 Für die Identifikation senden wir einmal `48 64 <ID in 3 Bytes, Little Endian>`.
 Eine Einzelsteuerung der Farbe ist damit noch nicht belegt.
 
+### Einzeladressierung per UID
+
+**Stand 12. Dezember 2026.** Zwei ApeCoins der Gruppe 1 lassen sich
+einzeln identifizieren. Für unterschiedliche RGBW-Werte oder Helligkeiten
+über BLE fehlt ein bestätigter Befehl. Die App 2.8.3 enthält die Namen
+`UidReceiver` und `AdjustmentCommand.rgb`. Daraus allein lässt sich keine
+Kombination der beiden ableiten.
+
+| Ebene | Adressierung | Befund |
+| --- | --- | --- |
+| BLE, Blinken | `48 64 <UID-LE24>` | Die drei ID-Bytes stehen an Offset 2–4. |
+| Funk, Einstellungen und Identifikation | `msr`, Offset 8–10 für UID, Offset 11 gleich `04` | Zieltyp für ein einzelnes Gerät. |
+| BLE, Lichtwerte | `44 44 <Gruppenmaske> …` | Die Firmware wertet vier Gruppenbits aus. |
+| Funk, Lichtwerte | `apS`, untere vier Bits an Offset 9 | Der untersuchte Empfänger vergleicht den Wert plus eins mit seiner Gruppe. |
+
+Alle Offsets zählen ab null. Die Funkformate wurden statisch aus den
+mitgelieferten Firmwarepaketen abgeleitet. Das Feld für die UID im
+Einstellungspaket überschneidet sich mit der Gruppenangabe im Lichtpaket.
+Ein Austausch der Zielbytes würde das Lichtpaket verfälschen.
+
+Ein lokaler Vergleich mit den synthetischen IDs 1 und 2 ergab unterschiedliche
+Blinkbefehle und bei identischer Gruppe und Farbe identische Standlichtbefehle.
+Diese Prüfung betrifft den TypeScript-Encoder. Auf CONNECT 3.8.4 wurde kein
+experimenteller UID-Farbbefehl gesendet. Zwei unabhängige Farben gelangen über [DMX über BLE](../dmx/README.md#dmx-über-ble)
+mit getrennten Startadressen an die Leuchten. Die UID dient dabei nicht zur Auswahl der Leuchte.
+
+**Quellen für die statische Prüfung** aus der installierten App 2.8.3
+(SHA-256 der ZIP-Dateien, Offsets im jeweiligen entpackten Binärabbild)
+
+- `app_dfu_package_wapp_3.8.2.zip`, `WappApp.bin` bei `0x588A`, `0x3BCA`,
+  `0x4CBC` und `0x2AA8`. SHA-256 `463b442306ddc0d93c40d046181aac2d51aeae5e2a4e44272cde7afd19c467a4`.
+- `app_dfu_package_single_pixel_light_7.3.0.zip`, `zephyr.bin` bei `0x7E46`,
+  `0x8A50`, `0x924C` und `0x1F66E`. SHA-256 `90b3831854edb14c2b90402b0f9221b37f8733aa685a801443dc3c041e251bce`.
+  Dieses Vergleichsabbild ist kein Nachweis der auf den ApeCoins installierten Firmware.
+
 ### Geräte am CONNECT
 
 Die dritte Karte zeigt die Geräte, die der verbundene CONNECT innerhalb
@@ -101,5 +141,4 @@ Die DMX-Auswertung beruht auf einer lokalen Beobachtung am 12. Dezember
 (`53 A0`, Offset 16 gleich 6, Offset 18 gleich 0 oder 2) an Offset 17
 stabil 0, 8, 16, 24, 32 und 40. Als nullbasierte Kanalnummern ergeben
 sich die Startadressen 1, 9, 17, 25, 33 und 41 passend zum
-[8-Kanal-Patch](../dmx/README.md). Der Abgleich mit der Hersteller-App
-steht noch aus. Höhere Adressbits und weitere Paketformate sind ungeklärt.
+[8-Kanal-Patch](../dmx/README.md). Der Nutzer hat alle sechs Adressen bestätigt. Höhere Adressbits und weitere Paketformate sind ungeklärt.

@@ -1,3 +1,4 @@
+import { darkRig } from '../domain/ape-ble-dmx';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -151,5 +152,59 @@ test('static light sends separate group commands and identify only targets a rep
   lost();
   assert.equal(await pending, 409);
   assert.equal(writes.length, 6);
+  server.close();
+});
+
+test('BLE-DMX starts dark only with authorization, swaps frames atomically and cancels pending writes', async () => {
+  const name = 'APE-9-0-1234';
+  const packets: Uint8Array[] = [];
+  let ack!: () => void;
+  const server = new ApeLights({
+    scan: async () => [name],
+    connect: async () => ({
+      write: packet => new Promise<void>(resolve => { packets.push(packet); ack = resolve; }),
+      close() {}
+    })
+  });
+  const client = new Client(server);
+  const other = new Client(server);
+  const { session } = client.status;
+  const start = { type: 'dmxStart' } as const;
+  const levels = darkRig();
+  levels[11] = [0, 0, 0, 100, 100];
+  const edit = { type: 'dmxLevels', levels } as const;
+  await server.apply(session, { type: 'scan' });
+  await server.apply(session, { type: 'connect', name });
+  assert.equal(await server.apply(session, start), 409);
+  await server.apply(session, { type: 'enable', enabled: true });
+  assert.equal(await server.apply(other.status.session, start), 409);
+  assert.equal(await server.apply(session, edit), 409);
+  assert.equal(packets.length, 0);
+  assert.equal(await server.apply(session, start), 204);
+  assert.equal(client.status.dmxActive, true);
+  assert.equal(await server.apply(session, { type: 'send', frame }), 409);
+  assert.equal(await server.apply(other.status.session, edit), 409);
+  assert.equal(await server.apply(session, edit), 204);
+  for (let i = 0; i < 9; i++) { ack(); await Promise.resolve(); }
+  assert.equal(packets.length, 10);
+  assert.equal(packets[4][32], 0);
+  assert.equal(packets[9][32], 255);
+  assert.equal(await server.apply(session, { type: 'dmxStop' }), 204);
+  ack();
+  await Promise.resolve();
+  assert.equal(packets.length, 10);
+  assert.equal(await server.apply(session, start), 204);
+  await server.apply(session, { type: 'enable', enabled: false });
+  ack();
+  await Promise.resolve();
+  assert.equal(packets.length, 11);
+  assert.equal(client.status.dmxActive, false);
+  await server.apply(session, { type: 'enable', enabled: true });
+  await server.apply(session, start);
+  client.end();
+  ack();
+  await Promise.resolve();
+  assert.equal(packets.length, 12);
+  assert.equal(other.status.connected, null);
   server.close();
 });

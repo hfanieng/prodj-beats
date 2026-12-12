@@ -1,3 +1,4 @@
+import ApeDmx from './ApeDmx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apeFixtureName, type ApeAction, type ApeStatus } from '../domain/ape-lights';
 import { ApeFaders, standlight } from '../application/ape-faders';
@@ -18,7 +19,7 @@ export default function ApeLights() {
     const stream = new EventSource('/api/apelights/events');
     stream.onmessage = event => {
       const next: ApeStatus = JSON.parse(event.data);
-      if (!next.enabled) faders.current.reset();
+      if (!next.enabled || next.dmxActive) faders.current.reset();
       setStatus(next);
     };
     stream.onerror = () => { faders.current.reset(); setStatus(null); };
@@ -53,7 +54,7 @@ export default function ApeLights() {
   }
 
   async function change(index: number, value: number) {
-    if (!status?.enabled || (pending && pending !== 'faders')) return;
+    if (!status?.enabled || status.dmxActive || (pending && pending !== 'faders')) return;
     const next = [...levels.current[group - 1]];
     next[index] = value;
     levels.current[group - 1] = next;
@@ -70,7 +71,7 @@ export default function ApeLights() {
   const fixtures = status?.fixtures ?? [];
   const count = fixtures.filter(light => light.group === group).length;
   const selected = status?.devices.includes(choice) ? choice : status?.devices[0] ?? '';
-  const locked = !status?.enabled || !!pending;
+  const locked = !status?.enabled || status.dmxActive || !!pending;
   const [r, g, b, w] = standlight(group, current).values;
   const preview = `rgb(${r + w} ${g + w * 0.8} ${b + w * 0.55})`;
 
@@ -107,14 +108,15 @@ export default function ApeLights() {
       <section>
         <h2>Gruppensteuerung</h2>
         <div class="ape-groups" role="group" aria-label="Funkgruppe">
-          {[1, 2, 3, 4].map(number => <button key={number} disabled={!!pending} aria-pressed={group === number}
+          {[1, 2, 3, 4].map(number => <button key={number} disabled={!!pending || status?.dmxActive} aria-pressed={group === number}
             onClick={() => { setGroup(number); setCurrent(levels.current[number - 1]); }}>Gruppe {number}</button>)}
         </div>
-        <p>Gruppe {group} · {count} gemeldet · Regler senden direkt nach Freigabe.</p>
+        <p>{status?.dmxActive ? 'Einzelsteuerung aktiv. Für Gruppenbefehle BLE-DMX stoppen.'
+          : `Gruppe ${group} · ${count} gemeldet · Regler senden direkt nach Freigabe.`}</p>
         <div class="ape-faders">
           {channels.map((name, i) => <DmxSlider key={name} id={`ape-fader-${i}`}
             label={name} shortLabel={i === 4 ? name : name[0]} context={`Gruppe ${group}`}
-            level={current[i]} disabled={!status?.enabled || (!!pending && pending !== 'faders')}
+            level={current[i]} disabled={!status?.enabled || status.dmxActive || (!!pending && pending !== 'faders')}
             change={value => void change(i, value)} />)}
         </div>
         <div class="ape-preview" aria-label="Farbvorschau ohne Dimmer" role="img" style={{ background: preview }} />
@@ -141,5 +143,6 @@ export default function ApeLights() {
           </table>}
       </section>
     </div>
+    <ApeDmx status={status} pending={pending} run={run} post={post} />
   </div>;
 }
