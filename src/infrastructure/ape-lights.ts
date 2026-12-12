@@ -88,7 +88,8 @@ export class ApeLights {
           if (light) {
             this.lastSeen.set(light.id, Date.now());
             const others = this.status.fixtures.filter(item => item.id !== light.id);
-            this.status.fixtures = [...others, light].sort((a, b) => a.id - b.id);
+            this.status.fixtures = [...others, light].sort((a, b) =>
+              (a.startAddress ?? Infinity) - (b.startAddress ?? Infinity) || a.id - b.id);
           }
           this.publish();
         });

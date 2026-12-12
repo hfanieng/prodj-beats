@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'preact/hooks';
-import { apeFixtureName, apeHex, encodeApeFrame, type ApeAction, type ApeFrame, type ApeStatus } from '../domain/ape-lights';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { apeFixtureName, type ApeAction, type ApeStatus } from '../domain/ape-lights';
+import { ApeFaders, standlight } from '../application/ape-faders';
+import DmxSlider from './DmxSlider';
 
-const channels = ['Rot', 'Grün', 'Blau', 'Warmweiß'];
+const channels = ['Rot', 'Grün', 'Blau', 'Warmweiß', 'Dimmer'];
 
 export default function ApeLights() {
   const [status, setStatus] = useState<ApeStatus | null>(null);
@@ -9,29 +11,59 @@ export default function ApeLights() {
   const [error, setError] = useState('');
   const [choice, setChoice] = useState('');
   const [group, setGroup] = useState(1);
-  const [rgbw, setRgbw] = useState<[number, number, number, number]>([64, 0, 0, 0]);
-  const [percent, setPercent] = useState(10);
+  const faders = useRef(new ApeFaders());
+  const levels = useRef(Array.from({ length: 4 }, () => [25, 0, 0, 0, 10]));
+  const [current, setCurrent] = useState(levels.current[0]);
   useEffect(() => {
     const stream = new EventSource('/api/apelights/events');
-    stream.onmessage = event => setStatus(JSON.parse(event.data));
-    stream.onerror = () => setStatus(null);
-    return () => stream.close();
+    stream.onmessage = event => {
+      const next: ApeStatus = JSON.parse(event.data);
+      if (!next.enabled) faders.current.reset();
+      setStatus(next);
+    };
+    stream.onerror = () => { faders.current.reset(); setStatus(null); };
+    return () => { faders.current.reset(); stream.close(); };
   }, []);
+
+  async function post(action: ApeAction) {
+    if (!status) throw new Error('Verbindungsstatus prüfen.');
+    const result = await fetch('/api/apelights', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session: status.session, action }), signal: AbortSignal.timeout(35000)
+    }).catch(() => { throw new Error('Keine Rückmeldung vom Server. Verbindungsstatus prüfen.'); });
+    if (result.status === 409) throw new Error('Aktion nicht verfügbar. Verbindung und Freigabe prüfen.');
+    if (!result.ok) throw new Error('Aktion fehlgeschlagen. Verbindung prüfen.');
+  }
 
   async function run(action: ApeAction) {
     if (!status || pending) return;
     setPending(action.type);
     setError('');
     try {
-      const result = await fetch('/api/apelights', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session: status.session, action }), signal: AbortSignal.timeout(35000)
-      });
-      if (result.status === 409) setError('Aktion nicht verfügbar. Verbindung und Freigabe prüfen.');
-      else if (result.status === 400 && (action.type === 'static' || action.type === 'identify'))
-        setError('Befehl abgelehnt. Dev-Server für die neuen Lichtbefehle neu starten.');
-      else if (!result.ok && result.status !== 503) setError('Aktion fehlgeschlagen.');
-    } catch { setError('Keine Rückmeldung vom Server. Verbindungsstatus prüfen.'); }
+      await post(action);
+      if (action.type === 'send' && action.frame.type === 'dimmer') {
+        faders.current.reset();
+        const next = [...current];
+        next[4] = action.frame.percent;
+        levels.current[group - 1] = next;
+        setCurrent(next);
+      }
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setPending(''); }
+  }
+
+  async function change(index: number, value: number) {
+    if (!status?.enabled || (pending && pending !== 'faders')) return;
+    const next = [...levels.current[group - 1]];
+    next[index] = value;
+    levels.current[group - 1] = next;
+    setCurrent(next);
+    const sending = faders.current.update(standlight(group, next), post);
+    if (!sending) return;
+    setPending('faders');
+    setError('');
+    try { await sending; }
+    catch (reason) { setError((reason as Error).message); }
     finally { setPending(''); }
   }
 
@@ -39,10 +71,7 @@ export default function ApeLights() {
   const count = fixtures.filter(light => light.group === group).length;
   const selected = status?.devices.includes(choice) ? choice : status?.devices[0] ?? '';
   const locked = !status?.enabled || !!pending;
-  const color: ApeFrame = { type: 'rgbw', group, values: rgbw };
-  const dimmer: ApeFrame = { type: 'dimmer', group, percent };
-  const send = (frame: ApeFrame) => run({ type: 'send', frame });
-  const [r, g, b, w] = rgbw;
+  const [r, g, b, w] = standlight(group, current).values;
   const preview = `rgb(${r + w} ${g + w * 0.8} ${b + w * 0.55})`;
 
   return <div class="ape">
@@ -77,37 +106,22 @@ export default function ApeLights() {
       </section>
       <section>
         <h2>Gruppensteuerung</h2>
-        <div class="ape-row" role="group" aria-label="Funkgruppe">
+        <div class="ape-groups" role="group" aria-label="Funkgruppe">
           {[1, 2, 3, 4].map(number => <button key={number} disabled={!!pending} aria-pressed={group === number}
-            onClick={() => setGroup(number)}>Gruppe {number}</button>)}
+            onClick={() => { setGroup(number); setCurrent(levels.current[number - 1]); }}>Gruppe {number}</button>)}
         </div>
-        <p>Ziel für den nächsten Befehl · Gruppe {group} ({count} gemeldet). Die Auswahl ändert keine Geräteeinstellungen.</p>
-        <div class="ape-color">
-          <div>{channels.map((name, i) => <label key={name}>{name}
-            <input type="range" min="0" max="255" value={rgbw[i]} onInput={event => {
-              const next: typeof rgbw = [...rgbw];
-              next[i] = event.currentTarget.valueAsNumber;
-              setRgbw(next);
-            }}/><output>{rgbw[i]}</output>
-          </label>)}</div>
-          <div aria-label="Farbvorschau ohne Dimmer" role="img" style={{ background: preview }} />
+        <p>Gruppe {group} · {count} gemeldet · Regler senden direkt nach Freigabe.</p>
+        <div class="ape-faders">
+          {channels.map((name, i) => <DmxSlider key={name} id={`ape-fader-${i}`}
+            label={name} shortLabel={i === 4 ? name : name[0]} context={`Gruppe ${group}`}
+            level={current[i]} disabled={!status?.enabled || (!!pending && pending !== 'faders')}
+            change={value => void change(i, value)} />)}
         </div>
-        <div class="ape-row">
-          <button disabled={locked} onClick={() => send(color)}>Farbe senden</button>
-          <code>{apeHex(encodeApeFrame(color))}</code>
-        </div>
-        <label>Dimmer<input type="range" min="0" max="100" value={percent}
-          onInput={event => setPercent(event.currentTarget.valueAsNumber)} /><output>{percent} %</output></label>
-        <div class="ape-row">
-          <button disabled={locked} onClick={() => send(dimmer)}>Dimmer senden</button>
-          <code>{apeHex(encodeApeFrame(dimmer))}</code>
-        </div>
-        <button disabled={locked} onClick={() => run({ type: 'static', group, values: rgbw, percent })}>
-          {pending === 'static' ? 'Sende …' : `Standlicht an Gruppe ${group} senden`}
+        <div class="ape-preview" aria-label="Farbvorschau ohne Dimmer" role="img" style={{ background: preview }} />
+        <button disabled={locked} aria-label={`Blackout für Gruppe ${group}`}
+          onClick={() => run({ type: 'send', frame: { type: 'dimmer', group, percent: 0 } })}>
+          Blackout
         </button>
-        <p>Standlicht setzt Strobo, Musikmodus und Geschwindigkeit auf null und sendet Dimmer und Farbe.</p>
-        <button disabled={locked} onClick={() => send({ ...dimmer, percent: 0 })}>Gruppe {group} abdunkeln</button>
-        <p>Trennen sendet keinen Blackout.</p>
       </section>
       <section>
         <h2>Geräte am CONNECT{fixtures.length > 0 && ` (${fixtures.length})`}</h2>
@@ -115,12 +129,12 @@ export default function ApeLights() {
           : !status.fixtures ? <p>Für die Geräteanzeige den Dev-Server neu starten.</p>
           : !fixtures.length ? <p>Noch keine Gerätemeldungen in den letzten 35 Sekunden.</p>
           : <table>
-            <thead><tr><th>Gerät</th><th>ID</th><th>Gruppe</th><th>Akku</th><th>Test</th></tr></thead>
+            <thead><tr><th>Gerät</th><th>ID</th><th>Gruppe</th><th scope="col" aria-sort="ascending">DMX</th><th>Test</th></tr></thead>
             <tbody>{fixtures.map(light => <tr key={light.id}>
               <th scope="row">{apeFixtureName(light.type)}</th>
               <td>{light.id}</td>
               <td>{light.group ?? '–'}</td>
-              <td>{light.battery === null ? '–' : `${light.battery} %`}</td>
+              <td>{light.startAddress ?? '–'}</td>
               <td><button disabled={locked} aria-label={`Gerät ${light.id} einmal aufblinken lassen`}
                 onClick={() => run({ type: 'identify', id: light.id })}>Blinken</button></td>
             </tr>)}</tbody>

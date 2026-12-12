@@ -1,5 +1,5 @@
 .ape h2 { font-size: 1.2rem; }
-.ape-grid { display: grid; grid-template-columns: 1fr 1.3fr 1fr; }
+.ape-grid { display: grid; grid-template-columns: 1fr min(34%, 28rem) 1fr; }
 .ape section {
   display: grid;
   min-width: 0;
@@ -31,23 +31,23 @@
 .ape [role=alert] { color: var(--color-danger); }
 .ape dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; }
 .ape dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
-.ape-color { display: grid; grid-template-columns: 1fr 22%; gap: 1rem; }
-.ape-color [role=img] { border: 1px solid var(--color-border); }
-.ape label { min-height: 44px; }
-.ape label:not(.ape-row) {
+.ape-groups { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.ape .ape-groups button { padding-inline: 0.15rem; font-size: 0.875rem; }
+.ape-faders {
   display: grid;
-  grid-template-columns: 5.75rem minmax(0, 1fr) 4rem;
-  align-items: center;
+  grid-template-columns: repeat(5, minmax(45px, 1fr));
+  height: clamp(12rem, 32vh, 22rem);
+  border: 1px solid var(--color-border);
 }
-.ape input { accent-color: var(--color-accent); min-width: 0; height: 40px; }
-.ape input[type=checkbox] { width: 1.25rem; }
-.ape output { text-align: right; font-variant-numeric: tabular-nums; }
+.ape-preview { height: 1.5rem; border: 1px solid var(--color-border); }
+.ape label.ape-row { min-height: 44px; }
+.ape input[type=checkbox] { width: 1.25rem; height: 40px; accent-color: var(--color-accent); }
 .ape table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ape :is(th, td) { padding-block: 0.5rem; border-bottom: 1px solid var(--color-border); text-align: left; }
 .ape thead { color: var(--color-text-subtle); font-size: 0.9rem; }
 .ape section + section { border-inline-start: 0; }
 @media (max-width: 70rem) {
-  .ape-grid { grid-template-columns: 1fr 1.3fr; }
+  .ape-grid { grid-template-columns: 1fr 1fr; }
   .ape section:last-child { grid-column: 1 / -1; }
   .ape section + section:last-child { border-inline-start: 1px solid var(--color-border); border-top: 0; }
 }

@@ -46,11 +46,14 @@ DMX-Kabel für diesen Steuerweg entfallen.
 4. Für einen Lichttest die Funkgruppe wählen, **Lichtausgabe freigeben**
    und **Blinken** bei einer gemeldeten Leuchte testen. Dieser einzelne
    Identifikationsbefehl adressiert die Geräte-ID unabhängig von der Gruppe.
-   Für **Standlicht** z. B. Rot 255 und Dimmer 10 % einstellen. Fünf
-   BLE-Schreibvorgänge im Abstand von mindestens 200 ms setzen Strobo,
-   Musikmodus und Geschwindigkeit auf null und senden Dimmer und RGBW.
-   Die Einzeltasten senden weiterhin nur den jeweiligen Wert.
-   **Gruppe abdunkeln** sendet Dimmer 0.
+   Die fünf vertikalen Regler senden bei Änderung direkt. RGBW und
+   Dimmer werden je Gruppe in Prozent angezeigt. Die erste Bewegung
+   nach Freigabe, Wechsel der zuletzt angesteuerten Gruppe oder Abdunkeln
+   setzt Strobo, Musikmodus und Geschwindigkeit auf null und sendet
+   Dimmer und RGBW. Die fünf BLE-Schreibvorgänge benötigen bei mindestens
+   200 ms Abstand rund 0,8 Sekunden oder länger. Danach werden nur
+   geänderte Werte gesendet. Beim Ziehen zählt jeweils der letzte Stand.
+   **Blackout** setzt den Dimmer der gewählten Gruppe auf 0 %.
    Die BLE-Bestätigung belegt den Schreibvorgang. Die Reaktion an den
    Leuchten separat prüfen.
 5. Beim Trennen, Verbindungsverlust oder Schließen des steuernden Tabs
@@ -70,10 +73,8 @@ Protokollreferenz vom 13. März 2024 aus IVIanuu/apelabs
 **Hardwarestand vom 12. Dezember 2026** – Mit Firmware 3.8.4 fand die
 Testseite den CONNECT nach dem Trennen in der weiterhin geöffneten
 Hersteller-App. ProDJ Beats stellte selbst die Verbindung her und empfing
-Meldungen von sechs ApeCoins in Gruppe 1. Der Nutzer beobachtete
-trotz bestätigter BLE-Schreibvorgänge keine Lichtreaktion. Der letzte
-dokumentierte Farbbefehl enthielt vier Nullwerte. Die Wirkung von
-Standlicht und Identifikation auf Firmware 3.8.4 ist noch zu prüfen.
+Meldungen von sechs ApeCoins in Gruppe 1. Der Nutzer bestätigte die Wirkung von
+**Blinken**, der kombinierten Standlichtfolge und der direkten Reglersteuerung.
 Die Befehle stammen aus ApeLabsConfigApplier und LightRepository.
 Die Reihenfolge des Standlichttests ist eine eigene Testfolge.
 Für die Identifikation senden wir einmal `48 64 <ID in 3 Bytes, Little Endian>`.
@@ -88,9 +89,17 @@ wird beim Trennen geleert. Ausbleibende Meldungen lassen offen, welche
 Geräte im CONNECT gespeichert sind.
 
 Die Meldungen `0x52` und `0x53` liefern Typ und eine 24-Bit-Geräte-ID.
-Die Karte zeigt die Funkgruppe, soweit übermittelt, und für LightCan
-den Akkustand. Unbekannte Typen erscheinen mit ihrem Typcode, fehlende
+Die Karte sortiert nach DMX-Startadresse und bei Gleichstand nach ID.
+Geräte ohne bekannte Startadresse stehen am Ende. Unbekannte Typen erscheinen mit ihrem Typcode, fehlende
 Werte als Strich. Grundlage sind
 [LightRepository](https://archive.softwareheritage.org/browse/content/sha1_git:c0083b6cb69e6e26cd95f90473e7b97515425ff6/)
 und [Devices](https://archive.softwareheritage.org/browse/content/sha1_git:7557c3de077305886b58aa8d66727e523c5aa827/)
 aus dem archivierten Stand vom 13. März 2024.
+
+Die DMX-Auswertung beruht auf einer lokalen Beobachtung am 12. Dezember
+2026 mit CONNECT 3.8.4. Bei sechs ApeCoins meldeten 20-Byte-Pakete
+(`53 A0`, Offset 16 gleich 6, Offset 18 gleich 0 oder 2) an Offset 17
+stabil 0, 8, 16, 24, 32 und 40. Als nullbasierte Kanalnummern ergeben
+sich die Startadressen 1, 9, 17, 25, 33 und 41 passend zum
+[8-Kanal-Patch](../dmx/README.md). Der Abgleich mit der Hersteller-App
+steht noch aus. Höhere Adressbits und weitere Paketformate sind ungeklärt.

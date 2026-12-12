@@ -61,6 +61,7 @@ export interface ApeFixture {
   type: number;
   group: number | null;
   battery: number | null;
+  startAddress: number | null;
 }
 
 // LightRepository and Devices, IVIanuu/apelabs 0fc78344. Type 0x90 is CONNECT itself.
@@ -71,6 +72,9 @@ export function parseApeFixture(data: Uint8Array): ApeFixture | null {
     id: data[2] | (data[3] << 8) | (data[4] << 16),
     type,
     group: data[10] < 4 ? data[10] + 1 : null,
+    // CONNECT 3.8.4, observed ApeCoin status layout. Higher address bits are unverified.
+    startAddress: data.length === 20 && data[0] === 0x53 && type === 0xa0 && data[16] === 6
+      && (data[18] === 0 || data[18] === 2) ? data[17] + 1 : null,
     battery: type === 0x30 && data[6] <= 100 ? data[6] : null
   };
 }

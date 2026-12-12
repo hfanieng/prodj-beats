@@ -93,13 +93,25 @@ test('CONNECT reports only recent fixtures and ignores stale callbacks after rec
   notify(Uint8Array.of(0x52, 0xa0, 1, 2, 3, 0, 0, 0, 0, 0, 3));
   notify(Uint8Array.of(0x53, 0x30, 2, 0, 0, 0, 80));
   assert.deepEqual(client.status.fixtures, [
-    { type: 0x30, id: 2, group: null, battery: 80 },
-    { type: 0xa0, id: 0x030201, group: 4, battery: null }
+    { type: 0x30, id: 2, group: null, battery: 80, startAddress: null },
+    { type: 0xa0, id: 0x030201, group: 4, battery: null, startAddress: null }
   ]);
+  // Synthetic IDs and zero-based slots, including duplicate addresses and unknown layouts.
+  const coin = (id: number, slot: number, flags = 0) =>
+    Uint8Array.of(0x53, 0xa0, id, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 6, slot, flags, 0);
+  notify(coin(3, 40));
+  notify(coin(7, 8, 2));
+  notify(coin(6, 8));
+  notify(coin(9, 0));
+  notify(coin(4, 0, 1));
+  assert.deepEqual(client.status.fixtures.map(item => [item.id, item.startAddress]),
+    [[9, 1], [6, 9], [7, 9], [3, 41], [2, null], [4, null], [0x030201, null]]);
+  notify(coin(3, 0));
+  assert.deepEqual(client.status.fixtures.map(item => item.id), [3, 9, 6, 7, 2, 4, 0x030201]);
   t.mock.timers.tick(10000);
   notify(Uint8Array.of(0x53, 0x30, 2, 0, 0, 0, 255, 0, 0, 0, 0));
   server.expireFixtures(36000);
-  assert.deepEqual(client.status.fixtures, [{ type: 0x30, id: 2, group: 1, battery: null }]);
+  assert.deepEqual(client.status.fixtures, [{ type: 0x30, id: 2, group: 1, battery: null, startAddress: null }]);
   const previous = notify;
   await server.apply(session, { type: 'disconnect' });
   await server.apply(session, { type: 'connect', name });
