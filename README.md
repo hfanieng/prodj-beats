@@ -488,7 +488,10 @@ werden. Neben der Gruppensteuerung gibt es eine experimentelle
 für zwölf ApeCoins in Gruppe 1 mit Messung der BLE-Übertragungsrate.
 Mit `npm run ape:test` lässt sich der
 [Hardwaretest für acht Front-ApeCoins](docs/apelabs/dmx/README.md#hardwaretest-für-acht-front-apecoins)
-offline und ohne Bluetooth vorab ansehen.
+offline und ohne Bluetooth vorab ansehen. Mit `npm run ape:test -- --compare`
+zeigt die Vorschau den [Vergleich der BLE-Schreibmodi](docs/apelabs/dmx/README.md#vergleich-der-ble-schreibmodi).
+Mit `npm run ape:test -- --full` erscheint die Vorschau für den
+[96-Kanal-Test mit zwei Gruppen](docs/apelabs/dmx/README.md#hardwaretest-mit-zwölf-apecoins).
 [Ablauf und Hardwarestand](docs/apelabs/connect/README.md#ape-lights-testseite)
 
 Die Karte selbst zeigt bestehende Bluetooth-LE-Verbindungen

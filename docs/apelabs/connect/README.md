@@ -4,7 +4,8 @@
 
 Durchgezogene Pfeile zeigen bestehende Verbindungen. Der gestrichelte
 Pfeil zeigt die [BLE-DMX-Einzelsteuerung](../dmx/README.md#einzelsteuerung-in-ape-lights).
-Zwei Adressen sind an der Hardware bestätigt, zwölf im Test abgedeckt.
+Alle zwölf Adressen wurden gemeldet. Die Ergebnisse für die getrennten
+Gruppen stehen im [96-Kanal-Test](../dmx/README.md#hardwaretest-mit-zwölf-apecoins).
 
 ```mermaid
 flowchart LR

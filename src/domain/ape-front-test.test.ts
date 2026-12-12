@@ -59,3 +59,57 @@ test('cancellation before start stays silent, cancellation mid-frame ends with t
   await assert.rejects(run(), { name: 'AbortError' });
   assert.equal(packets.length, 14);
 });
+
+test('comparison bounds unconfirmed bursts and acknowledges start and both final zero frames', async () => {
+  for (const interval of [1, 4, 8] as const) {
+    const modes: boolean[] = [];
+    let ms = 0;
+    const result = await runFrontTest(1, async () => { modes.push(true); ms += 60; },
+      new AbortController().signal, () => {}, () => ms, {
+        interval, unconfirmed: async () => { modes.push(false); }, pause: async delay => { ms += delay; }
+      });
+    assert.ok(modes.slice(0, 4).every(Boolean));
+    assert.ok(modes.slice(-8).every(Boolean));
+    const gradient = modes.slice(4, -8);
+    assert.equal(gradient.length, result.frames * 4);
+    assert.equal(gradient.length % interval, 0);
+    assert.ok(gradient.every((confirmed, i) => confirmed === ((i + 1) % interval === 0)));
+    assert.ok(result.seconds >= 15);
+  }
+});
+
+test('failed unconfirmed write still attempts two fully confirmed zero frames', async () => {
+  const packets: Uint8Array[] = [];
+  await assert.rejects(runFrontTest(1, async p => { packets.push(p); }, new AbortController().signal,
+    () => {}, undefined, { interval: 4, unconfirmed: async () => { throw Error('failed'); }, pause: async () => {} }), /failed/);
+  assert.equal(packets.length, 12);
+  for (const packet of packets.filter(p => p[1] === 5)) assert.ok(packet.slice(9, 33).every(v => !v));
+});
+
+test('full rig requires the split patch and confirms dark frames and each fifth packet', async () => {
+  const fixtures = Array.from({ length: 12 }, (_, id) => ({
+    id, startAddress: 8 * id + 1, group: id < 8 ? 1 : 2, type: 0xa0, battery: null
+  }));
+  assert.ok(checkFront(fixtures, true).ready);
+  assert.equal(checkFront(fixtures.slice(0, 11), true).ready, false);
+  fixtures[8].group = 1;
+  assert.equal(checkFront(fixtures, true).ready, false);
+  const packets: { data: Uint8Array; ack: boolean }[] = [];
+  let ms = 0;
+  const result = await runFrontTest(1, async data => { packets.push({ data, ack: true }); ms += 100; },
+    new AbortController().signal, () => {}, () => ms, {
+      full: true, unconfirmed: async data => { packets.push({ data, ack: false }); }
+    });
+  assert.equal(result.frames, 150);
+  const observed = new Set<number>();
+  for (let i = 0; i < packets.length; i += 5) {
+    const frame = packets.slice(i, i + 5);
+    assert.equal(frame[0].data[13], 96);
+    const bytes = frame.slice(1).flatMap(p => [...p.data.slice(9, 33)]);
+    const dark = !bytes.some(Boolean);
+    assert.deepEqual(frame.map(p => p.ack), [dark, dark, dark, dark, true]);
+    if (i === 0 || i >= packets.length - 10) assert.ok(dark);
+    if (!dark && bytes.filter(Boolean).length === 2) observed.add(bytes.findIndex(Boolean));
+  }
+  assert.deepEqual([...observed], [6, 14, 22, 30, 38, 46, 54, 62, 70, 78, 86, 94, 2, 4]);
+});

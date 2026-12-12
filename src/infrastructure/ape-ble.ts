@@ -8,6 +8,7 @@ const rx = '6e400003b5a3f393e0a9e50e24dcca9e';
 
 export interface ApeLink {
   write(bytes: Uint8Array): Promise<void>;
+  writeWithoutResponse?(bytes: Uint8Array): Promise<void>;
   close(): void;
 }
 
@@ -65,6 +66,9 @@ export class ApeBle {
       device.once('disconnect', cleanup);
       return {
         write: bytes => timed(writer.writeAsync(Buffer.from(bytes), false)),
+        // Noble on macOS reports maximumWriteValueLengthForType without response as mtu.
+        writeWithoutResponse: writer.properties.includes('writeWithoutResponse') && (device.mtu ?? 0) >= 34
+          ? bytes => timed(writer.writeAsync(Buffer.from(bytes), true)) : undefined,
         close: () => {
           cleanup();
           device.removeListener('disconnect', cleanup);

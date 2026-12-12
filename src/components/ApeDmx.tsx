@@ -58,7 +58,7 @@ export default function ApeDmx({ status, pending, run, post }: {
       <div class="ape-rates">BLE · {hz(active ? rate?.current : null)} · Spitze {hz(rate?.peak)} · Ø 10 s {hz(rate?.sustained)}</div>
     </div>
     {status && status.dmxActive === undefined ? <p>Für BLE-DMX den Dev-Server neu starten.</p>
-      : <p>{active ? 'Die Rate zählt vollständig bestätigte BLE-Übertragungen. Stoppen beendet den Datenstrom.'
+      : <p>{active ? 'Die Senderate zählt Frames nach Bestätigung des letzten Pakets. Stoppen beendet den Datenstrom.'
         : 'Ohne Pairing-Netz · Start setzt DMX 1–96 auf null und misst die Übertragungsrate.'}</p>}
     {error && <p role="alert">{error}</p>}
     {sections.map((section, row) => <div key={section}>
@@ -66,12 +66,12 @@ export default function ApeDmx({ status, pending, run, post }: {
       <div class="ape-spots">
         {MONITOR_PATCH.slice(row * 4, row * 4 + 4).map(({ id, startAddress }, column) => {
           const index = row * 4 + column;
-          const matches = status?.fixtures?.filter(f => f.group === 1 && f.startAddress === startAddress) ?? [];
+          const matches = status?.fixtures?.filter(f => f.startAddress === startAddress) ?? [];
           return <fieldset key={id} disabled={!enabled || !!pending}>
             <legend class="sr-only">{section} · {id} · DMX {startAddress}</legend>
             <div class="ape-spot-title">
               <strong>{id}</strong> DMX {startAddress}–{startAddress + 7}
-              <span>{matches.length === 1 ? `ID ${matches[0].id}` : matches.length ? 'Mehrfach belegt' : 'Keine Meldung'}</span>
+              <span>{matches.length === 1 ? `ID ${matches[0].id} · Gr. ${matches[0].group ?? '–'}` : matches.length ? 'Mehrfach belegt' : 'Keine Meldung'}</span>
             </div>
             <div class="ape-faders">
               {names.map((name, channel) => <DmxSlider key={name} id={`ape-${id}-${channel}`}

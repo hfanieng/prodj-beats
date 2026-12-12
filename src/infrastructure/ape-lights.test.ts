@@ -208,3 +208,33 @@ test('BLE-DMX starts dark only with authorization, swaps frames atomically and c
   assert.equal(other.status.connected, null);
   server.close();
 });
+
+test('Ape Lights uses one response per lit frame when available and all responses on blackout', async () => {
+  const name = 'APE-9-0-1234';
+  const modes: boolean[] = [];
+  let proceed!: () => void;
+  const write = (ack: boolean) => new Promise<void>(resolve => { modes.push(ack); proceed = resolve; });
+  const server = new ApeLights({
+    scan: async () => [name],
+    connect: async () => ({ write: () => write(true), writeWithoutResponse: () => write(false), close() {} })
+  });
+  const client = new Client(server);
+  const { session } = client.status;
+  await server.apply(session, { type: 'scan' });
+  await server.apply(session, { type: 'connect', name });
+  await server.apply(session, { type: 'enable', enabled: true });
+  await server.apply(session, { type: 'dmxStart' });
+  const levels = darkRig();
+  levels[11] = [100, 0, 0, 0, 8];
+  await server.apply(session, { type: 'dmxLevels', levels });
+  for (let i = 0; i < 6; i++) { proceed(); await Promise.resolve(); }
+  await server.apply(session, { type: 'dmxLevels', levels: darkRig() });
+  for (let i = 0; i < 8; i++) { proceed(); await Promise.resolve(); }
+  const dark = [true, true, true, true, true];
+  assert.deepEqual(modes, [...dark, false, false, false, false, true, ...dark]);
+  await server.apply(session, { type: 'enable', enabled: false });
+  proceed();
+  await Promise.resolve();
+  assert.equal(modes.length, 15);
+  server.close();
+});

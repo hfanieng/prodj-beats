@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { apeCommand, apeHex, apeWrites, parseApeFixture, type ApeAction, type ApeStatus } from '../domain/ape-lights';
-import { apeChannels, apeDmxPackets, ApeRateMeter, darkRig } from '../domain/ape-ble-dmx';
+import { apeChannels, apeDmxPackets, apeNeedsResponse, ApeRateMeter, darkRig } from '../domain/ape-ble-dmx';
 import { ApeBle, type ApeLink } from './ape-ble';
 import { handleJsonCommand } from './dmx-control-api';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -68,10 +68,15 @@ export class ApeLights {
     try {
       while (this.dmx === stream) {
         this.sequence = (this.sequence + 1) & 255;
-        const packets = apeDmxPackets(sender, this.sequence, stream.channels);
-        for (const packet of packets) {
+        const { channels } = stream;
+        const packets = apeDmxPackets(sender, this.sequence, channels);
+        for (const [index, packet] of packets.entries()) {
           if (this.dmx !== stream) return;
-          await link.write(packet);
+          if (link.writeWithoutResponse && !apeNeedsResponse(channels, index, packets.length)) {
+            await link.writeWithoutResponse(packet);
+          } else {
+            await link.write(packet);
+          }
         }
         if (this.dmx !== stream) return;
         const rate = meter.complete(performance.now());
@@ -162,7 +167,8 @@ export class ApeLights {
           this.status.dmxActive = true;
           this.status.rate = null;
           this.status.lastWrite = null;
-          this.status.message = 'BLE-DMX aktiv · Gruppe 1 · Kanal 1–96';
+          this.status.message = 'BLE-DMX aktiv · Gruppe 1 · ' + (link.writeWithoutResponse
+            ? 'Bestätigung am Frameende' : 'Bestätigung je Paket');
           this.draining = this.streamDmx(link, sender, this.dmx);
           return 204;
         }

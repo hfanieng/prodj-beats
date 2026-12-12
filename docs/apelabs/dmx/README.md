@@ -145,18 +145,20 @@ eine 8-Bit-Sequenznummer. Die beiden Headerbytes sind `00 30`, `18 30`,
 `30 30`, `48 B0` (Little Endian, Abschlussbit nur im letzten Fragment).
 Der nächste Stand übernimmt alle zwischenzeitlichen Regleränderungen.
 
-Der Sender wartet auf jede BLE-Bestätigung und fügt keine zusätzliche
-Pause ein. Auch bei unveränderten Reglern wiederholt er den aktuellen Stand.
+Unterstützt der CONNECT 34 Byte ohne Antwort, sendet Ape Lights die
+Ankündigung und die ersten drei Fragmente ohne Einzelbestätigung.
+Das letzte Fragment wird bestätigt. Für Nullframes und bei fehlender
+Unterstützung wartet der Sender auf jede einzelne Antwort. Auch bei unveränderten Reglern wiederholt er den aktuellen Stand.
 Die Anzeige zählt vollständige Fünferfolgen pro verstrichener Sekunde.
 **Spitze** ist der größte Wert eines Messfensters von mindestens einer
 Sekunde. **Ø 10 s** hält den Mittelwert vom Start bis zum ersten Fensterende
 nach mindestens zehn Sekunden fest. Der nächste Start setzt die Messung zurück.
-Die Rate beschreibt den bestätigten Transport bis zum CONNECT. Für die
+Die Rate zählt gesendete Frames nach der letzten Antwort. Für die
 sichtbare Aktualisierungsrate wären zusätzliche Messungen am Licht nötig.
 
-Stand 12. Dezember 2026 sind die vier Fragmente und die Messlogik mit
-Testdaten geprüft. Die 96-Kanal-Ausgabe wurde noch nicht an der Hardware
-gestartet. Der frühere 16-Kanal-Versuch mit Pausen liefert keinen Maximalwert.
+Der [96-Kanal-Test](#hardwaretest-mit-zwölf-apecoins) prüft den Betrieb
+mit zwei getrennten Gruppen. Die Anzeige von ID und Gruppe am Regler
+beruht auf der gemeldeten Adresse und belegt keine Lichtreaktion.
 
 ## Hardwaretest für acht Front-ApeCoins
 
@@ -170,11 +172,12 @@ npm run ape:test
 
 **Vorbereitung am Aufbau.** Ape Lights vom CONNECT trennen, Hersteller-App
 schließen, keine DMX-Zuspielung. CONNECT im App-Modus ohne Pairing-Netz.
-Nur die acht Front-ApeCoins in Gruppe 1 im 8-Kanal-Modus einschalten.
-Backtruss ausschalten, da die Wirkung außerhalb von DMX 1–64 ungeprüft ist.
+Die acht Front-ApeCoins in Gruppe 1 im 8-Kanal-Modus einschalten.
+Die Backtruss in Gruppe 2 separat beobachten oder ausschalten. Der Test
+sendet ausschließlich DMX 1–64 an Gruppe 1.
 Bei den folgenden Befehlen den Beispielnamen durch den eigenen CONNECT ersetzen.
 
-**Adressprüfung ohne Lichtbefehle.** Der Test sammelt 30 Sekunden lang
+**Adressprüfung ohne Lichtbefehle.** Der Test sammelt 30 bis 60 Sekunden lang
 Meldungen und zeigt Position, Solladresse und gemeldete IDs an. Er erwartet
 genau einen ApeCoin pro Startadresse. Zusätzliche Geräte in Gruppe 1,
 unbekannte Gruppen, fehlende oder doppelte Adressen blockieren den Live-Test.
@@ -214,4 +217,93 @@ Die Werte sind weder direkt übertragbar noch ein Nachweis der sichtbaren Rate.
 Je Lauf Datum, Firmware, beobachtete Reihenfolge, abweichende Positionen,
 Farben, Aussetzer und Terminalwerte protokollieren. Die physische Position
 lässt sich nur durch Beobachtung bestätigen. Geräte-IDs vor Veröffentlichung
-anonymisieren. Bisher nur offline geprüft.
+anonymisieren.
+
+### Messung am 12. Dezember 2026
+
+Der CONNECT (zuletzt dokumentierte Firmware 3.8.4) meldete alle zwölf
+ApeCoins mit den erwarteten Startadressen. Für diesen Lauf blieb die
+Backtruss eingeschaltet. Vor dem Start wurde zusätzlich zu `checkFront`
+die vollständige Belegung von Gruppe 2 geprüft.
+
+| Traverse | Position | Gruppe | DMX-Startadressen | Testumfang |
+| --- | --- | --- | --- | --- |
+| Fronttruss | Links | 1 | 1, 9, 17, 25 | Lauflicht und Verlauf, Grün und Blau an L1 |
+| Fronttruss | Rechts | 1 | 33, 41, 49, 57 | Lauflicht und Verlauf |
+| Backtruss | Mitte | 2 | 65, 73, 81, 89 | Adressprüfung, keine Kanalwerte gesendet |
+
+`runFrontTest` übertrug in der Messphase 63 vollständige 64-Kanal-Frames
+in 15,153 s (252 bestätigte BLE-Schreibvorgänge). Der Mittelwert lag bei
+**4,16 Hz**, die Spitze bei **4,17 Hz**. Zwischen zwei vollständigen
+Frames lagen im Mittel 241 ms. Beide abschließenden Nullframes wurden
+vom CONNECT bestätigt. Die sichtbare Reaktion ist separat zu bewerten.
+
+### Vergleich der BLE-Schreibmodi
+
+Der Test verwendet denselben 64-Kanal-Verlauf mit maximal 8 % für drei
+Messphasen von je mindestens 15 Sekunden. Der Adresscheck bleibt aktiv.
+Das Lauflicht entfällt. Vor jeder Phase sendet der Test einen Nullframe,
+danach zwei, jeweils mit Bestätigung jedes Pakets. Zwischen den Phasen
+liegen zusätzlich 1,5 s Pause. Ohne `--live` bleibt die Ausgabe gesperrt.
+
+```sh
+npm run ape:test -- --compare
+npm run ape:test -- --connect APE-9-0-1234 --compare --live
+```
+
+Der CONNECT bot am 12. Dezember 2026 auf der UART-Schreibcharakteristik
+`write` und `writeWithoutResponse` an. CoreBluetooth meldete 34 Byte
+Nutzlast für unbestätigtes Schreiben. In `@stoprocent/noble` 2.8.0
+(`lib/mac/src/ble_manager.mm`, Methode `write:service:characteristic:data:withoutResponse:`)
+löst die unbestätigte Variante den lokalen Callback direkt nach Übergabe
+an CoreBluetooth aus. Daher wartet der Test spätestens beim achten Paket
+auf eine Antwort. Diese bestätigt nur den einzelnen Schreibvorgang.
+
+| Bestätigung | Frames | Dauer | Ø Senderate | Spitze | Bestätigte Pakete |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Jedes Paket | 62 | 15,030 s | 4,13 Hz | 4,18 Hz | 248 von 248 |
+| Letztes Paket je Frame | 155 | 15,093 s | 10,27 Hz | 11,43 Hz | 155 von 620 |
+| Letztes Paket je Framepaar | 158 | 15,033 s | 10,51 Hz | 12,61 Hz | 79 von 632 |
+
+Beim Framepaar wartet der Sender nach dem ersten Frame 20 ms. Der Vergleich
+mit dem zweiten Lauf enthält damit auch eine Änderung des Timings. Die
+Spitze bezieht sich auf ein Fenster von mindestens einer Sekunde. Alle
+abschließenden Nullframes wurden per BLE bestätigt. Die Zahlen messen
+die Senderate am Mac. Paketverluste und sichtbare Aktualisierungen an den
+Leuchten lassen sich daraus nicht ableiten. Ape Lights nutzt jetzt die zweite Variante für die 96-Kanal-Ausgabe.
+
+**Sichtprüfung am Aufbau.** Der Nutzer beobachtete im zweiten Lauf einen
+flüssigeren Verlauf und im dritten Aussetzer. Für weitere Tests mit acht
+Frontspots ist daher eine Bestätigung je Frame vorzuziehen. Die zusätzliche
+Senderate von 0,24 Hz beim Framepaar ging mit sichtbaren Aussetzern einher.
+Die Ursache ist offen. Eine optische Messung der tatsächlichen Rate steht aus.
+
+## Hardwaretest mit zwölf ApeCoins
+
+`--full` erwartet genau acht Frontspots in Gruppe 1 und vier Backspots in
+Gruppe 2 gemäß Patch. Es wird ein einziger Datenstrom für Gruppe 1 gesendet,
+ohne Änderung der Gruppenzuordnung. Die Schreibweise entspricht der
+Einzelsteuerung mit Bestätigung am Frameende. Fehlt die Unterstützung
+für 34 Byte ohne Antwort, startet dieser Vergleich nicht.
+
+```sh
+npm run ape:test -- --full
+npm run ape:test -- --connect APE-9-0-1234 --full --live
+```
+
+Der zweite Befehl benötigt die Freigabe wie beim Fronttest. Der Ablauf
+adressiert nacheinander L1–L4, R1–R4 und B1–B4 einzeln mit Warmweiß,
+dann L1 mit Grün und Blau. Es folgen 15 s Rot-Warmweiß-Verlauf auf
+allen zwölf Positionen bei maximal 8 % und zwei Nullframes für DMX 1–96.
+
+**12. Dezember 2026.** Beim ersten Versuch fehlte die Statusmeldung von
+L4 (DMX 25) nach 60 s. Die Ausgabe blieb aus. Beim zweiten Versuch
+stimmten alle zwölf Adressen und Gruppen. Der CLI-Test sendete 118 Frames
+in 15,093 s mit 118 bestätigten von 590 Schreibvorgängen. Die Senderate
+betrug im ersten 10-s-Fenster 7,84 Hz, insgesamt 7,82 Hz und in der
+Spitze 9,52 Hz. Für beide abschließenden Nullframes wurden alle zehn
+Schreibvorgänge bestätigt.
+
+Der Nutzer meldete bei der Sichtprüfung Abweichungen. Die Reaktion aller
+zwölf Positionen und insbesondere die Erreichbarkeit von Gruppe 2 über
+denselben Datenstrom sind damit noch offen.

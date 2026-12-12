@@ -47,6 +47,11 @@ export function apeDmxPackets(sender: number, sequence: number, channels: Uint8A
   return packets;
 }
 
+// Wait for the final packet of every frame. Null frames use responses throughout.
+export function apeNeedsResponse(channels: Uint8Array, index: number, count: number) {
+  return index === count - 1 || !channels.some(Boolean);
+}
+
 export interface ApeRate {
   current: number;
   peak: number;
@@ -62,7 +67,7 @@ export class ApeRateMeter {
 
   constructor(private readonly start: number) { this.windowStart = start; }
 
-  // Count complete, acknowledged sets only. Freeze the first ten-second average.
+  // Count sent frames after the final response. Freeze the first ten-second average.
   complete(now: number): ApeRate | null {
     this.frames++;
     this.total++;

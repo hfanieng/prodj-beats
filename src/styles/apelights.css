@@ -42,9 +42,15 @@
 .ape-preview { height: 1.5rem; border: 1px solid var(--color-border); }
 .ape label.ape-row { min-height: 44px; }
 .ape input[type=checkbox] { width: 1.25rem; height: 40px; accent-color: var(--color-accent); }
-.ape table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ape :is(th, td) { padding-block: 0.5rem; border-bottom: 1px solid var(--color-border); text-align: left; }
-.ape thead { color: var(--color-text-subtle); font-size: 0.9rem; }
+.ape section:has(table) { gap: 0.5rem; }
+.ape table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.ape :is(th, td) { padding: 2px 0.2rem; border-bottom: 1px solid var(--color-border); text-align: left; }
+.ape thead th { padding-block: 0.3rem; color: var(--color-text-subtle); }
+.ape :is(th, td):last-child { width: 1%; text-align: center; }
+.ape td button { min-height: 32px; padding: 0 0.6rem; }
+@media (any-pointer: coarse) {
+  .ape td button { min-height: 44px; }
+}
 .ape section + section { border-inline-start: 0; }
 @media (max-width: 70rem) {
   .ape-grid { grid-template-columns: 1fr 1fr; }
