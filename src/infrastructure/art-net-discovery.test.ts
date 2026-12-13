@@ -56,13 +56,13 @@ test('repeated replies update one binding and preserve other ports on the same d
   const second = reply(2);
   second[174] = 64;
   second[186] = 2;
-  inventory.accept(second);
-  inventory.accept(reply());
+  inventory.accept(second, 100);
+  inventory.accept(reply(), 90);
   const first = reply();
   first[182] = 128;
-  inventory.accept(first);
-  inventory.accept(second);
-  assert.deepEqual(inventory.nodes(), [{ address: '192.0.2.10', name: 'Test node', ports: [
+  inventory.accept(first, 120);
+  inventory.accept(second, 100);
+  assert.deepEqual(inventory.nodes(), [{ receivedAt: 120, address: '192.0.2.10', name: 'Test node', ports: [
     { name: 'Port 1', direction: 'output', universe: 1, active: true },
     { name: 'Port 2', direction: 'input', universe: 2, active: false }
   ] }]);

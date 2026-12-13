@@ -21,12 +21,14 @@ Am Mac wurde ein USB-HID-Gerät mit folgenden Merkmalen beobachtet.
 
 ## USB-Verbindung und Ausgangswahl
 
-**USB-Verbindung prüfen** öffnet genau einen RB-DMX1 für höchstens 1,2 Sekunden
+Solange **Connections** geöffnet ist, prüft der Server alle fünf Sekunden
+per `hidutil` den USB-Bestand. Bei genau einem RB-DMX1 und inaktiver USB-Ausgabe
+öffnet er das Gerät automatisch für höchstens 1,2 Sekunden
 Lesezeit über [node-hid](https://github.com/node-hid/node-hid) 3.4.0 im
 nicht exklusiven Modus. Der Test ignoriert Leermeldungen, prüft die initiale
-Anmeldeanfrage und schließt das Gerät ohne Schreibvorgang. Die automatische
-Inventur bleibt bei `hidutil`. Dadurch wird die native HID-Bibliothek erst
-bei explizitem Zugriff geladen.
+Anmeldeanfrage und schließt das Gerät ohne Schreibvorgang. Die Paketzeile
+zeigt den Zeitpunkt der empfangenen HID-Anfrage. Bei aktiver USB-Ausgabe
+entfällt der Lesetest. Dann zählt der letzte vollständig geschriebene DMX-Frame.
 
 Auf dem Mac lieferte dasselbe Gerät zwei Einträge mit Usage 1 und 2 und
 identischem Pfad. Der [HID-Zugriff](../../src/infrastructure/rb-dmx1-hid.ts)

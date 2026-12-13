@@ -1,3 +1,4 @@
+import { PacketLine } from './PacketLine';
 import { useEffect, useState } from 'preact/hooks';
 import { liveInputConfig, sourceNames, workspaceSource, workspaceSourceParams,
   type SourceWorkspace, type ViewSource } from '../domain/live-input';
@@ -26,11 +27,17 @@ export default function ConnectionsOverview() {
   };
   const overview = useInputOverview('connections');
   const ape = overview?.apeConnect;
+  const apeLink = overview?.apeLink;
+  const names = [...new Set([...(Array.isArray(ape) ? ape : []), ...(apeLink ? [apeLink.name] : [])])];
   const link = overview?.inputs['prodj-link'];
   const osc = overview?.inputs['djay-osc'];
   const devices = link?.devices ?? [];
   const oscDecks = osc?.decks ?? [];
   const currentOscDecks = oscDecks.filter(deck => deck.current);
+  function linkPacket(address?: string | null) {
+    const packet = overview?.linkPackets?.find(item => item.address === address);
+    return packet && { at: packet.receivedAt, direction: 'rx' as const, kind: packet.kind === 'Announce' ? 'Ankündigung' : packet.kind };
+  }
   const oscSenders = overview?.oscSenders;
   const djaySenders = oscSenders?.devices.filter(device => device.djay) ?? [];
   const activeSender = djaySenders.find(device => device.address === oscSenders?.selected);
@@ -103,6 +110,7 @@ export default function ConnectionsOverview() {
         {visibleDevices.map(device => <li key={deviceKey(device)}>
           <strong>{device.name}</strong>
           <span>{device.address ?? 'IP-Adresse unbekannt'}</span>
+          <PacketLine packet={linkPacket(device.address)} />
           <ul aria-label="Player und Mixer">
             {device.players.map(player => <li key={player.number}>
               {player.number === 33 ? 'Mixer' : `Player ${player.number}`} · {player.current ? 'Datenempfang aktiv' : 'Erkannt'}
@@ -135,6 +143,7 @@ export default function ConnectionsOverview() {
         {oscSenders.devices.map(device => <li key={device.address}>
           <strong>{device.address}</strong> · {device.djay ? 'djay Pro' : 'OSC'}
           {device.djay && device.address === oscSenders.selected && ' · ausgewählt'}
+          <PacketLine packet={device.seenAt == null ? null : { at: device.seenAt, direction: 'rx', kind: 'OSC' }} />
         </li>)}
       </ul> : osc?.connected && <p>Keine OSC-Absender erkannt.</p>}
       {oscDecks.length ? <ul>
@@ -149,12 +158,13 @@ export default function ConnectionsOverview() {
       <h2 id="connections-ape">Ape Labs CONNECT</h2>
       <p>Bluetooth Low Energy · Mac</p>
       <a class="ape-link" href={`/apelights/${query ?? ''}`}>Ape Lights öffnen</a>
-      <p role="status">{!ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
-        : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet'
-        : ape.length ? 'Mit dem Mac verbunden' : 'Keine Bluetooth-Verbindung'}</p>
-      {Array.isArray(ape) && (ape.length
-        ? <ul>{ape.map(name => <li key={name}><strong>{name}</strong></li>)}</ul>
-        : <p>Im DMX-Modus kann Bluetooth deaktiviert sein.</p>)}
+      <p role="status">{names.length ? 'Mit dem Mac verbunden'
+        : !ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
+        : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet' : 'Keine Bluetooth-Verbindung'}</p>
+      {names.length ? <ul>{names.map(name => <li key={name}>
+        <strong>{name}</strong>
+        <PacketLine packet={apeLink?.name === name ? apeLink.packet : null} />
+      </li>)}</ul> : Array.isArray(ape) && <p>Im DMX-Modus kann Bluetooth deaktiviert sein.</p>}
     </section>
   </div>;
 }

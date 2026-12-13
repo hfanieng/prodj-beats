@@ -35,7 +35,7 @@ async function waitForRequest(handle: NativeHandle) {
 // No keepalive, configuration or DMX writes during the explicit connection check.
 export async function probeRbDmx1(open = nativeHandle) {
   const handle = await open(true);
-  try { await waitForRequest(handle); }
+  try { await waitForRequest(handle); return Date.now(); }
   finally { await handle.close(); }
 }
 

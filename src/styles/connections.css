@@ -85,3 +85,12 @@
 }
 
 .ape-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-accent); }
+
+.connections-card .packet-line {
+  display: block;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

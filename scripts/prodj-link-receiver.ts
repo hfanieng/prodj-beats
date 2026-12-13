@@ -75,7 +75,7 @@ async function receive() {
     payload: { running: link?.isConnected() ?? false, address: selectedInterface?.info.address ?? null, interfaceName: selectedInterface?.name ?? null,
       interfaceLabel: selectedInterface?.name ?? null, player: link?.virtualDevice?.id ?? null,
       sendingStatus: selectedInterface ? false : null,
-      interfaces: localIPv4().map(({name, info}) => ({ name, label: name, addresses: [info.address] })), statuses: decks.statuses() } });
+      interfaces: localIPv4().map(({name, info}) => ({ name, label: name, addresses: [info.address] })), lastPackets: state.lastPackets(), statuses: decks.statuses() } });
   let timer: ReturnType<typeof setInterval> | undefined;
   let bound = false;
   let nextDiagnostics = 0;
@@ -103,7 +103,10 @@ async function receive() {
       const beat = decodeProdjBeat(packet);
       const device = beat && network.deviceManager.devices.get(beat.player);
       if (remote.address !== selectedAddress) return;
-      if (beat && device && beat.player < 33 && /XDJ-XZ/i.test(device.name) && device.ip.address === remote.address) decks.beat(beat, now);
+      if (beat && device && beat.player < 33 && /XDJ-XZ/i.test(device.name) && device.ip.address === remote.address) {
+        state.received(beat.player, 'Beat', now);
+        decks.beat(beat, now);
+      }
       else if (!beat) state.receive(packet, remote.address, now);
     });
     udp.bind(50001);
@@ -147,7 +150,11 @@ async function receive() {
         network.connect();
         network.statusEmitter?.on('status', status => {
           const device = devices.get(status.deviceId);
-          if (device && device.ip.address === selectedAddress && status.deviceId < 33 && /XDJ-XZ/i.test(device.name)) decks.status(status, Date.now());
+          if (device && device.ip.address === selectedAddress && status.deviceId < 33 && /XDJ-XZ/i.test(device.name)) {
+            const now = Date.now();
+            state.received(status.deviceId, 'Status', now);
+            decks.status(status, now);
+          }
         });
         console.info(`[Pro DJ Link] XDJ-XZ connected as virtual player ${virtualPlayer}.`);
       } catch (error) {

@@ -7,6 +7,7 @@ export interface ArtNetPort {
 
 export interface ArtNetNode {
   address: string;
+  receivedAt: number;
   name: string;
   ports: ArtNetPort[];
 }

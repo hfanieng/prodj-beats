@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'preact/hooks';
-import type { InputOverview } from '../application/input-status';
+import { useState } from 'preact/hooks';
+import { PacketLine } from './PacketLine';
+import { latestOutputPacket, type InputOverview } from '../application/input-status';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
 
@@ -44,8 +45,6 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const targets = nodes.flatMap(node => [...new Set(node.ports.filter(port => port.direction === 'output')
     .map(port => port.universe))].map(universe => ({ address: node.address, universe,
       key: `${node.address}/${universe}`, name: node.name || node.address })));
-  const [probe, setProbe] = useState('');
-  useEffect(() => { setProbe(''); }, [usb]);
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
   const choice = targetChoice || active;
@@ -65,20 +64,12 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     finally { setPending(false); }
   }
 
-  async function checkUsb() {
-    setPending(true);
-    setProbe('Prüfe USB-Verbindung …');
-    try {
-      await selectConnection({ type: 'rb-dmx1-check' });
-      setProbe('Anmeldeanfrage empfangen. Keine Lichtdaten gesendet.');
-    } catch { setProbe('Keine Anmeldeanfrage empfangen. USB-Verbindung und andere Apps prüfen.'); }
-    finally { setPending(false); }
-  }
-
   const inventory = nodes.length ? <ul class="artnet-nodes" aria-label="Erkannte Art-Net-Geräte">{nodes.map(node =>
     <li key={node.address}>
       <strong>{node.name || 'Unbenanntes Gerät'}</strong>
       <span>{node.address}</span>
+      <PacketLine packet={latestOutputPacket(node.receivedAt, 'ArtPollReply',
+        target?.transport === 'art-net' && target.address === node.address ? target.lastSentMs : null)} />
       <ul aria-label={`Ports · ${node.address}`}>
         {!node.ports.length && <li>Keine Art-Net-Ports gemeldet</li>}
         {node.ports.map((port, index) => <li key={index}>
@@ -116,6 +107,8 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     </div>
     <p role="status">{senderLabel(overview)}</p>
     <p>{target?.transport === 'usb' ? 'Pioneer DJ RB-DMX1 · USB' : target?.address ? `${target.address} · Universum ${target.universe}` : target ? 'Keine Zieladresse' : 'Ziel unbekannt'}</p>
+    {target?.transport === 'art-net' && target.address && !nodes.some(node => node.address === target.address) &&
+      <PacketLine packet={latestOutputPacket(null, '', target.lastSentMs)} />}
     <p>Automatikquelle · {overview ? sourceNames[overview.sender] : 'unbekannt'}</p>
     <div class="connection-choice artnet-monitoring">
       <label for="dmx-monitoring">Monitoring</label>
@@ -138,10 +131,8 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
       <p role="status">{overview && overview.usbAuthorizationAvailable === undefined ? 'USB-Test nach Serverneustart verfügbar'
         : usb == null ? 'USB-Status ausstehend' : usb === 'unavailable' ? 'USB-Status nicht verfügbar'
         : usb === 0 ? 'Kein RB-DMX1 erkannt' : usb === 1 ? 'Am Mac erkannt' : `${usb} Geräte am Mac erkannt`}</p>
-      {usb === 1 && overview?.usbAuthorizationAvailable !== undefined && active !== 'rb-dmx1' && <>
-        <button type="button" disabled={pending} onClick={() => void checkUsb()}>USB-Verbindung prüfen</button>
-        <p role="status">{probe}</p>
-      </>}
+      {usb === 1 && <PacketLine packet={latestOutputPacket(overview?.usbPacketAt, 'HID-Anfrage',
+        target?.transport === 'usb' ? target.lastSentMs : null)} />}
     </section>
   </section>;
 }

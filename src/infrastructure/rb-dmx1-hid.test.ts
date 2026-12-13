@@ -35,7 +35,7 @@ test('two macOS HID usages and duplicate rows for the same path count once', () 
 test('probe ignores idle and malformed reports, never writes and closes on loss', async () => {
   for (const ok of [true, false]) {
     const f = fixture([Buffer.alloc(64), request.subarray(0, 7), ...(ok ? [request] : [])]);
-    if (ok) await probeRbDmx1(f.open);
+    if (ok) assert.ok(await probeRbDmx1(f.open) > 0);
     else await assert.rejects(probeRbDmx1(f.open), /lost/);
     assert.equal(f.shared(), true);
     assert.equal(f.closes(), 1);
@@ -44,11 +44,11 @@ test('probe ignores idle and malformed reports, never writes and closes on loss'
 });
 
 test('a browser cannot supply a grant, a raw HID payload or a path', () => {
-  for (const type of ['rb-dmx1', 'rb-dmx1-check']) {
-    assert.ok(connectionCommandSchema.safeParse({ type }).success);
-    for (const key of ['authorized', 'path', 'payload']) {
-      assert.equal(connectionCommandSchema.safeParse({ type, [key]: true }).success, false);
-    }
+  assert.equal(connectionCommandSchema.safeParse({ type: 'rb-dmx1-check' }).success, false);
+  const type = 'rb-dmx1';
+  assert.ok(connectionCommandSchema.safeParse({ type }).success);
+  for (const key of ['authorized', 'path', 'payload']) {
+    assert.equal(connectionCommandSchema.safeParse({ type, [key]: true }).success, false);
   }
 });
 

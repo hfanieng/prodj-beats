@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeLinkDevice, assessInput, ObservedInput } from './input-status';
+import { activeLinkDevice, assessInput, latestOutputPacket, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
 import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
@@ -212,4 +212,10 @@ test('a saved XDJ address remains selectable after restart until live data arriv
   assert.equal(selection(11, 'replay'), undefined);
   assert.equal(selection(2010), undefined);
   input.close();
+});
+
+test('displays the latest actual packet, including replies after a successful send', () => {
+  assert.equal(latestOutputPacket(null, 'HID', null), null);
+  assert.deepEqual(latestOutputPacket(100, 'ArtPollReply', 120), { at: 120, direction: 'tx', kind: 'DMX' });
+  assert.deepEqual(latestOutputPacket(150, 'ArtPollReply', 120), { at: 150, direction: 'rx', kind: 'ArtPollReply' });
 });

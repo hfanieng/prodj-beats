@@ -23,16 +23,30 @@ export class ObservedInput {
 
 export type ApeConnectStatus = 'off' | 'unavailable' | string[];
 
+export interface PacketActivity {
+  at: number;
+  direction: 'rx' | 'tx';
+  kind: string;
+}
+
+export function latestOutputPacket(received: number | null | undefined, kind: string, sent?: number | null): PacketActivity | null {
+  if (sent != null && (received == null || sent > received)) return { at: sent, direction: 'tx', kind: 'DMX' };
+  return received == null ? null : { at: received, direction: 'rx', kind };
+}
+
 export interface InputOverview {
+  linkPackets?: import('../domain/events').DiagnosticsEvent['payload']['lastPackets'];
+  usbPacketAt: number | null;
+  apeLink: { name: string; packet: PacketActivity | null } | null;
   usbAuthorizationAvailable: boolean;
   rbDmx1: number | 'unavailable' | null;
   apeConnect: ApeConnectStatus | null;
   sender: LiveSource;
   control: Pick<DmxControlState, 'mode' | 'blackout'>;
   output: LightingOutputStatus['state'];
-  target: Pick<LightingOutputStatus, 'transport' | 'device' | 'address' | 'universe'> & { recent: boolean };
+  target: Pick<LightingOutputStatus, 'transport' | 'device' | 'address' | 'universe' | 'lastSentMs'> & { recent: boolean };
   discovery: ArtNetDiscoveryStatus | null;
-  oscSenders: { selected: string | null; devices: { address: string; djay: boolean }[]; endpoints: string[] };
+  oscSenders: { selected: string | null; devices: { address: string; seenAt: number; djay: boolean }[]; endpoints: string[] };
   leader: number | null;
   leaderOverride: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;

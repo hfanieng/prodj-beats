@@ -1,4 +1,4 @@
-import type { DeviceEvent, OnAirEvent } from '../domain/events';
+import type { DiagnosticsEvent, DeviceEvent, OnAirEvent } from '../domain/events';
 
 const proDjLinkHeader = Buffer.from('Qspt1WmJOL');
 const mixerStatusTimeoutMs = 5000;
@@ -19,11 +19,27 @@ export function decodeMixerOnAir(packet: Buffer) {
   return { player: packet[0x21], channels: offsets.flatMap((offset, index) => packet[offset] ? [index + 1] : []) };
 }
 
+type LinkPacket = NonNullable<DiagnosticsEvent['payload']['lastPackets']>[number];
 type ReceiverEvent = DeviceEvent | OnAirEvent;
 
 /** Publishes the mixer report independently from the per-deck flags. */
 export class ProdjMixerOnAir {
   private readonly devices = new Map<number, DeviceEvent>();
+  private readonly packets = new Map<number, LinkPacket>();
+
+  received(player: number, kind: LinkPacket['kind'], receivedAt: number) {
+    const address = this.devices.get(player)?.payload.address;
+    if (address) this.packets.set(player, { address, kind, receivedAt });
+  }
+
+  lastPackets() {
+    const latest = new Map<string, LinkPacket>();
+    for (const packet of this.packets.values()) {
+      if ((latest.get(packet.address)?.receivedAt ?? -1) < packet.receivedAt) latest.set(packet.address, packet);
+    }
+    return [...latest.values()];
+  }
+
   private report: OnAirEvent | undefined;
 
   constructor(private readonly emit: (event: ReceiverEvent) => void) {}
@@ -31,6 +47,8 @@ export class ProdjMixerOnAir {
   device(payload: DeviceEvent['payload'], now: number) {
     const previous = this.devices.get(payload.player);
     if (!payload.active && (!previous || previous.payload.address !== payload.address)) return;
+    if (payload.active && payload.address) this.packets.set(payload.player, { address: payload.address, kind: 'Announce', receivedAt: now });
+    else this.packets.delete(payload.player);
     if (previous?.payload.active && payload.active && previous.payload.address === payload.address && previous.payload.name === payload.name) return;
     if (payload.active && previous && previous.payload.address !== payload.address) {
       this.emit({ ...previous, ms: now, payload: { ...previous.payload, active: false } });
@@ -45,6 +63,7 @@ export class ProdjMixerOnAir {
   receive(packet: Buffer, address: string, now: number) {
     const report = decodeMixerOnAir(packet);
     if (report?.player !== 33 || this.devices.get(report.player)?.payload.address !== address) return;
+    this.received(report.player, 'On-Air', now);
     this.publish(report.channels, now);
   }
 

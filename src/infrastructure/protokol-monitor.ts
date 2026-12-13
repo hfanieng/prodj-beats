@@ -113,7 +113,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
       const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
-      let checkingUsb = false;
+      let usbRead: Promise<number | null> | undefined;
+      let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
         void handleJsonCommand(request, response, connectionCommandSchema, async command => {
           if (command.type === 'prodj-link') {
@@ -132,20 +133,13 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             return 204;
           }
           if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
-          if (command.type === 'rb-dmx1-check') {
-            const output = sink.status();
-            if (checkingUsb || (output.transport === 'usb' && output.state !== 'error')) return 409;
-            checkingUsb = true;
-            try { await probeRbDmx1(); return 204; }
-            catch (error) {
-              const reason = error instanceof Error ? error.message.replace(/DevSrvsID:\d+/g, 'USB') : 'HID error';
-              server.config.logger.warn(`[RB-DMX1] ${reason}`);
-              return 409;
-            } finally { checkingUsb = false; }
-          }
           if (command.type === 'rb-dmx1') {
-            if (!authorize || checkingUsb) return 409;
-            return await sink.select('rb-dmx1') ? 204 : 409;
+            if (!authorize || selectingUsb) return 409;
+            selectingUsb = true;
+            try {
+              await usbRead;
+              return await sink.select('rb-dmx1') ? 204 : 409;
+            } finally { selectingUsb = false; }
           }
           if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
           if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
@@ -163,7 +157,13 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       });
       server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
       const bluetooth = new ConnectionsProbe(readApeConnect);
-      const usb = new ConnectionsProbe(readRbDmx1);
+      const usb = new ConnectionsProbe<{ count: number | 'unavailable'; at: number | null }>(async () => {
+        const count = await readRbDmx1();
+        if (count !== 1 || selectingUsb || sink.status().transport === 'usb') return { count, at: null };
+        usbRead = probeRbDmx1().catch(() => null);
+        try { return { count, at: await usbRead }; }
+        finally { usbRead = undefined; }
+      });
       const overview = (now: number): InputOverview => {
         const { state, transport, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
@@ -171,8 +171,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
-          target: { transport, device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
-          apeConnect: bluetooth.status, rbDmx1: usb.status,
+          target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
+          apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),
+          rbDmx1: usb.status?.count ?? null, usbPacketAt: usb.status?.at ?? null,
           discovery: discovery?.status(now) ?? null,
           oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },
           inputs: {

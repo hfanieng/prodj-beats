@@ -54,6 +54,7 @@ test('only the connected tab can enable writes and disconnect clears authorizati
   await server.apply(session, { type: 'scan' });
   assert.equal(await server.apply(session, { type: 'connect', name }), 204);
   assert.equal(client.status.received, 20);
+  assert.equal(server.connectionActivity()?.packet?.direction, 'rx');
   assert.equal(await server.apply(session, send), 409);
   assert.equal(await server.apply(other.status.session, enable), 409);
   assert.equal(await server.apply(session, enable), 204);
@@ -61,7 +62,9 @@ test('only the connected tab can enable writes and disconnect clears authorizati
   assert.deepEqual(writes, []);
   assert.equal(await server.apply(session, send), 204);
   assert.deepEqual(writes, ['44 44 04 01 2F']);
+  assert.equal(server.connectionActivity()?.packet?.direction, 'tx');
   lost();
+  assert.equal(server.connectionActivity(), null);
   assert.equal(client.status.enabled, false);
   assert.equal(client.status.connected, null);
   await server.apply(session, { type: 'connect', name });
