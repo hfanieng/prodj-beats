@@ -178,8 +178,9 @@ Standlichtbefehle ist nicht verifiziert.
 Jeder Spot belegt acht Bytes. Die BLE-Reihenfolge ist Rot, Grün, Blau,
 Warmweiß, jeweils Grobwert vor Feinwert. Je Farbe gilt
 `round(65535 × Farbprozent × Dimmerprozent / 10000)`.
-Der Dimmer wird eingerechnet. Das bestehende Art-Net-Profil verwendet
-Rot, Blau, Grün, Warmweiß. Die physische Grün-Blau-Reihenfolge ist offen.
+Der Dimmer wird eingerechnet. Art-Net und BLE verwenden dasselbe
+[ApeCoin-Profil](../../dmx/README.md). Der frühere Tausch der Grün- und
+Blauwerte im BLE-Adapter entfällt. Die BLE-Kanalfolge bleibt gleich.
 
 Synthetischer 16-Kanal-Frame für Sender `123456` hex, Sequenz 1,
 DMX 1 rot und DMX 9 warmweiß mit je 8 % (`14 7B`)

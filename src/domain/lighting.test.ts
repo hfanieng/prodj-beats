@@ -58,7 +58,30 @@ test('Backtruss advances its own four-spot chase in the encoded automatic frame'
   assert.ok(encodeMonitorUniverse(session.disconnect().lighting).every(value => value === 0));
 });
 
-test('only the current section on beat one switches trusses and the fade lasts one beat', () => {
+test('relative song energy switches solo trusses on downbeats even within one chorus', () => {
+  const { session, emit } = setup();
+  const heights = [6, 16, 26, 16].flatMap(level => Array(200).fill(level));
+  emit('waveformData', { player: 1, source, data: { sampleMs: 50, heights } });
+  function scene(trackBeat: number, positionMs: number) {
+    const ms = trackBeat * 500;
+    session.applyRaw({ type: 'position', version: 2, ms: ms - 1, payload: { player: 1, source, positionMs, playbackStatus: 'playing' } });
+    session.applyRaw({ type: 'beat', version: 2, ms, payload: {
+      player: 1, tempo: 120, beatWithinBar: (trackBeat - 1) % 4 + 1, trackBeat, section: 'Chorus'
+    } });
+    const state = session.snapshot().lighting;
+    const frame = encodeMonitorUniverse(lightingFrame(state, state.animation.at + 250));
+    return { target: state.animation.trussFade?.to, front: frame.subarray(0, 64).some(Boolean),
+      back: frame.subarray(64, 96).some(Boolean) };
+  }
+  assert.deepEqual(scene(1, 8000).target, [0, 1]);
+  assert.deepEqual(scene(2, 28000).target, [0, 1]);
+  assert.deepEqual(scene(5, 18000), { target: [0, 1], front: false, back: true });
+  assert.deepEqual(scene(9, 28000).target, [1, 0]);
+  assert.deepEqual(scene(13, 38000), { target: [1, 0], front: true, back: false });
+  assert.deepEqual(scene(17, 45000).target, [1, 1]);
+});
+
+test('without waveform data only the current section on beat one switches trusses and the fade lasts one beat', () => {
   const { session } = setup();
   const beat = (ms: number, trackBeat: number, section?: string, upcomingSection?: string) =>
     session.applyRaw({ type: 'beat', version: 2, ms, payload: {

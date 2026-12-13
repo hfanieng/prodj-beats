@@ -1,18 +1,23 @@
 /** Immutable, position-indexed brightness envelope. No clock or audio input. */
 export interface WaveformEnvelope {
   readonly levels: readonly number[];
+  readonly meanEnergy?: number;
   readonly energyLevels?: readonly number[];
   readonly heights?: readonly number[];
   readonly sampleMs: number;
 }
+
+const energyTimeMs = 2000;
+
 export function prepareWaveform(heights: readonly number[], sampleMs: number): WaveformEnvelope {
-  let envelope = 0, energy = 0;
+  let envelope = 0, energy = 0, total = 0;
   const energyLevels: number[] = [];
   const levels = heights.map(height => {
     const raw = height / 31; // Fixed waveform scale; no automatic gain in quiet passages.
     // A separate, slow envelope keeps peaks out of color selection.
-    energy += (raw - energy) * (1 - Math.exp(-sampleMs / 2000));
+    energy += (raw - energy) * (1 - Math.exp(-sampleMs / energyTimeMs));
     energyLevels.push(energy);
+    total += raw;
     const alpha = 1 - Math.exp(-sampleMs / (raw > envelope ? 80 : 350));
     envelope += (raw - envelope) * alpha;
     const peak = Math.min(0.15, Math.max(0, raw - envelope) * 0.3);
@@ -20,6 +25,7 @@ export function prepareWaveform(heights: readonly number[], sampleMs: number): W
   });
   // Session snapshots share these immutable arrays across beats and position updates.
   return Object.freeze({
+    meanEnergy: heights.length ? total / heights.length : undefined,
     levels: Object.freeze(levels), energyLevels: Object.freeze(energyLevels),
     heights: Object.freeze([...heights]), sampleMs
   });
@@ -31,6 +37,16 @@ function sampleIndex(waveform: WaveformEnvelope, positionMs: number | null): num
 
 export function waveformEnergy(waveform: WaveformEnvelope | null | undefined, positionMs: number | null): number {
   return waveform?.energyLevels?.[sampleIndex(waveform, positionMs)] ?? 0.5;
+}
+
+export function relativeSongEnergy(waveform: WaveformEnvelope | null | undefined, positionMs: number | null) {
+  if (waveform?.meanEnergy == null) return null;
+  const index = sampleIndex(waveform, positionMs);
+  const energy = waveform.energyLevels?.[index];
+  if (energy === undefined) return null;
+  // Apply the same start-up ramp to the reference so a flat track never starts with a false dip.
+  const ramp = 1 - Math.exp(-(index + 1) * waveform.sampleMs / energyTimeMs);
+  return energy - waveform.meanEnergy * ramp;
 }
 
 export function waveformMeter(waveform: WaveformEnvelope | null | undefined, positionMs: number | null) {

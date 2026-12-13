@@ -11,13 +11,9 @@ export function apeChannels(levels: ApeLevels) {
   const channels = new Uint8Array(MONITOR_PATCH.length * APE_LABS_RGBW_16.channelCount);
   MONITOR_PATCH.forEach(({ startAddress }, index) => {
     const [red, green, blue, white, dimmer] = levels[index];
-    // The ApeCoin manual lists RGBW, while the existing Maxi encoder packs RBGW.
     const bytes = encodeApeLabsRgbw16({
       color: [red / 100, green / 100, blue / 100, white / 100], intensity: dimmer / 100
     });
-    const greenPair = bytes.slice(4, 6);
-    bytes.copyWithin(4, 2, 4);
-    bytes.set(greenPair, 2);
     channels.set(bytes, startAddress - 1);
   });
   return channels;

@@ -6,11 +6,11 @@ export const APE_LABS_RGBW_16 = Object.freeze({
   channelCount: 8,
   // Display approximation only, not measured LED primaries or a DMX correction.
   warmWhitePreview: Object.freeze([1, 0.85, 0.65]),
-  source: 'https://apelabs.com/de/manual/maxi/dmx.html',
+  source: 'https://apelabs.com/en/manual/apecoin/dmx.html',
   channels: Object.freeze([
     Object.freeze([0, 1]), // Red
-    Object.freeze([4, 5]), // Green (manufacturer order is R, B, G, W)
-    Object.freeze([2, 3]), // Blue
+    Object.freeze([2, 3]), // Green
+    Object.freeze([4, 5]), // Blue
     Object.freeze([6, 7])  // Warm white
   ])
 });

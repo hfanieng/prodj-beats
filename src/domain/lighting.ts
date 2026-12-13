@@ -1,4 +1,4 @@
-import { waveformBrightness, waveformEnergy, type WaveformEnvelope } from './waveform';
+import { waveformBrightness, waveformEnergy, relativeSongEnergy, type WaveformEnvelope } from './waveform';
 import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switchesWhite, WARM_WHITE } from './lighting-color';
 import type { DeckState } from './deck';
 import type { MasterEvent, ProDjLinkEvent } from './events';
@@ -54,11 +54,19 @@ export interface LightingSnapshot {
 
 const DARK: RGBW = [0, 0, 0, 0];
 const FRONT_TRUSS: TrussGains = [1, 0];
+const BACK_ONLY: TrussGains = [0, 1];
 const BACKTRUSS: TrussGains = [0.2, 1];
 const BOTH_TRUSSES: TrussGains = [1, 1];
 const isPaused = (deck: DeckState | null) => !!deck && ['paused', 'cued', 'ended', 'stopped'].includes(deck.playbackStatus);
 
-function trussTarget(phrase: string | null): TrussGains {
+function trussTarget(phrase: string | null, relativeEnergy: number | null, current: TrussGains): TrussGains {
+  // Retain the last solo inside a dead band to avoid toggling on small fluctuations.
+  if (relativeEnergy !== null) {
+    if (relativeEnergy <= -0.05) return BACK_ONLY;
+    if (relativeEnergy >= 0.05) return FRONT_TRUSS;
+    if (current === BACK_ONLY || current === FRONT_TRUSS) return current;
+    return relativeEnergy < 0 ? BACK_ONLY : FRONT_TRUSS;
+  }
   const kind = phrase?.toLowerCase().replace(/[-_\s]+/g, '');
   if (kind?.startsWith('chorus') || kind === 'drop') return BOTH_TRUSSES;
   if (kind?.startsWith('break') || kind?.startsWith('prechorus') || kind === 'buildup') return BACKTRUSS;
@@ -206,18 +214,18 @@ export class LightingPreview {
         let trussChanged = false;
         if (beat === 1) {
           this.activePhrase = sectionKind(deck);
-          const target = trussTarget(this.activePhrase);
-          // Upcoming sections can arrive several bars early. Only the current section drives this fade.
-          if (target !== (this.trussFade?.to ?? FRONT_TRUSS)) {
+          const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
+          const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
+          const energy = waveformEnergy(deck?.waveform, position);
+          const current = this.trussFade?.to ?? FRONT_TRUSS;
+          const target = trussTarget(this.activePhrase, relativeSongEnergy(deck?.waveform, position), current);
+          if (target !== current) {
             trussChanged = true;
             this.trussFade = {
               from: trussGains(this.trussFade, event.ms), to: target, at: event.ms, duration: this.duration
             };
           }
           this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
-          const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
-          const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
-          const energy = waveformEnergy(deck?.waveform, position);
           const palette = phrasePalette(this.activePhrase, energy,
             deck?.structure?.bank, deck?.structure?.mood);
           const colors = rigColors(this.activePhrase, palette, energy);

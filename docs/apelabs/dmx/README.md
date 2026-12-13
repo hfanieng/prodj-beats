@@ -185,9 +185,10 @@ bei `0x7778` und `0x77D4`.
 Offen sind weitere Gruppen, Pairing-Netze, mehrere Fragmente, die Wirkung
 auf Leuchten außerhalb der 16 Kanäle und die erreichbare Aktualisierungsrate.
 Der Versuch prüfte Rot und Warmweiß. Das [ApeCoin-Handbuch](https://apelabs.com/en/manual/apecoin/dmx.html)
-ordnet Grün vor Blau an. Das aktuelle Projektprofil verwendet Blau vor Grün.
-Die BLE-Einzelsteuerung verwendet die ApeCoin-Reihenfolge. Der bestehende
-Art-Net-Pfad bleibt unverändert. Grün und Blau sind an der Hardware noch zu prüfen.
+ordnet Grün vor Blau an. Mit dem früheren Maxi-Profil waren Grün und Blau
+am Art-Net-Aufbau sichtbar vertauscht. Art-Net, Vorschau und BLE verwenden
+jetzt dasselbe ApeCoin-Profil. Zur Kontrolle an L1 Grün (3/4) und Blau (5/6)
+einzeln prüfen. Die physische Bestätigung nach der Korrektur steht aus.
 
 ## Einzelsteuerung in Ape Lights
 

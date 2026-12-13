@@ -206,7 +206,7 @@ Build nicht zur Verfügung. [vLight](https://github.com/kryops/vlight) diente al
 Bedienvorbild.
 
 Vorschau und Ausgabe verwenden dasselbe Ape-Labs-RGBW-16-Bit-Profil mit der
-DMX-Reihenfolge Rot grob/fein, Blau grob/fein, Grün grob/fein, Warmweiß grob/fein.
+DMX-Reihenfolge Rot grob/fein, Grün grob/fein, Blau grob/fein, Warmweiß grob/fein.
 Die Vorschau übernimmt Dimmung und 16-Bit-Quantisierung aus dem Encoder und
 wandelt die resultierenden linearen Pegel für den Bildschirm nach sRGB um.
 Warmweiß wird nur angenähert; eine gemessene LED-/Display-Farbkalibrierung ist
@@ -223,11 +223,13 @@ Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
 Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
 mittig angeordnete 10°-Spots an den DMX-Startadressen 65, 73, 81 und 89.
-In der Automatik führt standardmäßig die Front Truss. Im Break, Pre-Chorus
-und Build-up übernimmt die Backtruss, während die Front auf 20 % ihrer
-berechneten Helligkeit zurückgeht. Im Chorus und Drop spielen beide
-Traversen. Die Überblendung startet auf Beat 1 des Führungsdecks und dauert
-einen Beat. B1–B4 nutzen ein eigenes Lauflicht mit Grund- und Akzentfarbe
+In der Automatik entscheidet Beat 1 jedes Takts anhand der über zwei Sekunden
+geglätteten Waveform-Energie. Ab fünf Prozentpunkten über dem Songmittel
+spielt nur die Front Truss, ab fünf Punkten darunter nur die Backtruss.
+Dazwischen bleibt die bisherige Solo-Traverse aktiv. Der Wechsel dauert einen Beat.
+Ohne gültige Waveform oder Position führt die Front. Im Break, Pre-Chorus
+und Build-up übernimmt dann die Backtruss mit 20 % Restlicht vorne,
+im Chorus und Drop spielen beide. B1–B4 nutzen ein eigenes Lauflicht mit Grund- und Akzentfarbe
 und leuchten im Break gedimmt in Warmweiß. In **DMX Control** sind RGBW
 und Helligkeit je Backtruss-Spot separat einstellbar.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
@@ -385,8 +387,8 @@ nächsten passenden Beat zurück. Bei Verbindungsverlust werden die Spots dunkel
 Das gemeinsame Lichtmodell verwendet normalisierte RGBW-Werte (Warmweiß) und
 einen logischen Dimmer mit Fließkommapräzision. Das reine Ape-Labs-Fixture-Profil
 für den **8-Kanal-/16-Bit-Modus** erzeugt acht Bytes in der Reihenfolge Rot grob/fein,
-Blau grob/fein, Grün grob/fein, Warmweiß grob/fein gemäß der
-[Herstellerbelegung](https://apelabs.com/de/manual/maxi/dmx.html).
+Grün grob/fein, Blau grob/fein, Warmweiß grob/fein gemäß der
+[Herstellerbelegung](https://apelabs.com/en/manual/apecoin/dmx.html).
 Logischer Dimmer und Masterdimmer werden vor der abschließenden Quantisierung
 auf alle vier Farbwerte angewendet; es gibt keinen eigenen Dimmerkanal.
 Das Profil ist eine getestete Datenumrechnung ohne Patch oder Gerätekonfiguration.
@@ -737,7 +739,7 @@ Controls are unavailable in static builds.
 [vLight](https://github.com/kryops/vlight) inspired the controls.
 
 Preview and output use the same Ape Labs RGBW 16-bit fixture profile, with DMX
-channel order red coarse/fine, blue coarse/fine, green coarse/fine and warm white
+channel order red coarse/fine, green coarse/fine, blue coarse/fine and warm white
 coarse/fine. The preview uses the encoder's dimming and 16-bit quantization,
 then converts the resulting linear levels to sRGB for display. Warm white is an
 approximation, not a measured LED/display calibration. This display conversion
@@ -752,10 +754,13 @@ are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a poo
 of light on the floor show the ApeCoin's combined colour and brightness.
 These eight spots form the Front Truss. Below it, the Backtruss shows four
 centred 10° spots at DMX start addresses 65, 73, 81 and 89. In automatic mode,
-the Front Truss leads by default. During a break, pre-chorus or build-up,
-the Backtruss takes the lead and the Front Truss fades to 20% of its calculated
-brightness. Both trusses play during the chorus and drop. The one-beat
-crossfade starts on beat 1 of the lead deck. B1–B4 run their own chase in the
+beat 1 of each bar compares the two-second smoothed waveform energy with
+the track average. Five percentage points above it selects the Front Truss
+alone, five points below it selects the Backtruss alone. Between thresholds
+the current solo remains active. Crossfades last one beat. Without a valid
+waveform or position, the front leads by default. Breaks, pre-choruses and
+build-ups then use the back with 20% front light, and choruses and drops
+use both trusses. B1–B4 run their own chase in the
 base and accent colours and use dimmed warm white during breaks.
 In **DMX Control**, each Backtruss spot has its own RGBW and dimmer controls.
 The Lighting view fills the main content area. Both trusses share the extra
@@ -906,8 +911,8 @@ turns the spots dark.
 
 The shared lighting model uses normalized RGBW values (warm white) and a logical
 dimmer with floating-point precision. The pure Ape Labs **8-channel/16-bit fixture profile** encodes eight
-bytes in red coarse/fine, blue coarse/fine, green coarse/fine, warm white coarse/fine
-order according to the [manufacturer mapping](https://apelabs.com/de/manual/maxi/dmx.html).
+bytes in red coarse/fine, green coarse/fine, blue coarse/fine, warm white coarse/fine
+order according to the [manufacturer mapping](https://apelabs.com/en/manual/apecoin/dmx.html).
 The logical and master dimmers scale all four colors before final quantization;
 there is no separate dimmer channel. This is a tested data conversion with no patch
 or device configuration. DMX mode and addresses will

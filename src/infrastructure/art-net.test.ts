@@ -12,7 +12,7 @@ test('ArtDmx golden packet uses the specified mixed byte order and no DMX start 
   assert.deepEqual([...packet], [
     0x41, 0x72, 0x74, 0x2d, 0x4e, 0x65, 0x74, 0,
     0, 0x50, 0, 14, 255, 2, 0x34, 0x12, 0, 8,
-    255, 255, 0, 0, 128, 0, 64, 0
+    255, 255, 128, 0, 0, 0, 64, 0
   ]);
   data.fill(0);
   assert.equal(packet[18], 255); // packet owns its payload

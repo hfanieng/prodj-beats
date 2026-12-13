@@ -28,8 +28,8 @@ test('fixture encoding and decoding preserve every 16-bit level', () => {
 test('Ape Labs 16-bit profile isolates R, G, B and warm white in manufacturer channel order', () => {
   for (const [color, expected] of [
     [[1, 0, 0, 0], [255, 255, 0, 0, 0, 0, 0, 0]],
-    [[0, 1, 0, 0], [0, 0, 0, 0, 255, 255, 0, 0]],
-    [[0, 0, 1, 0], [0, 0, 255, 255, 0, 0, 0, 0]],
+    [[0, 1, 0, 0], [0, 0, 255, 255, 0, 0, 0, 0]],
+    [[0, 0, 1, 0], [0, 0, 0, 0, 255, 255, 0, 0]],
     [[0, 0, 0, 1], [0, 0, 0, 0, 0, 0, 255, 255]]
   ] as const) {
     assert.deepEqual([...encodeApeLabsRgbw16({ color, intensity: 1 })], expected);
@@ -40,7 +40,7 @@ test('Ape Labs 16-bit profile isolates R, G, B and warm white in manufacturer ch
 test('logical and master dimmer multiply once without mutating input; blackout clears every channel', () => {
   const light = { color: [1, 0.5, 0.25, 1] as const, intensity: 0.5 };
   const before = structuredClone(light);
-  assert.deepEqual([...encodeApeLabsRgbw16(light, 0.5)], [64, 0, 16, 0, 32, 0, 64, 0]);
+  assert.deepEqual([...encodeApeLabsRgbw16(light, 0.5)], [64, 0, 32, 0, 16, 0, 64, 0]);
   assert.deepEqual(light, before);
   assert.deepEqual([...encodeApeLabsRgbw16(light, 0)], Array(8).fill(0));
   assert.deepEqual([...encodeApeLabsRgbw16({ ...light, intensity: 0 })], Array(8).fill(0));
@@ -93,9 +93,9 @@ test('shared interpolation preserves fractional RGB and warm white on separate f
   assert.ok(encodeMonitorUniverse(lightingFrame({ ...state, status: 'waiting' }, 112.5)).every(byte => byte === 0));
 });
 
-test('profile decoding preserves R/B/G/W coarse-fine routing and exact 16-bit values', () => {
+test('profile decoding preserves R/G/B/W coarse-fine routing and exact 16-bit values', () => {
   const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual(decodeApeLabsRgbw16(bytes), [258, 1286, 772, 1800]);
+  assert.deepEqual(decodeApeLabsRgbw16(bytes), [258, 772, 1286, 1800]);
   assert.throws(() => decodeApeLabsRgbw16(bytes.slice(1)), RangeError);
   for (const value of [0, 1, 255, 256, 257, 32768, 65535]) {
     assert.deepEqual(decodeApeLabsRgbw16(encodeApeLabsRgbw16({ color: [1, 1, 1, 1], intensity: value / 65535 })), Array(4).fill(value));

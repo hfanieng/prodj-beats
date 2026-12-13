@@ -184,7 +184,7 @@ test('one sender switches modes, applies spot and group levels and honors blacko
   await monitor.tick();
   const manual = latest();
   assert.deepEqual([...manual.subarray(0, 8)], [0, 0, 64, 0, 64, 0, 0, 0]);
-  assert.deepEqual([...manual.subarray(8, 16)], [0, 0, 0, 0, 64, 0, 0, 0]);
+  assert.deepEqual([...manual.subarray(8, 16)], [0, 0, 64, 0, 0, 0, 0, 0]);
   assert.ok(manual.slice(32).every(value => value === 0));
   observer.status('offline');
   await monitor.tick();
