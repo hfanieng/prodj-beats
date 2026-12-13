@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connectionCommandSchema } from '../domain/connection-command';
-import { openRbDmx1, probeRbDmx1, rbDmx1Paths } from './rb-dmx1-hid';
+import { identifyProDjBeats } from './rb-dmx1-login';
+import { checkRbAuthorization, openRbDmx1, probeRbDmx1, rbDmx1Paths } from './rb-dmx1-hid';
 
 const request = Buffer.alloc(64);
 request.set([0, 0xf0, 1, 0, 1, 0, 0x11, 2]);
@@ -87,4 +88,25 @@ test('rejection, invalid output during authorization and truncated writes releas
   truncated.device.write = async () => 10;
   await assert.rejects(openRbDmx1(async () => true, truncated.open), /Incomplete/);
   assert.equal(truncated.closes(), 1);
+});
+
+test('authorization check closes even after success without configuring timing or output', async () => {
+  const f = fixture();
+  await checkRbAuthorization(async () => true, f.open);
+  assert.deepEqual(f.writes, []);
+  assert.equal(f.closes(), 1);
+});
+
+test('our identity alone never enables output, even when the interface responds', async () => {
+  const reply = Buffer.from(request);
+  reply[6] = 0x13;
+  const f = fixture([request, reply]);
+  await assert.rejects(checkRbAuthorization(identifyProDjBeats, f.open), /Anmeldenachweis/);
+  assert.equal(f.writes.length, 1);
+  const report = f.writes[0]!;
+  assert.equal(report.length, 65);
+  assert.equal(report[2], 0xf0);
+  assert.equal(report[7], 0x12);
+  assert.ok(report.includes('ProDJ Beats'));
+  assert.equal(f.closes(), 1);
 });

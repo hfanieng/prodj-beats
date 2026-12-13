@@ -6,7 +6,7 @@ Stand 13.12.2026 · [Issue #9](https://github.com/hfanieng/prodj-beats/issues/9)
 
 Unter **Connections → DMX-Ausgabe** zeigt ProDJ Beats an, wie viele RB-DMX1
 am Mac erkannt wurden. Die Abfrage läuft nur mit geöffneter Connections-Ansicht
-alle fünf Sekunden. Sie öffnet das Gerät nicht. Art-Net bleibt der physische
+alle fünf Sekunden. Der Lesetest öffnet das Gerät kurz ohne Schreibzugriff. Art-Net bleibt der physische
 Ausgabeweg. Die Erkennung sagt nichts darüber aus, ob eine andere App das
 Interface belegt oder ob es bereits DMX-Daten annimmt.
 
@@ -57,7 +57,25 @@ Die [Tests](../../src/infrastructure/rb-dmx1-hid.test.ts) verwenden
 synthetische Antworten im Speicher. Sie prüfen insbesondere die gesonderte
 Report-ID von `node-hid` (65 Bytes am API-Aufruf für 64 Nutzbytes), das
 Schließen bei Fehlern und die Reihenfolge der Schreibvorgänge.
-Am physischen Gerät wurde ausschließlich gelesen.
+### Hardwaretest mit eigener Kennung am 13.12.2026
+
+Im Projektverzeichnis bei deaktivierter USB-Ausgabe und beendetem rekordbox:
+
+```sh
+node --import tsx scripts/check-rb-login.ts
+```
+
+Der [Diagnosetest](../../src/infrastructure/rb-dmx1-login.ts) öffnet genau
+ein Gerät exklusiv, wartet auf dessen Anfrage und sendet einmal die Kennung
+`solarcs` / `ProDJ Beats` mit einem Zufallswert. Er beobachtet eine Sekunde
+lang die Antwort und schließt das Gerät ohne Timing, DMX oder Blackout.
+Dieser erste Anmeldeschritt kann keine Freigabe erteilen. Der Test endet
+ohne bestätigte Anmeldung mit Exitcode 1.
+
+Am RB-DMX1 folgten weitere Anmeldeanfragen. Eine Antwort auf die Kennung
+oder eine Bestätigung blieb aus. Die Ursache ist offen. Anschließend zeigte
+Connections wieder aktualisierte HID-Zeitstempel. Der Test läuft ausschließlich
+per CLI und ist vom automatischen Lesetest unabhängig.
 
 ## Datenweg und Trockenlauf
 

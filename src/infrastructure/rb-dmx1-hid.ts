@@ -32,7 +32,7 @@ async function waitForRequest(handle: NativeHandle) {
   throw new Error('No RB-DMX1 authorization request');
 }
 
-// No keepalive, configuration or DMX writes during the explicit connection check.
+// No keepalive, configuration or DMX writes during automatic discovery.
 export async function probeRbDmx1(open = nativeHandle) {
   const handle = await open(true);
   try { await waitForRequest(handle); return Date.now(); }
@@ -49,6 +49,16 @@ export interface HidChannel {
 export type RbAuthorization = (channel: HidChannel, request: Uint8Array, signal: AbortSignal) => Promise<boolean>;
 
 export async function openRbDmx1(authorize: RbAuthorization, open = nativeHandle) {
+  return RbDmx1Adapter.open(await authorizeSession(authorize, open));
+}
+
+// Close immediately, even after success. Never construct the adapter (it sets DMX timing).
+export async function checkRbAuthorization(authorize: RbAuthorization, open = nativeHandle) {
+  const session = await authorizeSession(authorize, open);
+  await session.close();
+}
+
+async function authorizeSession(authorize: RbAuthorization, open: typeof nativeHandle) {
   const handle = await open(false);
   let closed = false;
   const close = async () => {
@@ -85,7 +95,7 @@ export async function openRbDmx1(authorize: RbAuthorization, open = nativeHandle
     ]);
     authorizing = false;
     if (accepted !== true) throw new Error('RB-DMX1 authorization failed');
-    return await RbDmx1Adapter.open({ write, close });
+    return { write, close };
   } catch (error) {
     await close();
     throw error;

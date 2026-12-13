@@ -163,7 +163,8 @@ validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
 XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
 keine Audiopegelmessung. **Connections → DMX-Ausgabe** erkennt den
 [Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) am Mac. `npm run rb-dmx1:check`
-prüft die DMX-Daten im Speicher. **Connections** liest automatisch die
+prüft die DMX-Daten im Speicher. Der separate [USB-Anmeldetest](docs/rb-dmx1/README.md#anmeldung-und-testgrenze)
+mit eigener Kennung erhielt bislang keine Bestätigung. **Connections** liest automatisch die
 Anmeldeanfrage über node-hid. Die Paketzeile zeigt je Gerät Uhrzeit, Richtung
 und Typ des letzten beobachteten Pakets. Bei BLE zählt nur der Datenverkehr
 über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel. Die USB-Ausgabe ist bis zur Geräteanmeldung
@@ -710,7 +711,8 @@ Master-level knob position, audio meters and Beat FX settings are currently
 unavailable on the XDJ-XZ. On-air represents reported channel state, not a
 measurement of audio level. **Connections → DMX-Ausgabe** detects the
 [Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) on macOS. `npm run rb-dmx1:check`
-checks DMX data in memory. **Connections** automatically reads the device
+checks DMX data in memory. The separate [USB identification test](docs/rb-dmx1/README.md#anmeldung-und-testgrenze)
+has not received confirmation for the ProDJ Beats identity. **Connections** automatically reads the device
 request via node-hid. Each device shows the time, direction and type of the
 last observed packet. BLE traffic is visible only through Ape Lights.
 Sending a packet does not confirm delivery. Choosing USB leaves the existing output active.
