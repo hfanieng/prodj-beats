@@ -15,7 +15,10 @@ import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { LightingOutput } from './lighting-output';
 import { ApeLights } from './ape-lights';
-import { ApeConnectMonitor } from './ape-connect';
+import { ConnectionsProbe } from './connections-probe';
+import { openRbDmx1, probeRbDmx1, type RbAuthorization } from './rb-dmx1-hid';
+import { readRbDmx1 } from './rb-dmx1';
+import { readApeConnect } from './ape-connect';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
 import { LightingStatusStream } from './lighting-status-stream';
@@ -24,7 +27,7 @@ import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
 /** One development sender; hardware is opt-in. Uses the existing HTTP server. */
-export function protokolMonitor(): Plugin[] {
+export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
   let monitor: LightingMonitor | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
@@ -87,7 +90,7 @@ export function protokolMonitor(): Plugin[] {
         });
       });
       server.httpServer?.once('close', () => cache?.close());
-      const sink = await LightingOutput.open(env);
+      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined);
       const control = new DmxControl();
       const lightingStatus = (now = Date.now()) => ({
         ...sink.status(), dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
@@ -110,6 +113,7 @@ export function protokolMonitor(): Plugin[] {
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
       const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
+      let checkingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
         void handleJsonCommand(request, response, connectionCommandSchema, async command => {
           if (command.type === 'prodj-link') {
@@ -128,7 +132,19 @@ export function protokolMonitor(): Plugin[] {
             return 204;
           }
           if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
-          if (command.type === 'art-net-off') return await sink.select(null) ? 204 : 409;
+          if (command.type === 'rb-dmx1-check') {
+            if (checkingUsb || sink.status().transport === 'usb' && sink.status().state === 'sending') return 409;
+            checkingUsb = true;
+            try { await probeRbDmx1(); return 204; }
+            catch { return 409; }
+            finally { checkingUsb = false; }
+          }
+          if (command.type === 'rb-dmx1') {
+            if (!authorize || checkingUsb) return 409;
+            return await sink.select('rb-dmx1') ? 204 : 409;
+          }
+          if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
+          if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
           const scan = discovery?.status(Date.now());
           const node = scan?.state === 'complete' ? scan.nodes.find(device => device.address === command.address) : undefined;
           if (!node?.ports.some(port => port.direction === 'output' && port.universe === command.universe)) return 404;
@@ -142,15 +158,17 @@ export function protokolMonitor(): Plugin[] {
         });
       });
       server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
-      const bluetooth = new ApeConnectMonitor();
+      const bluetooth = new ConnectionsProbe(readApeConnect);
+      const usb = new ConnectionsProbe(readRbDmx1);
       const overview = (now: number): InputOverview => {
-        const { state, device, address, universe, lastSentMs } = sink.status();
+        const { state, transport, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
           sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
-          target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
-          apeConnect: bluetooth.status,
+          usbAuthorizationAvailable: !!authorize,
+          target: { transport, device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          apeConnect: bluetooth.status, rbDmx1: usb.status,
           discovery: discovery?.status(now) ?? null,
           oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },
           inputs: {
@@ -164,6 +182,7 @@ export function protokolMonitor(): Plugin[] {
       server.middlewares.use('/api/inputs/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         bluetooth.observe(request.url, response);
+        usb.observe(request.url, response);
         inputs.connect(response, overview(Date.now()));
       });
       let nextOverview = 0;
@@ -179,6 +198,7 @@ export function protokolMonitor(): Plugin[] {
         if (now >= nextOverview) {
           apeLights.expireFixtures(now);
           void bluetooth.refresh(now);
+          void usb.refresh(now);
           oscInterfaces = localIPv4();
           const status = overview(now);
           inputs.publish(status);

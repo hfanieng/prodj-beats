@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
-import { ApeConnectMonitor, parseApeConnect } from './ape-connect';
+import { ConnectionsProbe } from './connections-probe';
+import { parseApeConnect } from './ape-connect';
 
 const controller_properties = { controller_state: 'attrib_on' };
 const ble = { device_services: '0x400000 < BLE >', device_address: 'private' };
@@ -22,7 +23,7 @@ test('missing connection, disabled Bluetooth and unavailable report are distinct
 
 test('only Connections subscribers share the Bluetooth probe and the last close stops it', async () => {
   let calls = 0;
-  const monitor = new ApeConnectMonitor(async () => {
+  const monitor = new ConnectionsProbe(async () => {
     calls++;
     return ['APE-9-0-1234'];
   });

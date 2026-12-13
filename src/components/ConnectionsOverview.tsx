@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { liveInputConfig, sourceNames, workspaceSource, workspaceSourceParams,
   type SourceWorkspace, type ViewSource } from '../domain/live-input';
+import { activeLinkDevice } from '../application/input-status';
 import ArtNetOverview from './ArtNetOverview';
 import { selectConnection, useInputOverview } from './useInputOverview';
 import { receptionLabel } from './DeckReception';
@@ -37,7 +38,7 @@ export default function ConnectionsOverview() {
   const deviceKey = (device: typeof devices[number]) => device.address ?? `player-${device.players[0]?.number}`;
   const chosenLink = linkChoice ?? (assigned.decks === 'replay' || assigned.lighting === 'replay' ? 'replay' : selectedDevice ?? '');
   const linkSource = chosenLink === 'replay' ? 'replay' : 'prodj-link';
-  const activeDevice = devices.find(device => deviceKey(device) === chosenLink);
+  const activeDevice = activeLinkDevice(devices, chosenLink);
   const visibleDevices = activeDevice ? [activeDevice] : devices;
 
   function updateQuery(update: (params: URLSearchParams) => void) {
@@ -59,7 +60,7 @@ export default function ConnectionsOverview() {
     try {
       await selectConnection({ type: 'prodj-link', address: value });
       setLinkChoice(value);
-      updateQuery(params => params.set('device', value));
+      if (selectedDevice !== value) updateQuery(params => params.set('device', value));
     } catch (reason) { setError((reason as Error).message); }
     finally { setConnecting(false); }
   }
@@ -95,7 +96,9 @@ export default function ConnectionsOverview() {
         <WorkspaceAssignments source={linkSource} assigned={assigned} onChange={assign} disabled={connecting} />
       </div>
       {error && <p role="alert">{error}</p>}
-      <p role="status">{receptionLabel(link, 'prodj-link')}</p>
+      <p role="status">{!activeDevice && linkSource === 'prodj-link' && selectableDevices.length && !link?.receiving
+        ? connecting ? 'Verbindung wird hergestellt …' : 'Gerät erkannt · bitte oben auswählen, um den Empfang zu starten.'
+        : receptionLabel(link, 'prodj-link')}</p>
       {visibleDevices.length > 0 && <ul>
         {visibleDevices.map(device => <li key={deviceKey(device)}>
           <strong>{device.name}</strong>

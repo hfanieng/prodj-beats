@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessInput, ObservedInput } from './input-status';
+import { activeLinkDevice, assessInput, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
 import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
@@ -196,5 +196,20 @@ test('connections groups physical devices by IP, includes the mixer and drops lo
   ]);
   observer.status('offline');
   assert.deepEqual(assessInput(input, 2003).devices, []);
+  input.close();
+});
+
+test('a saved XDJ address remains selectable after restart until live data arrives', () => {
+  const { input, emit } = bridge();
+  const address = '192.0.2.1';
+  const selection = (now: number, choice = address) => activeLinkDevice(assessInput(input, now).devices, choice);
+  for (const player of [1, 2, 33]) emit('device', 1, { player, name: 'XDJ-XZ', address, active: true });
+  emit('beat', 2, beat, true);
+  assert.equal(selection(3), undefined);
+  emit('beat', 10, beat);
+  assert.equal(selection(11)?.address, address);
+  assert.equal(selection(11, '')?.address, address);
+  assert.equal(selection(11, 'replay'), undefined);
+  assert.equal(selection(2010), undefined);
   input.close();
 });

@@ -8,7 +8,7 @@ import { observeLightingOutput } from './lighting-status-source';
 import { apeLabsSentPreviewRgb } from '../domain/fixture-profile';
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
 
-const status: LightingOutputStatus = { device: 'Showtec', address: '192.0.2.19', universe: 1,
+const status: LightingOutputStatus = { transport: 'art-net', device: 'Showtec', address: '192.0.2.19', universe: 1,
   state: 'sending', sentFrames: 1, lastSentMs: 100, error: null, lastFrame: decodeMonitorUniverse(new Uint8Array(512)) };
 class Response extends EventEmitter {
   frames: string[] = [];

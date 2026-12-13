@@ -24,16 +24,25 @@ export class ObservedInput {
 export type ApeConnectStatus = 'off' | 'unavailable' | string[];
 
 export interface InputOverview {
+  usbAuthorizationAvailable: boolean;
+  rbDmx1: number | 'unavailable' | null;
   apeConnect: ApeConnectStatus | null;
   sender: LiveSource;
   control: Pick<DmxControlState, 'mode' | 'blackout'>;
   output: LightingOutputStatus['state'];
-  target: Pick<LightingOutputStatus, 'device' | 'address' | 'universe'> & { recent: boolean };
+  target: Pick<LightingOutputStatus, 'transport' | 'device' | 'address' | 'universe'> & { recent: boolean };
   discovery: ArtNetDiscoveryStatus | null;
   oscSenders: { selected: string | null; devices: { address: string; djay: boolean }[]; endpoints: string[] };
   leader: number | null;
   leaderOverride: number | null;
   inputs: Record<LiveSource, ReturnType<typeof assessInput>>;
+}
+
+// A device URL can survive a receiver restart. Announcements alone do not confirm a selection.
+export function activeLinkDevice(devices: InputOverview['inputs']['prodj-link']['devices'], choice: string) {
+  if (choice === 'replay') return undefined;
+  const live = devices.filter(device => device.address && device.players.some(player => player.current));
+  return live.find(device => device.address === choice) ?? (live.length === 1 ? live[0] : undefined);
 }
 
 // Bridge diagnostics refresh every five seconds. Allow one interval plus jitter.

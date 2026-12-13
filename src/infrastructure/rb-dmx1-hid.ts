@@ -1,0 +1,89 @@
+import type { Device, HIDAsync } from 'node-hid';
+import { RbDmx1Adapter } from './rb-dmx1';
+
+const vendor = 0x2b73;
+const product = 0x0022;
+type NativeHandle = Pick<HIDAsync, 'read' | 'write' | 'close'>;
+type Interface = Pick<Device, 'vendorId' | 'productId' | 'usagePage' | 'usage' | 'path'>;
+
+// macOS lists multiple usages for one IOHIDDevice. Keep native paths server-side.
+export function rbDmx1Paths(devices: Interface[]) {
+  return [...new Set(devices.flatMap(d => d.vendorId === vendor && d.productId === product
+    && d.usagePage === 0xffa0 && d.usage === 1 && d.path ? [d.path] : []))];
+}
+
+async function nativeHandle(nonExclusive: boolean): Promise<NativeHandle> {
+  const { default: hid } = await import('node-hid');
+  const paths = rbDmx1Paths(await hid.devicesAsync(vendor, product));
+  if (paths.length !== 1) throw new Error('Exactly one RB-DMX1 required');
+  return hid.HIDAsync.open(paths[0]!, { nonExclusive });
+}
+
+async function waitForRequest(handle: NativeHandle) {
+  const end = performance.now() + 1200;
+  while (performance.now() < end) {
+    const input = await handle.read(100);
+    if (!input?.length || !input.some(Boolean)) continue;
+    if (input.length === 64 && input[0] === 0 && input[1] === 0xf0
+      && input.readUInt16LE(2) === 1 && input.readUInt16LE(4) === 1 && input[6] === 0x11) return input;
+  }
+  throw new Error('No RB-DMX1 authorization request');
+}
+
+// No keepalive, configuration or DMX writes during the explicit connection check.
+export async function probeRbDmx1(open = nativeHandle) {
+  const handle = await open(true);
+  try { await waitForRequest(handle); }
+  finally { await handle.close(); }
+}
+
+export interface HidChannel {
+  read(timeoutMs: number): Promise<Buffer | undefined>;
+  write(report: Uint8Array): Promise<void>;
+}
+
+// Only a trusted local implementation may attest a completed device exchange.
+// No tokens, raw HID messages or authorization flags come from the browser.
+export type RbAuthorization = (channel: HidChannel, request: Uint8Array, signal: AbortSignal) => Promise<boolean>;
+
+export async function openRbDmx1(authorize: RbAuthorization, open = nativeHandle) {
+  const handle = await open(false);
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    await handle.close();
+  };
+  const write = async (report: Uint8Array) => {
+    if (closed || report.length !== 64) throw new Error('Invalid HID write');
+    // node-hid consumes a separate unnumbered report ID before the 64 payload bytes.
+    const bytes = Buffer.alloc(65);
+    bytes.set(report, 1);
+    if (await handle.write(bytes) !== bytes.length) throw new Error('Incomplete HID write');
+  };
+  try {
+    const request = await waitForRequest(handle);
+    const deadline = AbortSignal.timeout(1500);
+    const channel: HidChannel = {
+      async read(ms) {
+        deadline.throwIfAborted();
+        if (closed || !Number.isInteger(ms) || ms < 1 || ms > 500) throw new Error('Invalid HID read');
+        return handle.read(ms);
+      },
+      async write(report) {
+        deadline.throwIfAborted();
+        if (report[1] !== 0xf0) throw new Error('Only authorization reports allowed');
+        await write(report);
+      }
+    };
+    const accepted = await Promise.race([
+      authorize(channel, request, deadline),
+      new Promise<false>(resolve => deadline.addEventListener('abort', () => resolve(false), { once: true }))
+    ]);
+    if (accepted !== true) throw new Error('RB-DMX1 authorization failed');
+    return await RbDmx1Adapter.open({ write, close });
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

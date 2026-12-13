@@ -161,8 +161,9 @@ enthält die Messungen und den Beschluss zur Umstellung.
 **Grenzen:** Andere Gerätemodelle sind durch die XDJ-XZ-Tests nicht automatisch
 validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
 XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
-keine Audiopegelmessung. Die weitere Nutzung der **RB-DMX1** ist ein
-Untersuchungsthema; eine Integration ist noch nicht umgesetzt.
+keine Audiopegelmessung. **Connections → DMX-Ausgabe** erkennt den
+[Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) am Mac. `npm run rb-dmx1:check`
+prüft die DMX-Daten im Speicher. Die USB-Ausgabe ist noch offen.
 
 ### Lighting-Vorschau
 
@@ -442,8 +443,8 @@ und dann auf 1. Loopback-UDP-Tests verwenden ausschließlich kurzlebige lokale P
 Ein erfolgreicher UDP-Send bestätigt nur die lokale Übergabe; den Empfang in
 Protokol separat prüfen. Standalone-Einstellungen bleiben unberührt.
 
-Die Vorschau steuert **keine Hardware** an. Die Anbindung physischer DMX-/Art-Net-
-Ausgabe an die Anwendung, USB-Ausgabe und RB-DMX1-Integration sind noch offen.
+Die Vorschau steuert **keine Hardware** an. Die physische Art-Net-Ausgabe
+wird in Connections separat aktiviert.
 
 ### Waveform-Empfang
 
@@ -478,7 +479,9 @@ npm run dev
 `npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
 Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
-VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Für diesen
+VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Nach einem Neustart
+bleibt der XDJ-XZ unter **Gerät verbinden** erneut auswählbar, auch wenn seine
+IP noch in der URL steht. Erst Live-Daten bestätigen die Auswahl. Für diesen
 Ablauf genügt der Start ohne `.env.local`.
 
 Die vierte Karte in **Connections** verlinkt auf die
@@ -701,8 +704,9 @@ documents the measurements and the decision to switch.
 **Limitations:** XDJ-XZ testing does not validate other hardware models.
 Master-level knob position, audio meters and Beat FX settings are currently
 unavailable on the XDJ-XZ. On-air represents reported channel state, not a
-measurement of audio level. Further use of the **RB-DMX1** is under
-investigation; integration has not been implemented.
+measurement of audio level. **Connections → DMX-Ausgabe** detects the
+[Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) on macOS. `npm run rb-dmx1:check`
+checks DMX data in memory. Physical USB output is still pending.
 
 ### Lighting preview
 
@@ -951,8 +955,8 @@ Loopback UDP tests use short-lived local ports only. Successful sending confirms
 local submission; verify reception separately in Protokol. Standalone settings
 remain untouched.
 
-The preview has **no hardware output**. Connecting physical DMX/Art-Net output to
-the application, USB output and RB-DMX1 integration remain future work.
+The preview has **no hardware output**. Enable physical Art-Net output
+separately in Connections.
 
 ### Waveform reception
 
@@ -986,7 +990,9 @@ npm run dev
 `npm run dev` runs the web app and TypeScript receiver together in the
 foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
-VS Code terminal. Then select the XDJ-XZ in **Connections**. This workflow
+VS Code terminal. Then select the XDJ-XZ in **Connections**. After a restart,
+you can select the XDJ-XZ again even if its IP is still in the URL. Only live
+data confirms the selection. This workflow
 runs without `.env.local`.
 
 The XDJ-XZ receiver uses free player ID 3 and publishes devices, mixer On-Air,

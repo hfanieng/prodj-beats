@@ -7,6 +7,7 @@ const value16 = z.number().int().min(0).max(65535);
 const sentFrame = z.array(z.object({ id: z.string(), startAddress: z.number().int().min(1).max(505),
   values: z.tuple([value16, value16, value16, value16]) })).length(MONITOR_PATCH.length).nullable();
 const statusSchema = z.object({
+  transport: z.enum(['art-net', 'usb']).default('art-net'),
   device: z.string(), address: z.string().nullable(), universe: z.number().int().min(0).max(32767),
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),

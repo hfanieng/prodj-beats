@@ -4,6 +4,8 @@ import type { LightingOutputStatus, SentFixture } from '../domain/lighting-outpu
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
 import { ArtNetAdapter, type ArtNetDestination } from './art-net';
 
+type NetworkTarget = { device: string; address: string; localAddress: string; universe: number };
+type OpenUsb = () => Promise<MonitorSink>;
 type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
 
 /** One frame calculation, isolated destinations. Disabled hardware never opens a socket. */
@@ -11,59 +13,73 @@ export class LightingOutput implements MonitorSink {
   private hardware?: MonitorSink;
   private closed = false;
   private changing = false;
+  private sending?: Promise<void>;
   private readonly state: LightingOutputStatus;
   private readonly monitor = { lastFrame: null as SentFixture[] | null, failed: false };
 
-  private constructor(private readonly loopback: MonitorSink, address: string | null, private readonly open: OpenSink) {
-    this.state = { device: address ? 'Showtec NET-2' : 'Art-Net', address, universe: 1, state: 'disabled',
+  private constructor(private readonly loopback: MonitorSink, address: string | null, private readonly open: OpenSink,
+    private readonly openUsb?: OpenUsb) {
+    this.state = { transport: 'art-net', device: address ? 'Showtec NET-2' : 'Art-Net', address, universe: 1, state: 'disabled',
       sentFrames: 0, lastSentMs: null, error: null, lastFrame: null };
   }
 
-  static async open(env: Record<string, string | undefined>, open: OpenSink = destination => ArtNetAdapter.open(destination)) {
+  static async open(env: Record<string, string | undefined>, open: OpenSink = destination => ArtNetAdapter.open(destination),
+    openUsb?: OpenUsb) {
     const output = new LightingOutput(await open({ address: '127.0.0.1', localAddress: '127.0.0.1', localPort: 0 }),
-      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open);
+      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open, openUsb);
     if (env.ARTNET_SHOWTEC_ENABLED !== 'true') return output;
     await output.select({ device: 'Showtec NET-2', address: output.state.address ?? '', universe: 1,
       localAddress: env.ARTNET_LOCAL_ADDRESS?.trim() ?? '' });
     return output;
   }
 
-  async select(target: { device: string; address: string; localAddress: string; universe: number } | null) {
-    if (this.closed || this.changing) return false;
+  private async openNetwork(target: NetworkTarget) {
+    for (const address of [target.address, target.localAddress]) {
+      const octets = address.split('.').map(Number);
+      if (!isIPv4(address) || octets[0] === 0 || octets[0] === 127 || octets[0]! >= 224 || octets[3] === 255) {
+        throw new Error('Showtec output requires explicit unicast controller and local Ethernet IPv4 addresses');
+      }
+    }
+    return this.open({ address: target.address, localAddress: target.localAddress, localPort: 0 });
+  }
+
+  async select(target: NetworkTarget | 'rb-dmx1' | null) {
+    if (this.closed || this.changing || (target === 'rb-dmx1' && !this.openUsb)) return false;
+    const usb = target === 'rb-dmx1';
+    const network = usb ? null : target;
+    const destination = { transport: usb ? 'usb' : 'art-net', device: usb ? 'Pioneer DJ RB-DMX1' : network?.device ?? 'Art-Net',
+      address: network?.address || null, universe: network?.universe ?? 1 };
     if (target && this.hardware && this.state.state !== 'error'
-      && this.state.address === target.address && this.state.universe === target.universe) return true;
+      && this.state.transport === destination.transport && this.state.address === destination.address
+      && this.state.universe === destination.universe) return true;
     this.changing = true;
-    const previous = this.hardware;
-    this.hardware = undefined;
+    let candidate: MonitorSink | undefined;
     try {
+      // Keep the live destination sending until the replacement is ready.
+      candidate = usb ? await this.openUsb!() : network ? await this.openNetwork(network) : undefined;
+      if (this.closed) return false;
+      const previous = this.hardware;
+      this.hardware = undefined;
       if (previous) {
+        await this.sending?.catch(() => {});
         await previous.send(this.state.universe, new Uint8Array(512)).catch(() => {});
         await previous.close();
       }
       if (this.closed) return false;
-      Object.assign(this.state, { device: target?.device ?? 'Art-Net', address: target?.address || null,
-        universe: target?.universe ?? 1, state: 'disabled', sentFrames: 0, lastSentMs: null, error: null, lastFrame: null });
-      if (!target) return true;
-      for (const address of [target.address, target.localAddress]) {
-        const octets = address.split('.').map(Number);
-        if (!isIPv4(address) || octets[0] === 0 || octets[0] === 127 || octets[0]! >= 224 || octets[3] === 255) {
-          throw new Error('Showtec output requires explicit unicast controller and local Ethernet IPv4 addresses');
-        }
-      }
-      // Ephemeral source port avoids the existing Protokol listener on UDP 6454.
-      const hardware = await this.open({ address: target.address, localAddress: target.localAddress, localPort: 0 });
-      if (this.closed) { await hardware.close(); return false; }
-      this.hardware = hardware;
-      this.state.state = 'ready';
+      this.hardware = candidate;
+      candidate = undefined;
+      Object.assign(this.state, destination, { state: target ? 'ready' : 'disabled',
+        sentFrames: 0, lastSentMs: null, error: null, lastFrame: null });
       return true;
     } catch (error) {
-      if (!this.closed) {
-        this.state.state = 'error';
-        this.state.error = errorMessage(error);
+      if (!this.closed && !this.hardware) {
+        Object.assign(this.state, destination, { state: 'error', error: errorMessage(error),
+          sentFrames: 0, lastSentMs: null, lastFrame: null });
       }
       return false;
     } finally {
       this.changing = false;
+      await candidate?.close().catch(() => {});
     }
   }
 
@@ -75,10 +91,10 @@ export class LightingOutput implements MonitorSink {
     if (this.closed) throw new Error('Lighting output is closed');
     const frame = decodeMonitorUniverse(data);
     // A monitor failure must not prevent the hardware destination (and vice versa).
-    const [loopback, hardware] = await Promise.allSettled([
-      this.loopback.send(portAddress, data),
-      this.hardware && this.state.state !== 'error' ? this.sendHardware(this.hardware, data, frame) : Promise.resolve()
-    ]);
+    const loopbackSend = this.loopback.send(portAddress, data);
+    this.sending = this.hardware && this.state.state !== 'error'
+      ? this.sendHardware(this.hardware, data, frame) : undefined;
+    const [loopback, hardware] = await Promise.allSettled([loopbackSend, this.sending]);
     this.monitor.failed = loopback.status === 'rejected';
     if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
     const failures: Error[] = [];
@@ -86,7 +102,7 @@ export class LightingOutput implements MonitorSink {
       failures.push(new Error(`[Protokol] ${errorMessage(loopback.reason)}`, { cause: loopback.reason }));
     }
     if (hardware.status === 'rejected') {
-      failures.push(new Error(`[Showtec] ${errorMessage(hardware.reason)}`, { cause: hardware.reason }));
+      failures.push(new Error(`[${this.state.transport === 'usb' ? 'RB-DMX1' : 'Showtec'}] ${errorMessage(hardware.reason)}`, { cause: hardware.reason }));
     }
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));

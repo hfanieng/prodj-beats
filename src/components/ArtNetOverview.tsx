@@ -16,14 +16,15 @@ const discoveryState = {
 
 function senderLabel(overview: InputOverview | null) {
   if (!overview) return 'Senderstatus unbekannt';
-  return overview.output === 'sending' && !overview.target.recent
-    ? 'Keine aktuellen UDP-Frames' : senderState[overview.output];
+  if (overview.output !== 'sending') return senderState[overview.output];
+  if (!overview.target.recent) return 'Keine aktuellen DMX-Frames';
+  return overview.target.transport === 'usb' ? 'USB-Versand aktiv' : senderState.sending;
 }
 
 export function ArtNetFooterStatus({ overview }: { overview: InputOverview | null }) {
   const target = overview?.target;
   return <p class="workspace-footer-status" role="status">
-    <span>Art-Net</span>
+    <span>{target?.transport === 'usb' ? 'RB-DMX1 · USB' : 'Art-Net'}</span>
     <strong class={overview?.output === 'sending' && target?.recent ? 'signal-live' : undefined}>{senderLabel(overview)}</strong>
     {target?.address && <span title={target.device}>{target.address} · Universum {target.universe}</span>}
     {overview?.control.mode === 'manual' && <span>Manuell</span>}
@@ -36,23 +37,40 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const [error, setError] = useState('');
   const [targetChoice, setTargetChoice] = useState('');
   const [monitoring, setMonitoring] = useState('protokol');
+  const usb = overview?.rbDmx1;
   const scan = overview?.discovery;
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
   const targets = nodes.flatMap(node => [...new Set(node.ports.filter(port => port.direction === 'output')
     .map(port => port.universe))].map(universe => ({ address: node.address, universe,
       key: `${node.address}/${universe}`, name: node.name || node.address })));
-  const active = overview?.output !== 'disabled' && target?.address ? `${target.address}/${target.universe}` : '';
-  const selected = targets.find(item => item.key === targetChoice);
+  const [probe, setProbe] = useState('');
+  const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
+    : target?.address ? `${target.address}/${target.universe}` : '';
+  const choice = targetChoice || active;
+  const selected = targets.find(item => item.key === choice);
+  const wantsUsb = choice === 'rb-dmx1';
+  const canEnable = wantsUsb ? usb === 1 && overview?.usbAuthorizationAvailable : !!selected;
   async function setOutput(enabled: boolean) {
-    if (enabled && !selected) return;
+    if (enabled && !canEnable) return;
     setPending(true);
     setError('');
     try {
-      await selectConnection(enabled && selected
-        ? { type: 'art-net', address: selected.address, universe: selected.universe }
-        : { type: 'art-net-off' });
+      if (!enabled) await selectConnection({ type: 'dmx-off' });
+      else if (wantsUsb) await selectConnection({ type: 'rb-dmx1' });
+      else if (selected) await selectConnection({ type: 'art-net', address: selected.address, universe: selected.universe });
+      setTargetChoice('');
     } catch (reason) { setError((reason as Error).message); }
+    finally { setPending(false); }
+  }
+
+  async function checkUsb() {
+    setPending(true);
+    setProbe('Prüfe USB-Verbindung …');
+    try {
+      await selectConnection({ type: 'rb-dmx1-check' });
+      setProbe('Anmeldeanfrage empfangen. Keine Lichtdaten gesendet.');
+    } catch { setProbe('Keine Anmeldeanfrage empfangen. USB-Verbindung und andere Apps prüfen.'); }
     finally { setPending(false); }
   }
 
@@ -71,27 +89,32 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     </li>)}</ul> : null;
   return <section class="artnet-overview" aria-labelledby="artnet-heading">
     <header>
-      <h2 id="artnet-heading">Art-Net</h2>
+      <h2 id="artnet-heading">DMX-Ausgabe</h2>
     </header>
     <div class="connection-choice">
       <label for="connection-artnet">Zielgerät</label>
-      <select id="connection-artnet" value={active || selected?.key || ''} disabled={pending || !!active || !targets.length}
+      <select id="connection-artnet" value={choice} disabled={pending || !overview}
         onChange={event => { setTargetChoice(event.currentTarget.value); setError(''); }}>
-        <option value="">Ziel auswählen</option>
-        {active && !targets.some(item => item.key === active) && <option value={active} disabled>{active} · nicht erkannt</option>}
+        <option value="">{active ? 'Aktuelles Ziel' : 'Ziel auswählen'}</option>
+        {choice && !wantsUsb && !selected && <option value={choice} disabled>{choice} · nicht erkannt</option>}
         {targets.map(item => <option key={item.key} value={item.key}>
-          {item.name} · {item.address} · Universum {item.universe}
+          Art-Net · {item.name} · {item.address} · Universum {item.universe}
         </option>)}
+        <option value="rb-dmx1">USB · Pioneer DJ RB-DMX1</option>
       </select>
+      {wantsUsb && !canEnable && <p>{usb !== 1 ? 'Genau einen RB-DMX1 anschließen.'
+        : 'USB-Ausgabe erfordert eine autorisierte Geräteanmeldung.'}</p>}
+      {active && choice !== active && <button type="button" disabled={pending || !canEnable}
+        onClick={() => void setOutput(true)}>Ausgang wechseln</button>}
       <label class="connection-check">
-        <input type="checkbox" checked={!!active} disabled={pending || (!active && !selected)}
+        <input type="checkbox" checked={!!active} disabled={pending || (!active && !canEnable)}
           onChange={event => void setOutput(event.currentTarget.checked)} />
-        DMX Control
+        DMX Control{active ? active === 'rb-dmx1' ? ' · USB' : ' · Art-Net' : ''}
       </label>
       {error && <p role="alert">{error}</p>}
     </div>
     <p role="status">{senderLabel(overview)}</p>
-    <p>{target?.address ? `${target.address} · Universum ${target.universe}` : target ? 'Keine Zieladresse' : 'Ziel unbekannt'}</p>
+    <p>{target?.transport === 'usb' ? 'Pioneer DJ RB-DMX1 · USB' : target?.address ? `${target.address} · Universum ${target.universe}` : target ? 'Keine Zieladresse' : 'Ziel unbekannt'}</p>
     <p>Automatikquelle · {overview ? sourceNames[overview.sender] : 'unbekannt'}</p>
     <div class="connection-choice artnet-monitoring">
       <label for="dmx-monitoring">Monitoring</label>
@@ -109,5 +132,15 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
         ? `${nodes.length ? nodes.length + (nodes.length === 1 ? ' Gerät' : ' Geräte') : 'Keine Antwort'} · ArtPoll ${new Date(scan.checkedAt).toLocaleTimeString('de-DE')}`
         : discoveryState[scan.state]}</p>
     {inventory}
+    <section class="usb-output" aria-labelledby="usb-heading">
+      <h3 id="usb-heading">Pioneer DJ RB-DMX1 · USB</h3>
+      <p role="status">{overview && usb === undefined ? 'USB-Erkennung nach Serverneustart verfügbar'
+        : usb == null ? 'USB-Status ausstehend' : usb === 'unavailable' ? 'USB-Status nicht verfügbar'
+        : usb === 0 ? 'Kein RB-DMX1 erkannt' : usb === 1 ? 'Am Mac erkannt' : `${usb} Geräte am Mac erkannt`}</p>
+      {usb === 1 && active !== 'rb-dmx1' && <>
+        <button type="button" disabled={pending} onClick={() => void checkUsb()}>USB-Verbindung prüfen</button>
+        <p role="status">{probe}</p>
+      </>}
+    </section>
   </section>;
 }
