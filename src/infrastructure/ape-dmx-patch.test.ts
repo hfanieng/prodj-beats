@@ -30,3 +30,30 @@ test('L1/B1: identical universe for either CONNECT group, all other channels dar
     assert.deepEqual(packet().subarray(18), dark);
   }
 });
+
+test('two fixed CONNECT groups share one patch: every RGBW pair is isolated and both trusses black out together', () => {
+  const desk = new DmxControl();
+  desk.apply({ type: 'mode', value: 'manual' });
+  desk.apply({ type: 'master', value: 8 });
+  const fixtures = ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4', 'B1', 'B2', 'B3', 'B4'];
+  const parameters = ['red', 'green', 'blue', 'white'] as const;
+  const frame = () => desk.frame(() => assert.fail('Manual control must not use a song'));
+  const all = Buffer.alloc(512);
+  for (const [spot, target] of fixtures.entries()) {
+    for (const [channel, parameter] of parameters.entries()) {
+      const expected = Buffer.alloc(512);
+      expected.writeUInt16BE(5243, spot * 8 + channel * 2);
+      assert.ok(desk.apply({ type: 'level', target, parameter, value: 100 }));
+      assert.deepEqual(Buffer.from(frame()), expected, target + ' · ' + parameter);
+      desk.apply({ type: 'level', target, parameter, value: 0 });
+    }
+  }
+  for (const [spot, target] of fixtures.entries()) {
+    const front = spot < 8;
+    desk.apply({ type: 'level', target, parameter: front ? 'red' : 'white', value: 100 });
+    all.writeUInt16BE(5243, spot * 8 + (front ? 0 : 6));
+  }
+  assert.deepEqual(Buffer.from(frame()), all);
+  desk.apply({ type: 'blackout', value: true });
+  assert.deepEqual(Buffer.from(frame()), Buffer.alloc(512));
+});

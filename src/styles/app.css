@@ -232,11 +232,6 @@ h2 {
 
 .deck-grid--osc { grid-template-columns: minmax(0, 1fr); }
 
-.deck-primary {
-  display: grid;
-  min-width: 0;
-}
-
 .players-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -383,8 +378,8 @@ h2 {
 .deck-current-section dd { color: var(--color-accent); }
 .deck-track-progress dd { display: flex; align-items: center; gap: 8px; }
 .deck-track-progress progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--color-accent); }
-.deck-structure-facts .master-beat { padding: 0.12rem 0; text-align: center; }
-.deck-structure-facts .master-beats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+:is(.deck-structure-facts, .on-air-card) .master-beat { padding: 0.12rem 0; text-align: center; }
+:is(.deck-structure-facts, .on-air-card) .master-beats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
 @container (max-width: 100px) {
   .deck-structure-facts .master-beats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .deck-song-structure figcaption strong, .deck-structure-facts dd { font-size: 0.8rem; }
@@ -551,7 +546,7 @@ h2 {
 .status--paused, .status--cued { color: var(--color-accent-warm); }
 
 .mixer-column { min-width: 0; display: grid; align-content: start; }
-.mixer-column > .deck-card, .deck-card.connection-diagnostics { min-height: 0; padding-block: 0.625rem; }
+.mixer-column > .deck-card { min-height: 0; padding-block: 0.625rem; }
 .mixer-card { gap: 8px; }
 .mixer-column .facts { row-gap: 4px; }
 .mixer-note { color: var(--color-text-muted); font-size: 0.8rem; }
@@ -597,21 +592,11 @@ h2 {
     .deck-song-structure figcaption { line-height: 1.2; }
     .deck-structure-facts dd { font-size: 0.875rem; line-height: 1.25; }
   }
-  .connection-diagnostics .facts .fact--wide { grid-column: auto; }
 }
 
 .master-beats { display: flex; gap: 0.5rem; }
 .master-beat { padding: 0.3rem 0.7rem; border: 1px solid var(--border, #39434c); border-radius: 0.35rem; }
 .master-beat--active { color: #07120e; background: #3ddc97; border-color: #3ddc97; }
-
-.connection-diagnostics summary { cursor: pointer; font-weight: 700; }
-.connection-diagnostics .facts { margin-top: 1rem; }
-.diagnostic-reception { overflow-x: auto; margin-top: 1rem; }
-.diagnostic-reception table { border-collapse: collapse; width: 100%; font-size: 0.75rem; }
-.diagnostic-reception caption { text-align: left; margin-bottom: 0.5rem; }
-.diagnostic-reception th, .diagnostic-reception td { padding: 0.4rem; text-align: left; border-bottom: 1px solid #39434c; }
-.diagnostic-warning { color: #fac46b; font-size: 0.85rem; }
-.diagnostic-interfaces { padding-left: 1.2rem; font-size: 0.8rem; overflow-wrap: anywhere; }
 
 .lighting-panel {
   --lighting-bank-gap: 32px;

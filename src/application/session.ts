@@ -172,6 +172,11 @@ export function masterTempo(snapshot: SessionSnapshot) {
   return master?.player == null ? null : master;
 }
 
+export function masterDeck(snapshot: SessionSnapshot) {
+  const player = masterTempo(snapshot)?.player;
+  return snapshot.decks.find(deck => deck.player === player && deck.device?.active);
+}
+
 // An all-in-one controller announces multiple logical players at one LAN address.
 export function connectedDevices(snapshot: SessionSnapshot): Device[] {
   const devices = new Map<string, Device>();

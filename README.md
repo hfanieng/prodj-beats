@@ -100,8 +100,6 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - Optionale Art-Net-Ausgabe mit Senderstatus in der GUI und externem Monitoring
   der DMX-Kanalwerte.
 - Verbundene Geräte und deren vom Netzwerk gemeldete Adressen.
-- Aufklappbare Verbindungsdiagnose: Bridge-Adapter, Playernummer, Statussenden
-  und Empfang von Ankündigungen, Status, Beats und Metadaten.
 
 Live-Daten und Fixture-Replay verwenden denselben Eventvertrag und dieselbe
 Zustandsverarbeitung. Das synthetische Browser-Replay läuft in Echtzeit über
@@ -311,8 +309,8 @@ Bankänderungen werden wie Mood und Phrase erst auf Beat 1 übernommen. Keine Ba
 beschleunigt die Schritte gegenüber dem bestehenden Profil; Schrittlängen bleiben
 auf 1–8 echte Beats begrenzt. Die Energieverschiebung bleibt zusätzlich auf ±8 Grad
 um die jeweilige Bankpalette begrenzt. Es gibt keine zufälligen Farbwechsel,
-zusätzlichen Strobo-Impulse oder Auswertung eines Gerätemikrofons. Die Bank in der
-Player-Card zeigt Wert und Herkunft; ein noch ausstehender Stilwechsel wartet
+zusätzlichen Strobo-Impulse oder Auswertung eines Gerätemikrofons. Der Mixer zeigt Beat, Phrase, Phrasenfortschritt,
+Mood und Bank samt Herkunft für den aktuellen Tempo-Master. Ein noch ausstehender Stilwechsel wartet
 auf Beat 1. Live, Replay, Vorschau und DMX verwenden denselben Stilfluss.
 
 #### Persistente lokale Lightingdaten
@@ -336,7 +334,7 @@ Identische Snapshots werden übersprungen, fehlerhafte Aktualisierungen vollstä
 zurückgerollt. Live und Replay verwenden denselben Anreicherungsfluss: Nur wenn
 Titel, Künstler, exakte Dauer und SHA-256 der vollständigen Phrasen einer einzigen
 bestätigten Bibliotheksidentität entsprechen, übernimmt Lighting deren Cache-Bank.
-Die Player-Card zeigt „SQLite cache“ sowie die ursprüngliche Player-Bank; ohne
+Der Mixer zeigt „SQLite cache“ sowie die ursprüngliche Player-Bank; ohne
 Treffer bleibt „Player / ProDJ Link“ maßgeblich. Änderungen greifen weiterhin auf
 Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importiert
 nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
@@ -665,8 +663,6 @@ device and loaded track, the interface shows:
 - Optional Art-Net output with sender status in the GUI and external monitoring
   of DMX channel values.
 - Connected devices and their network-reported addresses.
-- Expandable connection diagnostics: bridge adapter, player number, own status
-  sending and reception of announcements, status, beats and metadata.
 
 Live data and fixture replay share the same event contract and state handling.
 The synthetic browser replay runs 32 beats in real time across three phrase
@@ -858,8 +854,8 @@ interpretations, not reproductions of original rekordbox lighting macros:
 Bank changes latch on beat 1, alongside mood and phrase. No bank speeds up the
 existing profile; step lengths stay within 1–8 observed beats. Energy adds no more
 than ±8 degrees around the bank palette. There are no random color changes,
-additional strobe pulses or device-microphone analysis. The player card displays
-the effective bank and its origin while any pending style change waits for beat 1. Live, replay,
+additional strobe pulses or device-microphone analysis. The mixer displays the current tempo master’s
+beat, phrase, phrase progress, mood, bank and bank source. Pending style changes wait for beat 1. Live, replay,
 preview and DMX share the same style calculation.
 
 #### Persistent local lighting data
@@ -881,7 +877,7 @@ track’s analysis file. Encrypted snapshots require SQLCipher and
 starts no services. Identical snapshots are skipped and failed refreshes roll back atomically. The
 same enrichment path serves live and replay. Lighting uses the cached bank only
 when title, artist, exact duration and the complete phrase SHA-256 match exactly
-one verified library identity. The player card labels “SQLite cache” and retains
+one verified library identity. The mixer labels “SQLite cache” and retains
 the original player bank; unmatched tracks use “Player / ProDJ Link”. Style changes
 still latch on beat 1. Runtime access opens only the cache read-only, without
 importing or accessing original databases. Restart the shared dev process after

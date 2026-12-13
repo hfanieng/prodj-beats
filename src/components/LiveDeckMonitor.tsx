@@ -2,10 +2,9 @@ import LightingPreview from './LightingPreview';
 import DeckJogwheel from './DeckJogwheel';
 import DeckSongStructure from './DeckSongStructure';
 import { CachedEventSource } from '../application/cached-event-source';
-import ConnectionDiagnostics from './ConnectionDiagnostics';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { connectedDevices, lightingTempoDeck, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
+import { connectedDevices, lightingTempoDeck, masterDeck, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
 import { playbackTime, formatTime } from '../domain/playback-time';
 import type { MixerEvent } from '../domain/events';
 import type { DeckState } from '../domain/deck';
@@ -82,12 +81,9 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
     <>
       {footer && createPortal(<DeckReception selection={selection} overview={overview} />, footer)}
       <section class={osc ? 'deck-grid deck-grid--osc' : 'deck-grid'} aria-label="Player">
-        <div class="deck-primary">
-          <div class="players-grid">
-            {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={osc} leader={leader}
-              readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
-          </div>
-          {!osc && <ConnectionDiagnostics connection={snapshot.connection} />}
+        <div class="players-grid">
+          {decks.map((deck) => <DeckCardView key={deck.player} deck={deck} osc={osc} leader={leader}
+            readout={djayInput?.decks?.[deck.player - 1]} level={djayInput?.deckLevelsDb[deck.player - 1]} />)}
         </div>
         {!osc && <aside class="mixer-column" aria-label="Mixer">
           <OnAirCard channels={snapshot.onAir?.payload.channels ?? null} snapshot={snapshot} status={status} />
@@ -123,6 +119,9 @@ function ConnectionSummary({ snapshot, status }: { snapshot: SessionSnapshot; st
 
 function OnAirCard({ channels, snapshot, status }: { channels: number[] | null; snapshot: SessionSnapshot; status: SourceStatus }) {
   const master = masterTempo(snapshot);
+  const deck = masterDeck(snapshot);
+  const beat = deck?.beat;
+  const structure = deck?.structure;
   return (
     <article class="deck-card mixer-card on-air-card" aria-label="Mixer on-air channels">
       <header><h2>Mixer</h2></header>
@@ -130,15 +129,23 @@ function OnAirCard({ channels, snapshot, status }: { channels: number[] | null; 
       <dl class="facts">
         <Fact label="Master BPM" value={master?.tempo == null ? '-' : `${master.tempo.toFixed(2)} BPM`} />
         <Fact label="Tempo source" value={master ? `Player ${master.player}` : '-'} />
-        <div class="fact--wide">
+        <div>
           <dt>Beat in bar</dt>
-          <BeatDisplay current={master?.beatWithinBar} />
+          <BeatDisplay current={master?.beatWithinBar ?? beat?.beatWithinBar} />
         </div>
+        <Fact label="Mood" value={structure?.mood ?? '–'} />
+        <Fact label="Phrase" value={beat?.phrase?.kind ?? '–'} />
+        <Fact label="Phrase progress" value={phraseProgress(deck)} />
+        {(beat?.section || beat?.upcomingSection) && <>
+          <div class="deck-current-section"><dt>Section</dt><dd>{beat.section ?? '–'}</dd></div>
+          <Fact label="Next section" value={beat.upcomingSection ?? '–'} />
+        </>}
+        <Fact label="Bank" value={structure ? `${structure.bank || '-'} · ${structure.bankOrigin === 'sqlite' ? `SQLite cache (Player: ${structure.playerBank})` : 'Player / ProDJ Link'}` : '–'} fullWidth />
         <Fact label="Base BPM" value={master?.bpm?.toFixed(2) ?? '-'} />
         <Fact label="Pitch" value={master?.pitchPercent == null ? '-' : `${master.pitchPercent > 0 ? '+' : ''}${master.pitchPercent.toFixed(2)} %`} />
-        <Fact label="Sync" value={master?.synced == null ? '-' : master.synced ? master.bpmOnlySynced === true ? 'BPM sync' : master.bpmOnlySynced === false ? 'Beat sync' : 'Synced' : 'Off'} fullWidth />
+        <Fact label="Sync" value={master?.synced == null ? '-' : master.synced ? master.bpmOnlySynced === true ? 'BPM sync' : master.bpmOnlySynced === false ? 'Beat sync' : 'Synced' : 'Off'} />
         {master?.handoff != null && <Fact label="Master handoff" value={`To Player ${master.handoff}`} fullWidth />}
-        <Fact label="On-air channels" value={channels === null ? '-' : channels.length ? channels.map(channel => `CH ${channel}`).join(', ') : 'None'} fullWidth />
+        <Fact label="On-air channels" value={channels === null ? '-' : channels.length ? channels.map(channel => `CH ${channel}`).join(', ') : 'None'} />
       </dl>
       <p class="mixer-note">{channels === null ? 'Waiting for on-air data from the bridge.' : 'Reported mixer channel state; independent of track playback.'}</p>
     </article>
@@ -182,7 +189,6 @@ function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; 
   const time = playbackTime(deck);
   const duration = deck.track?.duration;
   const progress = time.playingMs !== null && duration != null && duration > 0 ? Math.min(1, time.playingMs / duration) : null;
-  const phrase = deck.beat?.phrase;
   const section = readout ? readout.section : deck.beat?.section;
   const nextSection = readout ? readout.nextSection : deck.beat?.upcomingSection;
   const beat = readout ? readout.beat : deck.beat?.beatWithinBar;
@@ -212,14 +218,12 @@ function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; 
           <DeckJogwheel key={deck.track?.source.id} positionMs={time.playingMs} progress={progress}
             playing={deck.playbackStatus === 'playing'} />
           <DeckSongStructure deck={deck} osc={osc} observed={readout?.observedSections} section={section} />
-          <dl class="facts deck-structure-facts" aria-label="Musical structure">
+          {osc && <dl class="facts deck-structure-facts" aria-label="Musical structure">
             <div class="fact--wide"><dt>Beat</dt><BeatDisplay current={beat} /></div>
             <Fact label="Bar" value={readout?.bar ?? '–'} />
-            {!osc && <Fact label="Phrase" value={phrase?.kind ?? '–'} />}
             <div class="deck-current-section"><dt>Section</dt><dd>{section ?? '–'}</dd></div>
             <Fact label="Next section" value={nextSection ?? '–'} />
-            {!osc && <Fact label="Phrase progress" value={phraseProgress(deck)} />}
-          </dl>
+          </dl>}
         </div>
 
         <section class="deck-song-details" aria-label="Song">
@@ -242,10 +246,6 @@ function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; 
             </>}
             <Fact label="Playing time" value={formatTime(time.playingMs)} timing />
             <Fact label="Remaining time" value={formatTime(time.remainingMs)} timing warning={time.ending} />
-            {!osc && <>
-              <Fact label="Mood" value={deck.structure?.mood ?? '-'} />
-              <Fact label="Bank" value={deck.structure ? `${deck.structure.bank || '-'} · ${deck.structure.bankOrigin === 'sqlite' ? `SQLite cache (Player: ${deck.structure.playerBank})` : 'Player / ProDJ Link'}` : '-'} fullWidth />
-            </>}
           </dl>
         </section>
       </div>
@@ -268,8 +268,8 @@ function Fact({ label, value, timing = false, fullWidth = false, warning = false
   );
 }
 
-function phraseProgress(deck: DeckState) {
-  const phrase = deck.beat?.phrase;
+function phraseProgress(deck?: DeckState) {
+  const phrase = deck?.beat?.phrase;
   if (!phrase || phrase.progressBeats === null) {
     return '-';
   }
