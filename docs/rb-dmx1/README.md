@@ -19,6 +19,44 @@ Am Mac wurde ein USB-HID-Gerät mit folgenden Merkmalen beobachtet.
 | HID Usage Page / Usage | `0xFFA0` / `1` |
 | Maximale Größe eines Output-Reports | 64 Byte |
 
+## USB-Verbindung und Ausgangswahl
+
+**USB-Verbindung prüfen** öffnet genau einen RB-DMX1 für höchstens 1,2 Sekunden
+Lesezeit über [node-hid](https://github.com/node-hid/node-hid) 3.4.0 im
+nicht exklusiven Modus. Der Test ignoriert Leermeldungen, prüft die initiale
+Anmeldeanfrage und schließt das Gerät ohne Schreibvorgang. Die automatische
+Inventur bleibt bei `hidutil`. Dadurch wird die native HID-Bibliothek erst
+bei explizitem Zugriff geladen.
+
+Auf dem Mac lieferte dasselbe Gerät zwei Einträge mit Usage 1 und 2 und
+identischem Pfad. Der [HID-Zugriff](../../src/infrastructure/rb-dmx1-hid.ts)
+verwendet Usage 1. In einem 1,5-s-Lesetest kamen 15 Anmeldeanfragen und
+16 leere Reports an. Eine erfolgreiche Anmeldung ist damit noch nicht belegt.
+
+Unter **Zielgerät** lässt sich USB neben einem Art-Net-Ziel vorauswählen.
+Die Vorauswahl verändert den aktiven Ausgang nicht. Ohne angeschlossenen
+Autorisierungsanbieter bleibt die USB-Freigabe gesperrt. Eine vorhandene
+Art-Net-Verbindung kann über **DMX Control · Art-Net** deaktiviert werden.
+
+Für einen Wechsel öffnet der Sender zuerst den neuen Ausgang. Scheitert
+dessen Initialisierung, bleibt der bisherige aktiv. Erst bei Erfolg wartet
+er den laufenden Frame ab und versucht vor dem Schließen des bisherigen
+Ausgangs einen Blackout. Der lokale Art-Net-Monitor bleibt unabhängig davon.
+
+## Anmeldung und Testgrenze
+
+`protokolMonitor` kann eine lokale `RbAuthorization`-Implementierung erhalten.
+Diese bekommt die eingehende Geräteanfrage, einen zeitlich begrenzten
+HID-Kanal und ein Abbruchsignal. Nur nach bestätigter Anmeldung folgen
+Timing und DMX-Frames. Der Browser kann keine Freigabe, Gerätepfade oder
+HID-Daten vorgeben. Die Standardkonfiguration enthält keinen Anbieter.
+
+Die [Tests](../../src/infrastructure/rb-dmx1-hid.test.ts) verwenden
+synthetische Antworten im Speicher. Sie prüfen insbesondere die gesonderte
+Report-ID von `node-hid` (65 Bytes am API-Aufruf für 64 Nutzbytes), das
+Schließen bei Fehlern und die Reihenfolge der Schreibvorgänge.
+Am physischen Gerät wurde ausschließlich gelesen.
+
 ## Datenweg und Trockenlauf
 
 Der [TypeScript-Adapter](../../src/infrastructure/rb-dmx1.ts) implementiert
@@ -52,7 +90,7 @@ prüfen zusätzlich alle 512 Kanäle mit synthetischen Werten.
 - Nutzungsbedingungen und Geräteanmeldung mit AlphaTheta klären. Der
   öffentliche Bericht beschreibt eine Anmeldung mit der Identität von
   rekordbox. ProDJ Beats implementiert diese Anmeldung nicht.
-- Autorisierte HID-Sitzung und explizite Zielauswahl in Connections ergänzen.
-  Erst nach erfolgreichem Öffnen das bisherige Ziel mit einem Null-Frame ablösen.
+- Einen für ProDJ Beats zugelassenen Anmeldeweg anbinden und die
+  Gerätebestätigung sowie das Umschalten am realen Aufbau prüfen.
 - Am DMX-Ausgang Kanalreihenfolge, Bildrate, Blackout, Trennen und
   Wiederanschließen mit dem NET-2 vergleichen.

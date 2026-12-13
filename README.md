@@ -163,7 +163,9 @@ validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
 XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
 keine Audiopegelmessung. **Connections → DMX-Ausgabe** erkennt den
 [Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) am Mac. `npm run rb-dmx1:check`
-prüft die DMX-Daten im Speicher. Die USB-Ausgabe ist noch offen.
+prüft die DMX-Daten im Speicher. **USB-Verbindung prüfen** liest die
+Anmeldeanfrage über node-hid. Die USB-Ausgabe ist bis zur Geräteanmeldung
+gesperrt. Eine Vorauswahl unter **Zielgerät** lässt die laufende Ausgabe aktiv.
 
 ### Lighting-Vorschau
 
@@ -706,7 +708,9 @@ Master-level knob position, audio meters and Beat FX settings are currently
 unavailable on the XDJ-XZ. On-air represents reported channel state, not a
 measurement of audio level. **Connections → DMX-Ausgabe** detects the
 [Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) on macOS. `npm run rb-dmx1:check`
-checks DMX data in memory. Physical USB output is still pending.
+checks DMX data in memory. **USB-Verbindung prüfen** reads the device
+request via node-hid. Choosing USB leaves the existing output active.
+Physical USB output requires a device authorization provider.
 
 ### Lighting preview
 

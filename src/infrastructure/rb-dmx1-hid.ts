@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import type { Device, HIDAsync } from 'node-hid';
 import { RbDmx1Adapter } from './rb-dmx1';
 
@@ -13,7 +14,8 @@ export function rbDmx1Paths(devices: Interface[]) {
 }
 
 async function nativeHandle(nonExclusive: boolean): Promise<NativeHandle> {
-  const { default: hid } = await import('node-hid');
+  // Astro closes its configuration module runner before the first HTTP request.
+  const hid: typeof import('node-hid') = createRequire(import.meta.url)('node-hid');
   const paths = rbDmx1Paths(await hid.devicesAsync(vendor, product));
   if (paths.length !== 1) throw new Error('Exactly one RB-DMX1 required');
   return hid.HIDAsync.open(paths[0]!, { nonExclusive });
@@ -64,15 +66,16 @@ export async function openRbDmx1(authorize: RbAuthorization, open = nativeHandle
   try {
     const request = await waitForRequest(handle);
     const deadline = AbortSignal.timeout(1500);
+    let authorizing = true;
     const channel: HidChannel = {
       async read(ms) {
         deadline.throwIfAborted();
-        if (closed || !Number.isInteger(ms) || ms < 1 || ms > 500) throw new Error('Invalid HID read');
+        if (!authorizing || closed || !Number.isInteger(ms) || ms < 1 || ms > 500) throw new Error('Invalid HID read');
         return handle.read(ms);
       },
       async write(report) {
         deadline.throwIfAborted();
-        if (report[1] !== 0xf0) throw new Error('Only authorization reports allowed');
+        if (!authorizing || report[1] !== 0xf0) throw new Error('Only authorization reports allowed');
         await write(report);
       }
     };
@@ -80,6 +83,7 @@ export async function openRbDmx1(authorize: RbAuthorization, open = nativeHandle
       authorize(channel, request, deadline),
       new Promise<false>(resolve => deadline.addEventListener('abort', () => resolve(false), { once: true }))
     ]);
+    authorizing = false;
     if (accepted !== true) throw new Error('RB-DMX1 authorization failed');
     return await RbDmx1Adapter.open({ write, close });
   } catch (error) {

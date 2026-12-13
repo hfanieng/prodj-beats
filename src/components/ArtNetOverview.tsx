@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { InputOverview } from '../application/input-status';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
@@ -45,6 +45,7 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     .map(port => port.universe))].map(universe => ({ address: node.address, universe,
       key: `${node.address}/${universe}`, name: node.name || node.address })));
   const [probe, setProbe] = useState('');
+  useEffect(() => { setProbe(''); }, [usb]);
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
   const choice = targetChoice || active;
@@ -134,10 +135,10 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     {inventory}
     <section class="usb-output" aria-labelledby="usb-heading">
       <h3 id="usb-heading">Pioneer DJ RB-DMX1 · USB</h3>
-      <p role="status">{overview && usb === undefined ? 'USB-Erkennung nach Serverneustart verfügbar'
+      <p role="status">{overview && overview.usbAuthorizationAvailable === undefined ? 'USB-Test nach Serverneustart verfügbar'
         : usb == null ? 'USB-Status ausstehend' : usb === 'unavailable' ? 'USB-Status nicht verfügbar'
         : usb === 0 ? 'Kein RB-DMX1 erkannt' : usb === 1 ? 'Am Mac erkannt' : `${usb} Geräte am Mac erkannt`}</p>
-      {usb === 1 && active !== 'rb-dmx1' && <>
+      {usb === 1 && overview?.usbAuthorizationAvailable !== undefined && active !== 'rb-dmx1' && <>
         <button type="button" disabled={pending} onClick={() => void checkUsb()}>USB-Verbindung prüfen</button>
         <p role="status">{probe}</p>
       </>}

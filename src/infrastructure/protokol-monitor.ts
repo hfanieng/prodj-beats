@@ -133,11 +133,15 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }
           if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
           if (command.type === 'rb-dmx1-check') {
-            if (checkingUsb || sink.status().transport === 'usb' && sink.status().state === 'sending') return 409;
+            const output = sink.status();
+            if (checkingUsb || (output.transport === 'usb' && output.state !== 'error')) return 409;
             checkingUsb = true;
             try { await probeRbDmx1(); return 204; }
-            catch { return 409; }
-            finally { checkingUsb = false; }
+            catch (error) {
+              const reason = error instanceof Error ? error.message.replace(/DevSrvsID:\d+/g, 'USB') : 'HID error';
+              server.config.logger.warn(`[RB-DMX1] ${reason}`);
+              return 409;
+            } finally { checkingUsb = false; }
           }
           if (command.type === 'rb-dmx1') {
             if (!authorize || checkingUsb) return 409;

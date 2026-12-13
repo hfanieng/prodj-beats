@@ -225,3 +225,43 @@ test('failed sends retain the last successful payload instead of publishing atte
   assert.equal(output.status().state, 'error');
   await output.close();
 });
+
+test('USB unavailable or authorization denied keeps Art-Net live without a blackout', async () => {
+  for (const openUsb of [undefined, async () => { throw new Error('denied'); }]) {
+    const h = harness();
+    const out = await LightingOutput.open(config, h.open, openUsb);
+    const frame = new Uint8Array(512).fill(77);
+    await out.send(0, frame);
+    assert.equal(await out.select('rb-dmx1'), false);
+    await out.send(0, frame);
+    assert.equal(out.status().transport, 'art-net');
+    assert.equal(out.status().state, 'sending');
+    assert.deepEqual(h.sent.map(s => s.data[0]), [77, 77, 77, 77]);
+    assert.deepEqual(h.closed, []);
+    await out.close();
+  }
+});
+
+test('switches from Art-Net to USB and back, preserving loopback and blacking out each old sink', async () => {
+  const h = harness();
+  const frames: Uint8Array[] = [];
+  let closed = 0;
+  const out = await LightingOutput.open(config, h.open, async () => ({
+    async send(_, frame) { frames.push(frame.slice()); }, async close() { closed++; }
+  }));
+  const frame = new Uint8Array(512).fill(51);
+  await out.send(0, frame);
+  assert.equal(await out.select('rb-dmx1'), true);
+  assert.equal(out.status().transport, 'usb');
+  assert.equal(out.status().address, null);
+  assert.equal(await out.select('rb-dmx1'), true);
+  await out.send(0, frame);
+  assert.equal(out.status().sentFrames, 1);
+  assert.equal(await out.select({ device: 'Node', address: '192.0.2.19', universe: 7, localAddress: '192.0.2.10' }), true);
+  await out.send(0, frame);
+  assert.deepEqual(frames, [frame, new Uint8Array(512)]);
+  assert.equal(closed, 1);
+  assert.deepEqual(h.sent.map(s => [s.universe, s.data[0]]), [[0, 51], [1, 51], [1, 0], [0, 51], [0, 51], [7, 51]]);
+  assert.equal(out.status().transport, 'art-net');
+  await out.close();
+});
