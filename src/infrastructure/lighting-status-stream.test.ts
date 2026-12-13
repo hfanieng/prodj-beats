@@ -1,3 +1,4 @@
+import { observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -85,4 +86,43 @@ test('sent-frame display uses exact quantized values without a second dimmer app
   assert.deepEqual(apeLabsSentPreviewRgb([0, 32768, 0, 0]), [0, 188, 0]);
   assert.deepEqual(apeLabsSentPreviewRgb([0, 0, 65535, 0]), [0, 0, 255]);
   assert.deepEqual(apeLabsSentPreviewRgb([0, 0, 0, 0]), [0, 0, 0]);
+});
+
+test('preview accepts complete snapshots on late join and rejects stale or mismatched patches', () => {
+  const frame = status.lastFrame!;
+  const late = outputPreview({ ...status, sentFrames: 65000, lastFrame: [...frame].reverse() });
+  assert.equal(late.source, 'sent');
+  assert.equal(late.values.size, 12);
+  assert.equal(outputPreview({ ...status, state: 'disabled' }).source, 'local');
+  assert.equal(outputPreview({ ...status, state: 'ready' }).source, 'waiting');
+  assert.equal(outputPreview({ ...status, state: 'error' }).source, 'missing');
+  assert.equal(outputPreview({ ...status, frameStale: true }).source, 'stale');
+  assert.equal(outputPreview({ ...status, lastFrame: null }).source, 'missing');
+  assert.equal(outputPreview({ ...status, lastFrame: [...frame.slice(1), frame[1]!] }).source, 'missing');
+  assert.equal(outputPreview({ ...status, lastFrame: [{ ...frame[0]!, id: 'B4' }, ...frame.slice(1)] }).source, 'missing');
+});
+
+test('preview expires without new sends, reconnects and cleans up its timer', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const updates: string[] = [];
+  let receive!: (value: LightingOutputStatus | null) => void;
+  let closed = false;
+  const stop = observePreview(callback => {
+    receive = callback;
+    return () => { closed = true; };
+  }, preview => updates.push(preview.source));
+  receive(status);
+  t.mock.timers.tick(previewTimeoutMs - 1);
+  receive({ ...status });
+  assert.deepEqual(updates, ['sent']);
+  t.mock.timers.tick(1);
+  receive(status);
+  assert.deepEqual(updates, ['sent', 'stale']);
+  receive({ ...status, lastSentMs: 200, sentFrames: 2 });
+  receive(null);
+  receive(status);
+  stop();
+  t.mock.timers.tick(previewTimeoutMs);
+  assert.deepEqual(updates, ['sent', 'stale', 'sent', 'missing', 'sent']);
+  assert.ok(closed);
 });

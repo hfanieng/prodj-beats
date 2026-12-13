@@ -37,6 +37,7 @@ export interface LightingOutputStatus {
   state: 'disabled' | 'ready' | 'sending' | 'error' | 'closed';
   sentFrames: number;
   lastSentMs: number | null;
+  frameStale?: boolean;
   error: string | null;
   /** Last successful transport payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;

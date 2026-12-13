@@ -161,14 +161,19 @@ enthält die Messungen und den Beschluss zur Umstellung.
 **Grenzen:** Andere Gerätemodelle sind durch die XDJ-XZ-Tests nicht automatisch
 validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
 XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
-keine Audiopegelmessung. **Connections → DMX-Ausgabe** erkennt den
-[Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) am Mac. `npm run rb-dmx1:check`
-prüft die DMX-Daten im Speicher. Der separate [USB-Anmeldetest](docs/rb-dmx1/README.md#anmeldung-und-testgrenze)
-mit eigener Kennung erhielt bislang keine Bestätigung. **Connections** liest automatisch die
-Anmeldeanfrage über node-hid. Die Paketzeile zeigt je Gerät Uhrzeit, Richtung
-und Typ des letzten beobachteten Pakets. Bei BLE zählt nur der Datenverkehr
-über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel. Die USB-Ausgabe ist bis zur Geräteanmeldung
-gesperrt. Eine Vorauswahl unter **Zielgerät** lässt die laufende Ausgabe aktiv.
+keine Audiopegelmessung.
+
+**Connections → DMX-Ausgabe** listet die per ArtPollReply gemeldeten
+Ausgangsuniversen je IP-Adresse in numerischer Reihenfolge. Gespiegelte
+Ausgänge mit identischem Universum erscheinen als ein Ziel. Die Vorauswahl
+lässt die laufende Ausgabe aktiv. Die Paketzeile zeigt je Gerät Uhrzeit,
+Richtung und Typ des letzten beobachteten Pakets. Bei BLE zählt nur der
+Datenverkehr über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel.
+
+Die Ausgabe über den [RB-DMX1](docs/rb-dmx1/README.md) ruht. Connections
+zeigt den USB-Status und den letzten Empfang einer HID-Anfrage an.
+Der automatische Lesetest sendet keine Daten. `npm run rb-dmx1:check` bleibt ein separater
+Test der DMX-Daten im Speicher.
 
 ### Lighting-Vorschau
 
@@ -190,7 +195,7 @@ Bei „Ausgabe deaktiviert“, beim Wechsel des Ziels und beim regulären Beende
 sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
 Netzwerkausfall oder abrupten Prozessabbruch ist der Empfang eines Blackouts
 nicht garantiert. Die GUI meldet den UDP-Sendestatus. Die Art-Net-Gerätesuche
-und die Browser-Vorschau bleiben unabhängig vom physischen Sender.
+bleibt auch bei deaktiviertem Sender verfügbar.
 
 #### DMX Control
 
@@ -241,8 +246,19 @@ und Helligkeit je Backtruss-Spot separat einstellbar.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
-Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
-gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
+
+**Art-Net · gesendet** zeigt für alle zwölf ApeCoins den letzten erfolgreich
+per UDP übergebenen Frame (DMX 1–96). Die Live-Ansicht übernimmt die vier
+16-Bit-Werte pro Spot anhand von ID und Startadresse direkt aus `lastFrame`.
+Masterdimmer, manuelle Werte und Blackout sind darin bereits berücksichtigt.
+Auch nach einem Reload startet die Anzeige mit dem aktuellen Senderstand.
+Die Werte bestätigen weder den Empfang am Node noch die Lichtfarbe vor Ort.
+
+Bei einem Verbindungsfehler, einem abweichenden Patch oder einer Sekunde ohne
+neuen Frame erlischt die Vorschau mit einem Statushinweis. Das sendet keinen
+Blackout. Bei deaktivierter Hardware erscheint **Lokale Vorschau**.
+**Replay** verwendet immer die lokale Demo. Track und Song-Energie folgen
+der im Tab gewählten Quelle.
 Der gemeinsame Senderstatus zeigt den Ausgabemodus, die konfigurierte
 Automatikquelle und einen aktiven Blackout.
 
@@ -709,14 +725,18 @@ documents the measurements and the decision to switch.
 **Limitations:** XDJ-XZ testing does not validate other hardware models.
 Master-level knob position, audio meters and Beat FX settings are currently
 unavailable on the XDJ-XZ. On-air represents reported channel state, not a
-measurement of audio level. **Connections → DMX-Ausgabe** detects the
-[Pioneer DJ RB-DMX1](docs/rb-dmx1/README.md) on macOS. `npm run rb-dmx1:check`
-checks DMX data in memory. The separate [USB identification test](docs/rb-dmx1/README.md#anmeldung-und-testgrenze)
-has not received confirmation for the ProDJ Beats identity. **Connections** automatically reads the device
-request via node-hid. Each device shows the time, direction and type of the
+measurement of audio level.
+
+**Connections → DMX-Ausgabe** lists output universes reported via
+ArtPollReply in numeric order per IP address. Mirrored outputs sharing a
+universe appear as one target. Selecting a candidate leaves the active
+output unchanged. Each device shows the time, direction and type of the
 last observed packet. BLE traffic is visible only through Ape Lights.
-Sending a packet does not confirm delivery. Choosing USB leaves the existing output active.
-Physical USB output requires a device authorization provider.
+Sending a packet does not confirm delivery.
+
+Output via the [RB-DMX1](docs/rb-dmx1/README.md) is on hold. Connections
+shows USB status and the latest HID request. The automatic check is read-only. `npm run rb-dmx1:check` remains a
+separate in-memory DMX test.
 
 ### Lighting preview
 
@@ -733,8 +753,7 @@ fixtures use the RGBW 16-bit setup and start addresses documented below.
 Disabling output, switching destinations and orderly shutdown send a zero
 frame to the previous destination. Network failures and abrupt exits can
 prevent the fixture from receiving blackout. The GUI reports UDP send
-status. Discovery and browser previews operate independently of hardware
-output.
+status. Discovery remains available when hardware output is disabled.
 
 #### DMX Control
 
@@ -781,8 +800,17 @@ The Lighting view fills the main content area. Both trusses share the extra
 height between their light previews and fit on one screen at 1920 × 1080.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
-Spot colours show the software preview for the selected source. Use Protokol
-or another Art-Net app to check transmitted channels. The shared sender status
+
+**Art-Net · gesendet** displays the last frame successfully submitted to UDP
+for all twelve ApeCoins (DMX 1–96). Live view uses the four 16-bit values per
+spot from `lastFrame`, matched by ID and start address, including manual levels,
+master dimming and blackout. Reloading starts with the latest sender snapshot.
+These values do not confirm reception or physical colour.
+
+A disconnect, patch mismatch or one second without a fresh frame clears the
+preview with a status message and sends no blackout. Disabled output uses
+the local preview. Replay always uses its own simulation. Track and energy
+follow the source selected in the tab. The shared sender status
 shows the output mode, the configured automatic source and an active blackout.
 
 For Pro DJ Link, the “Song-Energie” meter below the spots follows the tempo master's track

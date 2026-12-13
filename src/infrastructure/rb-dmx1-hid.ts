@@ -40,6 +40,7 @@ export async function probeRbDmx1(open = nativeHandle) {
 }
 
 export interface HidChannel {
+  keepAlive(): Promise<void>;
   read(timeoutMs: number): Promise<Buffer | undefined>;
   write(report: Uint8Array): Promise<void>;
 }
@@ -78,6 +79,12 @@ async function authorizeSession(authorize: RbAuthorization, open: typeof nativeH
     const deadline = AbortSignal.timeout(1500);
     let authorizing = true;
     const channel: HidChannel = {
+      async keepAlive() {
+        deadline.throwIfAborted();
+        if (!authorizing || closed) throw new Error('Authorization ended');
+        // An idle HID report has no format byte. It is not a DMX frame.
+        await write(new Uint8Array(64));
+      },
       async read(ms) {
         deadline.throwIfAborted();
         if (!authorizing || closed || !Number.isInteger(ms) || ms < 1 || ms > 500) throw new Error('Invalid HID read');

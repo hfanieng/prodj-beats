@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connectionCommandSchema } from '../domain/connection-command';
-import { identifyProDjBeats } from './rb-dmx1-login';
+import { comparePioneerVendor, identifyProDjBeats } from './rb-dmx1-login';
 import { checkRbAuthorization, openRbDmx1, probeRbDmx1, rbDmx1Paths } from './rb-dmx1-hid';
 
 const request = Buffer.alloc(64);
@@ -102,11 +102,28 @@ test('our identity alone never enables output, even when the interface responds'
   reply[6] = 0x13;
   const f = fixture([request, reply]);
   await assert.rejects(checkRbAuthorization(identifyProDjBeats, f.open), /Anmeldenachweis/);
-  assert.equal(f.writes.length, 1);
-  const report = f.writes[0]!;
+  assert.equal(f.writes.length, 2);
+  assert.deepEqual(f.writes[0], Buffer.alloc(65));
+  const report = f.writes[1]!;
   assert.equal(report.length, 65);
   assert.equal(report[2], 0xf0);
   assert.equal(report[7], 0x12);
-  assert.ok(report.includes('ProDJ Beats'));
+  assert.equal(report.subarray(11, 18).toString(), 'solarcs');
+  assert.equal(report.subarray(20, 31).toString(), 'ProDJ Beats');
+  assert.equal(report[8], 42);
+  assert.ok(report.subarray(33, 49).every(value => value < 16));
+  assert.equal(f.closes(), 1);
+});
+
+test('vendor comparison retains ProDJ Beats and stops before DMX configuration', async () => {
+  const reply = Buffer.from(request);
+  reply[6] = 0x13;
+  const f = fixture([request, reply]);
+  await assert.rejects(checkRbAuthorization(comparePioneerVendor, f.open), /Anmeldenachweis/);
+  assert.deepEqual(f.writes.map(bytes => bytes[2]), [0, 0xf0]);
+  const report = f.writes[1]!;
+  assert.equal(report[8], 44);
+  assert.equal(report.subarray(11, 20).toString(), 'PioneerDJ');
+  assert.equal(report.subarray(22, 33).toString(), 'ProDJ Beats');
   assert.equal(f.closes(), 1);
 });

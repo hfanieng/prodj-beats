@@ -11,7 +11,7 @@ const statusSchema = z.object({
   device: z.string(), address: z.string().nullable(), universe: z.number().int().min(0).max(32767),
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
-  lastFrame: sentFrame,
+  lastFrame: sentFrame, frameStale: z.boolean().optional(),
   dmx: z.object({ control: dmxControlSchema, loopback: z.object({ lastFrame: sentFrame, failed: z.boolean() }) }).optional(),
   djayInput: z.object({
     deckLevelsDb: z.array(z.number().nullable()).length(4),

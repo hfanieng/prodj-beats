@@ -19,8 +19,10 @@ import { ConnectionsProbe } from './connections-probe';
 import { openRbDmx1, probeRbDmx1, type RbAuthorization } from './rb-dmx1-hid';
 import { readRbDmx1 } from './rb-dmx1';
 import { readApeConnect } from './ape-connect';
+import { artNetTargets } from '../domain/art-net-discovery';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
+import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { liveInputConfig } from '../domain/live-input';
@@ -92,10 +94,15 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       server.httpServer?.once('close', () => cache?.close());
       const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined);
       const control = new DmxControl();
-      const lightingStatus = (now = Date.now()) => ({
-        ...sink.status(), dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
-        djayInput: source.lightingInput(now)
-      });
+      const lightingStatus = () => {
+        const output = sink.status();
+        const now = Date.now();
+        return {
+          ...output, frameStale: output.lastSentMs !== null && now - output.lastSentMs >= previewTimeoutMs,
+          dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
+          djayInput: source.lightingInput(now)
+        };
+      };
       server.middlewares.use('/api/lighting-output', (request, response) => {
         const path = request.url?.split('?')[0];
         if (path === '/control') { void handleDmxControl(request, response, control); return; }
@@ -144,12 +151,14 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
           if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
           const scan = discovery?.status(Date.now());
-          const node = scan?.state === 'complete' ? scan.nodes.find(device => device.address === command.address) : undefined;
-          if (!node?.ports.some(port => port.direction === 'output' && port.universe === command.universe)) return 404;
+          if (scan?.state !== 'complete') return 404;
+          const node = artNetTargets(scan.nodes).find(target =>
+            target.address === command.address && target.universe === command.universe);
+          if (!node) return 404;
           const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
           const iface = interfaceForPeer(node.address, candidates);
           if (!iface) return 409;
-          const device = node.name || node.address;
+          const device = node.name;
           if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
           server.config.logger.info(`[Art-Net] Ausgabe · ${device} · ${node.address} · Universum ${command.universe}`);
           return 204;
@@ -224,7 +233,6 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }
           nextOverview = now + 250;
         }
-        stream.publish(lightingStatus(now));
         void monitor?.tick().catch(error => {
           const errors = error instanceof AggregateError ? error.errors : [error];
           for (const failure of errors) {
@@ -233,6 +241,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             reported.add(message);
             server.config.logger.error(message);
           }
+        }).finally(() => {
+          // Publish the completed send without waiting for the next 30 Hz tick.
+          if (stream.hasClients) stream.publish(lightingStatus());
         });
       }, 1000 / 30);
       server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');

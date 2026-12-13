@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { PacketLine } from './PacketLine';
 import { latestOutputPacket, type InputOverview } from '../application/input-status';
+import { artNetTargets } from '../domain/art-net-discovery';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
 
@@ -42,9 +43,8 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const scan = overview?.discovery;
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
-  const targets = nodes.flatMap(node => [...new Set(node.ports.filter(port => port.direction === 'output')
-    .map(port => port.universe))].map(universe => ({ address: node.address, universe,
-      key: `${node.address}/${universe}`, name: node.name || node.address })));
+  const targets = artNetTargets(nodes);
+  const showUsbTarget = overview?.usbAuthorizationAvailable || target?.transport === 'usb';
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
   const choice = targetChoice || active;
@@ -92,8 +92,10 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
         {targets.map(item => <option key={item.key} value={item.key}>
           Art-Net · {item.name} · {item.address} · Universum {item.universe}
         </option>)}
-        <option value="rb-dmx1">USB · Pioneer DJ RB-DMX1</option>
+        {showUsbTarget && <option value="rb-dmx1">USB · Pioneer DJ RB-DMX1</option>}
       </select>
+      {scan?.state === 'complete' && !targets.length && !showUsbTarget && !active &&
+        <p>Kein Art-Net-Ausgang gemeldet. Ausgangsmodus und Universum am Gerät prüfen.</p>}
       {wantsUsb && !canEnable && <p>{usb !== 1 ? 'Genau einen RB-DMX1 anschließen.'
         : 'USB-Ausgabe erfordert eine autorisierte Geräteanmeldung.'}</p>}
       {active && choice !== active && <button type="button" disabled={pending || !canEnable}
@@ -128,11 +130,17 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     {inventory}
     <section class="usb-output" aria-labelledby="usb-heading">
       <h3 id="usb-heading">Pioneer DJ RB-DMX1 · USB</h3>
-      <p role="status">{overview && overview.usbAuthorizationAvailable === undefined ? 'USB-Test nach Serverneustart verfügbar'
-        : usb == null ? 'USB-Status ausstehend' : usb === 'unavailable' ? 'USB-Status nicht verfügbar'
-        : usb === 0 ? 'Kein RB-DMX1 erkannt' : usb === 1 ? 'Am Mac erkannt' : `${usb} Geräte am Mac erkannt`}</p>
-      {usb === 1 && <PacketLine packet={latestOutputPacket(overview?.usbPacketAt, 'HID-Anfrage',
-        target?.transport === 'usb' ? target.lastSentMs : null)} />}
+      <p role="status">{usb == null ? 'USB-Status ausstehend' : usb === 'unavailable' ? 'USB-Status nicht verfügbar'
+        : usb === 0 ? 'Kein RB-DMX1 erkannt' : usb === 1 ? 'Am Mac erkannt' : `${usb} Geräte am Mac erkannt`}
+        {usb === 1 && !showUsbTarget && ' · USB-Ausgabe gesperrt'}</p>
+      {usb === 1 && <>
+        {overview?.usbPacketAt != null
+          ? <PacketLine packet={{ at: overview.usbPacketAt, direction: 'rx', kind: 'HID-Anfrage · 64 Byte' }} />
+          : <small class="packet-line">Empfangen · keine HID-Anfrage beobachtet</small>}
+        {target?.transport === 'usb' && target.lastSentMs != null
+          ? <PacketLine packet={{ at: target.lastSentMs, direction: 'tx', kind: 'DMX · 512 Kanäle' }} />
+          : <small class="packet-line">Gesendet · keine USB-DMX-Frames</small>}
+      </>}
     </section>
   </section>;
 }

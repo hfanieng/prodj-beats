@@ -1,3 +1,5 @@
+import { observePreview, outputPreview } from '../application/lighting-preview';
+import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 import { useEffect, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
 import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
@@ -47,7 +49,7 @@ function SpotLens({ address, levels }: { address: number; levels: readonly numbe
 function LightingSpot({ id, startAddress, values, showId = true }: { id: string; startAddress: number; values: Rgbw16; showId?: boolean }) {
   const { center, levels } = apeLabsSpotPreview(values);
   return (
-    <div class="lighting-spot" data-spot={id} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
+    <div class="lighting-spot" data-spot={id} data-rgbw={values.join(',')} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
       style={{ '--spot-color': `rgb(${center.join(',')})` }}>
       <SpotLens address={startAddress} levels={levels} />
       <span class={showId ? undefined : 'sr-only'}>
@@ -81,6 +83,15 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
   );
 }
 
+function useOutputPreview(live: boolean) {
+  const [preview, setPreview] = useState(() => outputPreview(undefined));
+  useEffect(() => {
+    if (!live) return;
+    return observePreview(observeLightingOutput, setPreview);
+  }, [live]);
+  return preview;
+}
+
 export default function LightingPreview({ lighting, eventMs, timeScale, running, selection }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null }) {
   const [time, setTime] = useState(eventMs);
   useEffect(() => {
@@ -93,13 +104,21 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     return () => cancelAnimationFrame(frame);
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
-  const rendered = lighting && lightingFrame(lighting, now);
-  const valuesById = new Map(rendered?.spots.map(spot => [spot.id, apeLabsPreviewValues(spot)]));
+  const live = import.meta.env.DEV && selection !== 'replay';
+  const output = useOutputPreview(live);
+  const local = !live || output.source === 'local';
+  const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
+  const rendered = local && lighting ? lightingFrame(lighting, now) : undefined;
+  const valuesById = !local && output.source === 'sent' ? output.values
+    : new Map(rendered?.spots.map(spot => [spot.id, apeLabsPreviewValues(spot)]));
   return (
-    <section class="deck-card lighting-panel" aria-labelledby="lighting-heading">
+    <section class="deck-card lighting-panel" data-preview={live ? output.source : selection === 'replay' ? 'replay' : 'local'} aria-labelledby="lighting-heading">
       <h2 id="lighting-heading" class="sr-only">Lichtvorschau</h2>
       <section aria-labelledby="lighting-front-heading">
-        <h3 id="lighting-front-heading" class="lighting-truss-heading">Front Truss</h3>
+        <div class="lighting-preview-heading">
+          <h3 id="lighting-front-heading" class="lighting-truss-heading">Front Truss</h3>
+          <span role="status">{label}</span>
+        </div>
         <div class="lighting-rig">
           {Object.entries({ L: 'Left', R: 'Right' }).map(([prefix, side]) => (
             <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>

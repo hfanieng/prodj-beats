@@ -4,11 +4,15 @@ Stand 13.12.2026 · [Issue #9](https://github.com/hfanieng/prodj-beats/issues/9)
 
 ## Status
 
-Unter **Connections → DMX-Ausgabe** zeigt ProDJ Beats an, wie viele RB-DMX1
-am Mac erkannt wurden. Die Abfrage läuft nur mit geöffneter Connections-Ansicht
-alle fünf Sekunden. Der Lesetest öffnet das Gerät kurz ohne Schreibzugriff. Art-Net bleibt der physische
-Ausgabeweg. Die Erkennung sagt nichts darüber aus, ob eine andere App das
-Interface belegt oder ob es bereits DMX-Daten annimmt.
+Die USB-Entwicklung ruht. Issue #9 konzentriert sich auf Art-Net.
+In der Standardkonfiguration zeigt **Connections → DMX-Ausgabe** den
+RB-DMX1 als USB-Gerät an. Als Ausgabeziel bleibt er gesperrt. Die
+CLI-Diagnose bleibt separat.
+
+**USB-Empfang bestätigt, Gerätefreigabe offen.** Am RB-DMX1 wurde einmal
+die Zwischenantwort `ResponseA` beobachtet. Eine vollständige Anmeldung
+bis `AuthEnd` und die physische DMX-Ausgabe über USB sind ungeprüft.
+Art-Net bleibt der physische Ausgabeweg.
 
 Am Mac wurde ein USB-HID-Gerät mit folgenden Merkmalen beobachtet.
 
@@ -26,9 +30,11 @@ per `hidutil` den USB-Bestand. Bei genau einem RB-DMX1 und inaktiver USB-Ausgabe
 öffnet er das Gerät automatisch für höchstens 1,2 Sekunden
 Lesezeit über [node-hid](https://github.com/node-hid/node-hid) 3.4.0 im
 nicht exklusiven Modus. Der Test ignoriert Leermeldungen, prüft die initiale
-Anmeldeanfrage und schließt das Gerät ohne Schreibvorgang. Die Paketzeile
-zeigt den Zeitpunkt der empfangenen HID-Anfrage. Bei aktiver USB-Ausgabe
-entfällt der Lesetest. Dann zählt der letzte vollständig geschriebene DMX-Frame.
+Anmeldeanfrage und schließt das Gerät ohne Schreibvorgang. Die Empfangszeile
+zeigt Uhrzeit und Größe der erkannten HID-Anfrage (64 Byte). Die Sendezeile
+berücksichtigt nur vollständig über USB geschriebene DMX-Frames. Art-Net
+und separate CLI-Versuche zählen hier nicht. Bei aktiver USB-Ausgabe entfällt
+der Lesetest.
 
 Auf dem Mac lieferte dasselbe Gerät zwei Einträge mit Usage 1 und 2 und
 identischem Pfad. Der [HID-Zugriff](../../src/infrastructure/rb-dmx1-hid.ts)
@@ -36,8 +42,8 @@ verwendet Usage 1. In einem 1,5-s-Lesetest kamen 15 Anmeldeanfragen und
 16 leere Reports an. Eine erfolgreiche Anmeldung ist damit noch nicht belegt.
 
 Unter **Zielgerät** lässt sich USB neben einem Art-Net-Ziel vorauswählen.
-Die Vorauswahl verändert den aktiven Ausgang nicht. Ohne angeschlossenen
-Autorisierungsanbieter bleibt die USB-Freigabe gesperrt. Eine vorhandene
+Die Vorauswahl verändert den aktiven Ausgang nicht. Ohne
+Autorisierungsanbieter bleibt das USB-Ziel ausgeblendet. Eine vorhandene
 Art-Net-Verbindung kann über **DMX Control · Art-Net** deaktiviert werden.
 
 Für einen Wechsel öffnet der Sender zuerst den neuen Ausgang. Scheitert
@@ -57,25 +63,49 @@ Die [Tests](../../src/infrastructure/rb-dmx1-hid.test.ts) verwenden
 synthetische Antworten im Speicher. Sie prüfen insbesondere die gesonderte
 Report-ID von `node-hid` (65 Bytes am API-Aufruf für 64 Nutzbytes), das
 Schließen bei Fehlern und die Reihenfolge der Schreibvorgänge.
-### Hardwaretest mit eigener Kennung am 13.12.2026
 
-Im Projektverzeichnis bei deaktivierter USB-Ausgabe und beendetem rekordbox:
+### Kennungsvergleich am RB-DMX1 am 13.12.2026
+
+Beim Test am Mac war rekordbox beendet und die physische Ausgabe deaktiviert.
+Der RB-DMX1 meldete sich mit `AuthReq` (0x11). Auf die erste Client-Nachricht
+`ChallengeA` (0x12) beobachteten wir je nach Kennung folgende Reaktion.
+
+| Herstellerfeld | Softwarefeld | Beobachtung am Gerät |
+| --- | --- | --- |
+| `solarcs` | `ProDJ Beats` | Erneutes `AuthReq`, mit und ohne Keepalive |
+| `PioneerDJ` | `ProDJ Beats` | Erneutes `AuthReq` trotz Keepalive |
+| `PioneerDJ` | `rekordbox` | Erste nichtleere Antwort war `ResponseA` (0x13). Test sofort beendet und HID-Verbindung geschlossen. |
+
+Die dritte Kombination entspricht den festen Feldern der
+[Swift-Referenz, Stand 1b7c8bc](https://github.com/brogrammerMW/pioneer-rb-dmx1-controller/blob/1b7c8bc301fa1174e18fa4519649e482cbb107ad/LightControl/Sources/LightControl/RBDMX1.swift#L23-L24).
+Sie wurde einmalig außerhalb der regulären App getestet. Der Vergleich
+spricht dafür, dass das Softwarefeld die Antwort beeinflusst. Welche
+Felder oder Feldlängen die Firmware prüft, bleibt offen.
+
+**Testgrenze.** Im letzten Versuch wurde nur der Nachrichtentyp erkannt.
+Der Client hat keinen Nachweis (`ResponseE`) gesendet und keine
+Abschlussbestätigung (`AuthEnd`) geprüft. In keinem Anmeldeversuch wurden
+DMX-Timing, Lichtwerte oder ein Blackout an das Gerät gesendet.
+
+### Diagnose mit der Softwarekennung ProDJ Beats
+
+Die [CLI](../../scripts/check-rb-login.ts) unterstützt die ersten beiden
+Kombinationen. Im Projektverzeichnis bei deaktivierter USB-Ausgabe und
+beendetem rekordbox ausführen. Der erste Aufruf verwendet `solarcs`, der
+zweite `PioneerDJ`.
 
 ```sh
 node --import tsx scripts/check-rb-login.ts
+node --import tsx scripts/check-rb-login.ts --pioneer-vendor
 ```
 
 Der [Diagnosetest](../../src/infrastructure/rb-dmx1-login.ts) öffnet genau
 ein Gerät exklusiv, wartet auf dessen Anfrage und sendet einmal die Kennung
-`solarcs` / `ProDJ Beats` mit einem Zufallswert. Er beobachtet eine Sekunde
-lang die Antwort und schließt das Gerät ohne Timing, DMX oder Blackout.
-Dieser erste Anmeldeschritt kann keine Freigabe erteilen. Der Test endet
-ohne bestätigte Anmeldung mit Exitcode 1.
-
-Am RB-DMX1 folgten weitere Anmeldeanfragen. Eine Antwort auf die Kennung
-oder eine Bestätigung blieb aus. Die Ursache ist offen. Anschließend zeigte
-Connections wieder aktualisierte HID-Zeitstempel. Der Test läuft ausschließlich
-per CLI und ist vom automatischen Lesetest unabhängig.
+mit einem Zufallswert. Vor der Kennung und danach alle 400 ms sendet er
+einen leeren HID-Report als Keepalive. Er beobachtet die Antwort bis zu
+einer Sekunde lang und schließt das Gerät. Auch bei einer Zwischenantwort
+endet die Diagnose mit Exitcode 1, da sie keine Freigabe erteilen kann.
+Der automatische Lesetest in Connections bleibt davon unabhängig.
 
 ## Datenweg und Trockenlauf
 

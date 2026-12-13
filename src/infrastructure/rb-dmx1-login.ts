@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import type { RbAuthorization } from './rb-dmx1-hid';
+import type { HidChannel, RbAuthorization } from './rb-dmx1-hid';
 
 // Only identify this application. No third-party credentials or output settings.
-function introduction() {
+type Vendor = 'solarcs' | 'PioneerDJ';
+
+function introduction(vendor: Vendor) {
   const report = Buffer.alloc(64);
   const nonce = [...randomBytes(8)].flatMap(byte => [byte >>> 4, byte & 15]);
-  const fields = [Buffer.from('solarcs'), Buffer.from('ProDJ Beats'), nonce];
+  const fields = [Buffer.from(vendor), Buffer.from('ProDJ Beats'), nonce];
   report.set([0, 0xf0, 1, 0, 1, 0, 0x12]);
   let offset = 8;
   for (const [index, field] of fields.entries()) {
@@ -17,13 +19,22 @@ function introduction() {
 }
 
 // Diagnostic only. Neither a challenge nor silence is permission to send DMX.
-export const identifyProDjBeats: RbAuthorization = async (channel, _request, signal) => {
-  await channel.write(introduction());
+export const identifyProDjBeats: RbAuthorization = (channel, _, signal) => identify('solarcs', channel, signal);
+export const comparePioneerVendor: RbAuthorization = (channel, _, signal) => identify('PioneerDJ', channel, signal);
+
+async function identify(vendor: Vendor, channel: HidChannel, signal: AbortSignal): Promise<never> {
+  await channel.keepAlive();
+  let nextIdle = performance.now() + 400;
+  await channel.write(introduction(vendor));
   const end = performance.now() + 1000;
   let repeated = false;
   while (performance.now() < end) {
     signal.throwIfAborted();
-    const response = await channel.read(100);
+    if (performance.now() >= nextIdle) {
+      await channel.keepAlive();
+      nextIdle = performance.now() + 400;
+    }
+    const response = await channel.read(Math.max(1, Math.min(100, Math.ceil(nextIdle - performance.now()))));
     if (!response || response.length !== 64 || response[0] !== 0 || response[1] !== 0xf0 ||
         response.readUInt16LE(2) !== 1 || response.readUInt16LE(4) !== 1 ||
         response[7] < 2 || response[7] > 58) continue;
@@ -32,4 +43,4 @@ export const identifyProDjBeats: RbAuthorization = async (channel, _request, sig
     else throw new Error('Unerwartete Antwort auf die Client-Kennung. Keine bestätigte Anmeldung.');
   }
   throw new Error(repeated ? 'Erneute Anmeldeanfrage statt Bestätigung.' : 'Keine Antwort auf die Client-Kennung.');
-};
+}
