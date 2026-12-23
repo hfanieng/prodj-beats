@@ -6,6 +6,7 @@ export interface ArtNetPort {
 }
 
 export interface ArtNetNode {
+  mac?: string;
   address: string;
   receivedAt: number;
   name: string;

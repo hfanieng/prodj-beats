@@ -7,12 +7,13 @@ import type { DiagnosticsEvent, ProDjLinkEvent } from '../src/domain/events';
 import { ProdjMixerOnAir } from '../src/infrastructure/prodj-mixer-on-air';
 import { decodeProdjBeat, ProdjDeckEvents } from '../src/infrastructure/prodj-deck-events';
 import { loadProdjTrackAssets } from '../src/infrastructure/prodj-track-assets';
+import { playerInterface, virtualPlayerId, xdjMac } from '../src/infrastructure/prodj-interface';
 import { interfaceForPeer, localIPv4 } from '../src/infrastructure/local-ipv4';
 import { handleJsonCommand } from '../src/infrastructure/dmx-control-api';
 import { connectionCommandSchema } from '../src/domain/connection-command';
 
 const interfaceOverride = process.env.PRODJ_LINK_INTERFACE?.trim();
-const virtualPlayer = 3;
+const virtualPlayer = virtualPlayerId(process.env.PRODJ_LINK_PLAYER);
 const xdjs = [1, 2, 33];
 
 async function receive() {
@@ -114,7 +115,8 @@ async function receive() {
 
     const onDevice = (device: Device, active: boolean) => {
       if (xdjs.includes(device.id) && /XDJ-XZ/i.test(device.name)) {
-        state.device({ player: device.id, name: device.name, address: device.ip.address, active }, Date.now());
+        state.device({ player: device.id, name: device.name, address: device.ip.address,
+          mac: xdjMac(device.id, device.macAddr), active }, Date.now());
       }
     };
     network.deviceManager.on('connected', device => onDevice(device, true));
@@ -145,7 +147,10 @@ async function receive() {
       }
       try {
         selectedAddress = mixer.ip.address;
-        network.configure({ iface: selectedInterface.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
+        const adapter = playerInterface(selectedInterface.name, selectedInterface.info, process.env.PRODJ_LINK_MAC);
+        console.info(`[Pro DJ Link] ${selectedInterface.name} · player MAC: ${adapter.source}`);
+        const seen = new Set<number>();
+        network.configure({ iface: adapter.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
           connectMethod: 'active', fullStartup: true });
         network.connect();
         network.statusEmitter?.on('status', status => {
@@ -154,8 +159,15 @@ async function receive() {
             const now = Date.now();
             state.received(status.deviceId, 'Status', now);
             decks.status(status, now);
+            if (!seen.has(status.deviceId)) {
+              seen.add(status.deviceId);
+              console.info(`[Pro DJ Link] First deck status · player ${status.deviceId}`);
+            }
           }
         });
+        setTimeout(() => {
+          if (!signal.aborted && !seen.size) console.warn('[Pro DJ Link] No decoded deck status after 15s (UDP 50002).');
+        }, 15000).unref();
         console.info(`[Pro DJ Link] XDJ-XZ connected as virtual player ${virtualPlayer}.`);
       } catch (error) {
         fail(error instanceof Error ? error : new Error(String(error)));

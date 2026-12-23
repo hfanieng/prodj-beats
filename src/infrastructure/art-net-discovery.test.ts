@@ -88,3 +88,12 @@ test('missing configuration and unavailable adapter remain distinct from an empt
   assert.equal(status('').state, 'unconfigured');
   assert.equal(status('127.0.0.1').state, 'unavailable');
 });
+
+test('ArtPollReply MAC survives grouping when only one binding supplies it', () => {
+  const inventory = new ArtNetInventory();
+  const packet = reply(2);
+  packet.set([2, 0xab, 0xcd, 0, 0, 1], 201);
+  inventory.accept(reply(1));
+  inventory.accept(packet);
+  assert.equal(inventory.nodes()[0]?.mac, '02:AB:CD:00:00:01');
+});

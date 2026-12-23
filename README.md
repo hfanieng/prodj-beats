@@ -116,6 +116,22 @@ Mixer-Statusdaten und Masterübergaben bleiben für diesen Empfänger unbekannt.
 Der [Prüfstand in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
 enthält die Messungen und den Beschluss zur Umstellung.
 
+Der Empfänger verwendet standardmäßig **Player 5**. Für einen Vergleich mit
+Player 3 starte mit `PRODJ_LINK_PLAYER=3 npm run dev`. Die Bibliothek ändert
+dabei auch die Anmeldepakete. Ein belegter Player ist nicht verfügbar.
+
+Wenn Node die lokale MAC-Adresse maskiert, liest der Empfänger unter macOS
+beim Verbinden einmalig die Adresse des gewählten Ethernet-Adapters mit
+`ifconfig` aus. Die Meldung `player MAC: ifconfig` bestätigt das. Eine explizite
+Angabe über `PRODJ_LINK_MAC` im Format `Interface=MAC` hat Vorrang.
+Bei `placeholder` ist weiterhin eine Ersatzadresse im Einsatz. Ohne Deckstatus
+erscheint nach 15 Sekunden eine Warnung.
+
+Das Vite-Log zeigt für Pro DJ Link und Art-Net zuerst den Gerätenamen,
+dann die MAC-Adresse (wenn bekannt), die IP und die Geräte-IDs bzw. Ports.
+Die XDJ-XZ-MAC stammt aus der Ankündigung von Player 1. Player 2 und Mixer 33 melden eigene logische Adressen.
+Der aktuelle Tempo-Master spielt für diese Zuordnung keine Rolle.
+
 #### Entwicklungsstand · 14. November 2026
 
 - **Musikalische Übergänge:** Bei bekannter, direkt anschließender Phrase wird
@@ -414,6 +430,25 @@ auf alle vier Farbwerte angewendet; es gibt keinen eigenen Dimmerkanal.
 Das Profil ist eine getestete Datenumrechnung ohne Patch oder Gerätekonfiguration.
 DMX-Modus und Adressen werden später manuell eingestellt;
 Standalone-Einstellungen, Presets, Gruppen und Pairing bleiben unberührt.
+
+### Twinkly-Fanning über Pro DJ Link
+
+Voraussetzung sind die benachbarten Checkouts `prodj-beats` und
+`twinkly-lights` mit `src/live.ts`. Wähle bei laufendem Dev-Server den
+XDJ-XZ in Connections. Starte im zweiten Terminal in `prodj-beats`
+mit der tatsächlichen IPv4-Adresse der TWI190GOP (Firmware 2.8.3):
+
+```sh
+npm run twinkly -- 192.0.2.1
+```
+
+Classic, Smooth und Cascade wechseln alle 36 Beats. Bei bekannter
+Trackposition folgen sie auch Sprüngen. Sonst zählen nur empfangene
+Impulse. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
+Das Gerät bleibt bis zum ersten Beat im bisherigen Modus. Danach wird es
+bei Pause, unklarer Quelle, manueller DMX-Steuerung oder Blackout dunkel.
+Der DMX-Master regelt die Helligkeit. Ctrl+C stellt den vorherigen
+Betriebsmodus wieder her. Keine parallele Anmeldung an der Kette starten.
 
 ### Lokales Art-Net-Monitoring mit Protokol
 
@@ -734,6 +769,17 @@ Output via the [RB-DMX1](docs/rb-dmx1/README.md) is on hold. Connections
 shows USB status and the latest HID request. The automatic check is read-only. `npm run rb-dmx1:check` remains a
 separate in-memory DMX test.
 
+### XDJ-XZ status diagnostics
+
+Player 5 is the default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
+When Node masks the local MAC on macOS, the receiver reads the selected
+Ethernet adapter once with `ifconfig` at connection time. An explicit
+`PRODJ_LINK_MAC` value (`interface=MAC`) takes precedence. The receiver
+logs the address source and warns after 15 seconds without deck status.
+Vite lists Pro DJ Link and Art-Net devices by name, MAC (if known), IP and
+device IDs or ports. Player 1 announces the XDJ-XZ MAC.
+Deck 2 and mixer 33 advertise logical addresses.
+
 ### Lighting preview
 
 The right side of the Lighting footer shows the selected Art-Net target
@@ -956,6 +1002,18 @@ there is no separate dimmer channel. This is a tested data conversion with no pa
 or device configuration. DMX mode and addresses will
 be configured manually later; standalone settings, presets, groups and pairing
 remain untouched.
+
+### Twinkly fans over Pro DJ Link
+
+Keep a sibling `twinkly-lights` checkout with `src/live.ts`. Select the
+XDJ-XZ in Connections, then in a second terminal in `prodj-beats` run
+`npm run twinkly -- 192.0.2.1` with the actual TWI190GOP IPv4 address
+(firmware 2.8.3). The foreground client waits for live beats, then switches
+between Classic, Smooth and Cascade every 36 beats. It follows absolute
+positions when known and counts received pulses otherwise. Without a
+master only a single active deck can drive playback. The client follows
+DMX master gain and goes dark on pause, missing or ambiguous beats, manual
+mode or blackout. Ctrl+C restores the previous mode. Avoid competing logins.
 
 ### Local Art-Net monitoring with Protokol
 

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ProDjLinkSession } from './session';
+import { TwinklyClock } from './twinkly-clock';
+
+function setup() {
+  const clock = new TwinklyClock();
+  const session = new ProDjLinkSession();
+  const send = (type: string, ms: number, payload: object) =>
+    clock.update(session.applyRaw({ type, version: 2, ms, payload }));
+  const beat = (ms: number, trackBeat: number | null, beatWithinBar = 1, player = 1, tempo = 120) =>
+    send('beat', ms, { player, trackBeat, beatWithinBar, tempo });
+  send('master', 1, { player: 1, tempo: 120, bpm: 120, pitchPercent: 0,
+    beatWithinBar: 1, synced: false, bpmOnlySynced: false, handoff: null });
+  return { clock, session, send, beat };
+}
+
+test('live fan follows master tempo and seeks without free-running', () => {
+  const { clock, beat } = setup();
+  beat(100, 1);
+  beat(110, 1);
+  beat(130, 73, 1, 2);
+  assert.deepEqual(clock.sample(350), { variant: 'classic', beat: 0.5, gain: 1 });
+  assert.equal(clock.sample(850), null);
+  beat(900, 37, 1, 1, 150);
+  assert.deepEqual(clock.sample(1100, 0.5), { variant: 'smooth', beat: 36.5, gain: 0.5 });
+  beat(1300, 73);
+  assert.equal(clock.sample(1300)?.variant, 'cascade');
+  beat(1800, 7, 3);
+  assert.equal(clock.sample(1800)?.beat, 6);
+});
+
+test('missing positions use received pulses only and disconnect clears state', () => {
+  const { clock, session, beat } = setup();
+  beat(100, null, 3);
+  beat(600, null, 4);
+  assert.equal(clock.sample(600)?.beat, 1);
+  clock.update(session.disconnect());
+  assert.equal(clock.sample(610), null);
+});
+
+test('pause stops output immediately', () => {
+  const { clock, send, beat } = setup();
+  const source = { id: 1, player: 1, slot: 'USB_SLOT' };
+  send('track', 10, { player: 1, source, title: 'Test' });
+  beat(100, 1);
+  assert.ok(clock.sample(110));
+  send('position', 120, { player: 1, source, positionMs: 100, playbackStatus: 'paused' });
+  assert.equal(clock.sample(120), null);
+});
+
+test('beat-only XDJ packets follow a sole deck and stop on ambiguity', () => {
+  const session = new ProDjLinkSession();
+  const clock = new TwinklyClock();
+  const beat = (ms: number, player: number, beatWithinBar: number) =>
+    clock.update(session.applyRaw({ type: 'beat', version: 2, ms,
+      payload: { player, beatWithinBar, tempo: 100, trackBeat: null } }));
+  beat(100, 1, 3);
+  beat(103, 1, 3);
+  assert.equal(clock.sample(400)?.beat, 0.5);
+  beat(700, 1, 4);
+  assert.equal(clock.sample(700)?.beat, 1);
+  beat(800, 2, 1);
+  assert.equal(clock.sample(810), null);
+  beat(3200, 2, 1);
+  assert.equal(clock.sample(3200)?.beat, 0);
+});

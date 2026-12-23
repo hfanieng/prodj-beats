@@ -20,7 +20,8 @@ export class ArtNetInventory {
   nodes(): ArtNetNode[] {
     const nodes = new Map<string, ArtNetNode>();
     for (const reply of [...this.replies.values()].sort((a, b) => a.binding - b.binding)) {
-      const node = nodes.get(reply.address) ?? { address: reply.address, name: reply.name, receivedAt: reply.receivedAt, ports: [] };
+      const node: ArtNetNode = nodes.get(reply.address) ?? { address: reply.address, name: reply.name, receivedAt: reply.receivedAt, ports: [] };
+      if (reply.mac) node.mac ??= reply.mac;
       node.receivedAt = Math.max(node.receivedAt, reply.receivedAt);
       node.ports.push(...reply.ports);
       nodes.set(reply.address, node);

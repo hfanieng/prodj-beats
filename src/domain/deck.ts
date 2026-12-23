@@ -4,6 +4,7 @@ import type { WaveformDataEvent, BeatEvent, DeviceEvent, StructureEvent, TrackEv
 export type PlayerId = number;
 
 export interface Device {
+  mac?: string;
   address: string | null;
   active: boolean;
   name: string;

@@ -49,7 +49,8 @@ export class ProdjMixerOnAir {
     if (!payload.active && (!previous || previous.payload.address !== payload.address)) return;
     if (payload.active && payload.address) this.packets.set(payload.player, { address: payload.address, kind: 'Announce', receivedAt: now });
     else this.packets.delete(payload.player);
-    if (previous?.payload.active && payload.active && previous.payload.address === payload.address && previous.payload.name === payload.name) return;
+    if (previous?.payload.active && payload.active && previous.payload.address === payload.address && previous.payload.name === payload.name &&
+        previous.payload.mac === payload.mac) return;
     if (payload.active && previous && previous.payload.address !== payload.address) {
       this.emit({ ...previous, ms: now, payload: { ...previous.payload, active: false } });
     }

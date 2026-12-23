@@ -15,6 +15,7 @@ export const deviceEventSchema = payloadEnvelopeSchema.extend({
   payload: z.object({
     active: z.boolean(),
     address: ipAddressSchema.nullable().optional(),
+    mac: z.mac().optional(),
     name: z.string(),
     player: z.number().int().positive()
   })

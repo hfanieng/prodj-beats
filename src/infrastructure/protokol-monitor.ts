@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { phraseSchema } from '../domain/events';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
-import { assessInput, ObservedInput, type InputOverview } from '../application/input-status';
+import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
 import { OscSenders } from '../application/osc-senders';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { DmxControl } from '../application/dmx-control';
@@ -160,7 +160,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (!iface) return 409;
           const device = node.name;
           if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
-          server.config.logger.info(`[Art-Net] Ausgabe · ${device} · ${node.address} · Universum ${command.universe}`);
+          const discovered = scan.nodes.find(item => item.address === node.address);
+          server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? node)} · Universum ${command.universe}`);
           return 204;
         });
       });
@@ -218,12 +219,11 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           const status = overview(now);
           inputs.publish(status);
           const devices = [
-            ...status.inputs['prodj-link'].devices.map(device =>
-              `[Pro DJ Link] ${device.name} · ${device.address ?? 'IP unbekannt'} · Geräte-IDs ${device.players.map(player => player.number).join(', ')}`),
+            ...status.inputs['prodj-link'].devices.map(linkLogLine),
             ...status.inputs['djay-osc'].decks.map(deck => `[djay Pro OSC] Deck ${deck.player} erkannt`),
             ...status.oscSenders.devices.map(device => `[OSC] ${device.djay ? 'djay Pro' : 'OSC'}-Sender ${device.address} erkannt`),
             ...(status.discovery?.state === 'complete' ? status.discovery.nodes.map(device =>
-              `[Art-Net] ${device.name || 'Gerät'} · ${device.address} · ${device.ports.length} Ports`) : [])
+              `[Art-Net] ${deviceLogLabel(device)} · ${device.ports.length} Ports`) : [])
           ];
           for (const device of devices) if (!loggedDevices.includes(device)) server.config.logger.info(device);
           loggedDevices = devices;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeLinkDevice, assessInput, latestOutputPacket, ObservedInput } from './input-status';
+import { activeLinkDevice, assessInput, deviceLogLabel, linkLogLine, latestOutputPacket, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
 import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
@@ -218,4 +218,25 @@ test('displays the latest actual packet, including replies after a successful se
   assert.equal(latestOutputPacket(null, 'HID', null), null);
   assert.deepEqual(latestOutputPacket(100, 'ArtPollReply', 120), { at: 120, direction: 'tx', kind: 'DMX' });
   assert.deepEqual(latestOutputPacket(150, 'ArtPollReply', 120), { at: 150, direction: 'rx', kind: 'ArtPollReply' });
+});
+
+test('Vite groups the XDJ-XZ MAC with its IP and logical IDs across announcement order and loss', () => {
+  const { input, emit } = bridge();
+  const common = { name: 'XDJ-XZ', address: '192.0.2.1', active: true };
+  const log = () => assessInput(input, 100).devices.map(linkLogLine);
+  emit('device', 1, { ...common, player: 33 });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · 192.0.2.1 · Geräte-IDs 33']);
+  emit('device', 2, { ...common, player: 2 });
+  emit('device', 3, { ...common, player: 1, mac: '02:AB:CD:00:00:01' });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · MAC 02:AB:CD:00:00:01 · 192.0.2.1 · Geräte-IDs 1, 2, 33']);
+  emit('device', 4, { ...common, player: 1, active: false });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · 192.0.2.1 · Geräte-IDs 2, 33']);
+  input.close();
+});
+
+test('Art-Net log separates a MAC suffix once, prefers the packet and preserves other parentheses', () => {
+  const node = { name: 'NetWork Node 2(02:ab:cd:00:00:01)', address: '192.0.2.2' };
+  assert.equal(deviceLogLabel(node), 'NetWork Node 2 · MAC 02:AB:CD:00:00:01 · 192.0.2.2');
+  assert.equal(deviceLogLabel({ ...node, mac: '02:AB:CD:00:00:02' }), 'NetWork Node 2 · MAC 02:AB:CD:00:00:02 · 192.0.2.2');
+  assert.equal(deviceLogLabel({ ...node, name: 'Node (Stage)' }), 'Node (Stage) · 192.0.2.2');
 });

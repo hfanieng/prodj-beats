@@ -1,0 +1,65 @@
+import type { SessionSnapshot } from './session';
+
+export type FanCue = { variant: 'classic' | 'smooth' | 'cascade'; beat: number; gain: number };
+const variants = ['classic', 'smooth', 'cascade'] as const;
+
+// Follow LightingPreview, or the sole live deck when master data is absent. A frame tick cannot advance a beat.
+export class TwinklyClock {
+  private at = -1;
+  private step = -1;
+  private key = '';
+  private duration = 0;
+
+  private bar: number | null = null;
+
+  update({ lighting, decks, lastEvent }: SessionSnapshot) {
+    if (lighting.player === null) {
+      const now = lastEvent?.ms ?? 0;
+      const candidates = decks.filter(({ beat, playbackStatus }) =>
+        beat && !beat.restored && beat.beatWithinBar !== null && beat.tempo && beat.tempo > 0 &&
+        now - beat.updatedAt < 2000 &&
+        !['paused', 'cued', 'ended', 'stopped'].includes(playbackStatus ?? ''));
+      const deck = candidates.length === 1 ? candidates[0] : undefined;
+      const key = JSON.stringify(['solo', deck?.player, deck?.track?.source]);
+      if (!deck || key !== this.key) {
+        this.key = key;
+        this.step = this.at = -1;
+        this.bar = null;
+      }
+      const beat = deck?.beat;
+      if (!beat?.tempo || lastEvent?.type !== 'beat' || lastEvent.ms !== beat.updatedAt ||
+          lastEvent.payload.player !== deck?.player || beat.updatedAt <= this.at ||
+          (beat.beatWithinBar === this.bar && beat.updatedAt - this.at < this.duration / 2)) return;
+      this.bar = beat.beatWithinBar;
+      this.at = beat.updatedAt;
+      this.duration = 60000 / beat.tempo;
+      this.step = beat.trackBeat == null ? this.step + 1 : beat.trackBeat - 1;
+      return;
+    }
+    const deck = decks.find(d => d.player === lighting.player);
+    const beat = deck?.beat;
+    const key = JSON.stringify([lighting.player, deck?.track?.source]);
+    if (key !== this.key || lighting.status !== 'synced') {
+      this.key = key;
+      this.step = this.at = -1;
+    }
+    const { at, duration } = lighting.animation;
+    if (lighting.status !== 'synced' || !beat || beat.restored || beat.updatedAt !== at ||
+        at <= this.at || !((beat.tempo ?? lighting.tempo ?? 0) > 0)) return;
+    this.at = at;
+    this.duration = duration;
+    // Without trackBeat advance a local sequence, never manufacture track positions.
+    this.step = beat.trackBeat == null ? this.step + 1 : beat.trackBeat - 1;
+  }
+
+  sample(now: number, gain = 1): FanCue | null {
+    if (this.step < 0 || now < this.at || !(this.duration > 0)) return null;
+    const phase = (now - this.at) / this.duration;
+    if (phase >= 1.5) return null;
+    return {
+      variant: variants[Math.floor(this.step / 36) % variants.length]!,
+      beat: this.step + Math.min(phase, 0.99999),
+      gain: gain * Math.min(1, 3 - 2 * phase)
+    };
+  }
+}

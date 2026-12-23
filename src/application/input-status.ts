@@ -63,14 +63,27 @@ export function activeLinkDevice(devices: InputOverview['inputs']['prodj-link'][
 const statusWindow = 7000;
 const beatWindow = 2000;
 
+export function deviceLogLabel(device: { name: string; address: string | null; mac?: string }) {
+  // Some Art-Net nodes append their MAC to the long name.
+  const suffix = /\s*\(((?:[\da-f]{2}:){5}[\da-f]{2})\)$/i.exec(device.name);
+  const name = suffix ? device.name.slice(0, suffix.index) : device.name;
+  const mac = device.mac ?? suffix?.[1];
+  return [name || 'Gerät', mac && 'MAC ' + mac.toUpperCase(), device.address ?? 'IP unbekannt'].filter(Boolean).join(' · ');
+}
+
+export function linkLogLine(device: InputOverview['inputs']['prodj-link']['devices'][number]) {
+  return `[Pro DJ Link] ${deviceLogLabel(device)} · Geräte-IDs ${device.players.map(p => p.number).join(', ')}`;
+}
+
 function announcedDevices(snapshot: SessionSnapshot, currentPlayers: Set<number>) {
   const devices = new Map<string, {
-    name: string; address: string | null; players: { number: number; current: boolean }[];
+    name: string; address: string | null; mac?: string; players: { number: number; current: boolean }[];
   }>();
   for (const { device } of snapshot.decks) {
     if (!device?.active || snapshot.connection.devices[device.player]?.device == null) continue;
     const key = device.address ?? `player-${device.player}`;
     const group = devices.get(key) ?? { name: device.name, address: device.address, players: [] };
+    if (device.mac) group.mac = device.mac;
     group.players.push({ number: device.player, current: currentPlayers.has(device.player) });
     devices.set(key, group);
   }
