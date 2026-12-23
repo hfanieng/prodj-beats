@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const connectionCommandSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('twinkly'), enabled: z.boolean() }),
   z.object({ type: z.literal('prodj-link'), address: z.ipv4() }),
   z.object({ type: z.literal('djay-osc-sender'), address: z.ipv4() }),
   z.object({ type: z.literal('djay-osc-leader'), player: z.number().int().min(1).max(4).nullable() }),

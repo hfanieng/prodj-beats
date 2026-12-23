@@ -433,10 +433,16 @@ Standalone-Einstellungen, Presets, Gruppen und Pairing bleiben unberührt.
 
 ### Twinkly-Fanning über Pro DJ Link
 
-Voraussetzung sind die benachbarten Checkouts `prodj-beats` und
-`twinkly-lights` mit `src/live.ts`. Wähle bei laufendem Dev-Server den
-XDJ-XZ in Connections. Starte im zweiten Terminal in `prodj-beats`
-mit der tatsächlichen IPv4-Adresse der TWI190GOP (Firmware 2.8.3):
+Für die GUI brauchst du den benachbarten Checkout `twinkly-lights` mit
+`src/live.ts`. Trage die IPv4-Adresse der TWI190GOP (Firmware 2.8.3) in
+`.env.local` ein, zum Beispiel `TWINKLY_IP=192.0.2.1`, und starte den
+Dev-Server neu. Aktiviere **Connections → Twinkly → Beatsynchron steuern**.
+Der Server folgt Pro DJ Link unabhängig vom geöffneten Tab. Der Schalter
+gilt für alle Clients. Beim Ausschalten stellt der Server den vorherigen
+Modus wieder her. Nach dem Serverstart ist die Ausgabe aus.
+
+Alternativ kannst du bei ausgeschaltetem GUI-Schalter im zweiten Terminal
+in `prodj-beats` den Sender mit der tatsächlichen Adresse starten.
 
 ```sh
 npm run twinkly -- 192.0.2.1
@@ -444,7 +450,7 @@ npm run twinkly -- 192.0.2.1
 
 Classic, Smooth und Cascade wechseln alle 36 Beats. Bei bekannter
 Trackposition folgen sie auch Sprüngen. Ohne Trackposition zählt die Animation lokal.
-Nach zwei aufeinanderfolgenden Impulsen überbrückt die Animation einen
+Ab dem ersten Live-Beat mit gültigem Tempo überbrückt die Animation einen
 fehlenden Beat im letzten Tempo. Fehlt auch der nächste, blendet sie über
 einen halben Beat aus. Empfangene Trackpositionen haben immer Vorrang. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
 Das Gerät bleibt bis zum ersten Beat im bisherigen Modus. Danach wird es
@@ -1012,14 +1018,17 @@ remain untouched.
 
 ### Twinkly fans over Pro DJ Link
 
-Keep a sibling `twinkly-lights` checkout with `src/live.ts`. Select the
-XDJ-XZ in Connections, then in a second terminal in `prodj-beats` run
-`npm run twinkly -- 192.0.2.1` with the actual TWI190GOP IPv4 address
-(firmware 2.8.3). The foreground client waits for live beats, then switches
+Keep a sibling `twinkly-lights` checkout with `src/live.ts`. Set the
+TWI190GOP (firmware 2.8.3) address in `.env.local`, e.g. `TWINKLY_IP=192.0.2.1`.
+Restart the dev server and enable **Connections → Twinkly → Beatsynchron steuern**.
+The server follows Pro DJ Link across tabs. All clients share the switch.
+Disabling it restores the previous mode. Output starts disabled on server startup.
+Alternatively, while the switch is off, run `npm run twinkly -- 192.0.2.1`
+in another terminal with the real address. The foreground client waits for live beats, then switches
 between Classic, Smooth and Cascade every 36 beats. It follows absolute
 positions when known and uses a local animation counter otherwise.
-After two consecutive pulses the animation bridges one missing beat at the
-last tempo. If the next pulse is also missing, it fades over half a beat. Without a
+From the first live beat with a valid tempo, the animation bridges one
+missing beat at that tempo. If the next pulse is also missing, it fades over half a beat. Without a
 master only a single active deck can drive playback. The client follows
 DMX master gain and goes dark on pause, prolonged beat loss or ambiguous beats, manual
 mode or blackout. Ctrl+C restores the previous mode. Avoid competing logins.

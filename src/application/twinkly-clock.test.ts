@@ -21,7 +21,7 @@ test('live fan follows master tempo and seeks without free-running', () => {
   beat(110, 1);
   beat(130, 73, 1, 2);
   assert.deepEqual(clock.sample(350), { variant: 'classic', beat: 0.5, gain: 1 });
-  assert.equal(clock.sample(850), null);
+  assert.equal(clock.sample(850)?.beat, 1.5);
   beat(900, 37, 1, 1, 150);
   assert.deepEqual(clock.sample(1100, 0.5), { variant: 'smooth', beat: 36.5, gain: 0.5 });
   beat(1300, 73);
@@ -98,4 +98,35 @@ test('solo deck uses current tempo and cancels prediction on ambiguous input', (
     if (ms === 700) assert.equal(clock.sample(1600)?.beat, 2.5);
   }
   assert.equal(clock.sample(1700), null);
+});
+
+test('first live beat bridges a missing second beat in every fan variant', () => {
+  for (const [index, variant] of ['classic', 'smooth', 'cascade'].entries()) {
+    const { clock, beat } = setup();
+    assert.equal(clock.sample(0), null);
+    const start = index * 36;
+    beat(100, start + 1, 1, 1, 150);
+    assert.deepEqual(clock.sample(700, 0.7), { variant, beat: start + 1.5, gain: 0.7 });
+    beat(900, start + 3, 3, 1, 150);
+    assert.equal(clock.sample(900)?.beat, start + 2);
+  }
+});
+
+test('startup prediction ends after one missing pulse even without track positions', () => {
+  const { clock, beat } = setup();
+  beat(100, null);
+  assert.equal(clock.sample(1100)?.gain, 1);
+  assert.equal(clock.sample(1225)?.gain, 0.5);
+  assert.equal(clock.sample(1350), null);
+});
+
+test('solo deck bridges the second pulse without counting it twice', () => {
+  const session = new ProDjLinkSession();
+  const clock = new TwinklyClock();
+  for (const ms of [100, 1100]) {
+    clock.update(session.applyRaw({ type: 'beat', version: 2, ms,
+      payload: { player: 1, beatWithinBar: ms === 100 ? 1 : 3, tempo: 120, trackBeat: null } }));
+    if (ms === 100) assert.equal(clock.sample(850)?.beat, 1.5);
+  }
+  assert.equal(clock.sample(1100)?.beat, 2);
 });

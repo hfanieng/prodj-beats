@@ -34,7 +34,11 @@ export function latestOutputPacket(received: number | null | undefined, kind: st
   return received == null ? null : { at: received, direction: 'rx', kind };
 }
 
+type TwinklyPhase = 'off' | 'starting' | 'waiting' | 'muted' | 'playing' | 'stopping' | 'error';
+export type TwinklyStatus = { address: string | null; phase: TwinklyPhase; variant?: import('./twinkly-clock').FanCue['variant'] };
+
 export interface InputOverview {
+  twinkly?: TwinklyStatus;
   linkPackets?: import('../domain/events').DiagnosticsEvent['payload']['lastPackets'];
   usbPacketAt: number | null;
   apeLink: { name: string; packet: PacketActivity | null } | null;

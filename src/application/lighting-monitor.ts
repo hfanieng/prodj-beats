@@ -17,8 +17,10 @@ export class LightingMonitor {
   private closing: Promise<void> | null = null;
 
   constructor(source: EventSource, private readonly sink: MonitorSink,
-    private readonly now = () => performance.now(), private readonly control = new DmxControl()) {
+    private readonly now = () => performance.now(), private readonly control = new DmxControl(),
+    onSnapshot?: (snapshot: ObservedInput['snapshot']) => void) {
     this.input = new ObservedInput(source, snapshot => {
+      onSnapshot?.(snapshot);
       const ms = snapshot.lastEvent?.ms;
       if (ms != null && ms >= this.eventMs) {
         this.eventMs = ms;

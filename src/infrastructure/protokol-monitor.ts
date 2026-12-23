@@ -13,6 +13,7 @@ import { DmxControl } from '../application/dmx-control';
 import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
+import { TwinklyOutput } from './twinkly-output';
 import { LightingOutput } from './lighting-output';
 import { ApeLights } from './ape-lights';
 import { ConnectionsProbe } from './connections-probe';
@@ -30,6 +31,7 @@ import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mj
 
 /** One development sender; hardware is opt-in. Uses the existing HTTP server. */
 export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
+  let twinkly: TwinklyOutput | undefined;
   let monitor: LightingMonitor | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
@@ -114,7 +116,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       });
       const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
       const sendOsc = input.source === 'djay-osc';
-      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control);
+      const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot());
+      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control,
+        sendOsc ? undefined : snapshot => fans.update(snapshot));
       passive = new ObservedInput(sendOsc ? bridge : source);
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
@@ -124,6 +128,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
         void handleJsonCommand(request, response, connectionCommandSchema, async command => {
+          if (command.type === 'twinkly') {
+            if (!command.enabled) { void fans.stop(); return 204; }
+            return !sendOsc && fans.enable() ? 204 : 409;
+          }
           if (command.type === 'prodj-link') {
             try {
               const result = await fetch('http://127.0.0.1:8787/select', {
@@ -178,7 +186,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         const { state, transport, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
-          sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
+          twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
           target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
@@ -263,7 +271,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       apeLights.close();
       inputs.close();
       stream.close();
-      await monitor?.close();
+      await Promise.all([twinkly?.stop(), monitor?.close()]);
     }
   };
   return [monitorPlugin, djayOscRecorder({

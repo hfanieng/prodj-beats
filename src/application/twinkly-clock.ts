@@ -10,19 +10,16 @@ export class TwinklyClock {
   private key = '';
   private duration = 0;
 
-  private canBridge = false;
+  private bar: number | null = null;
 
   private pulse(at: number, duration: number, trackBeat: number | null) {
     const elapsed = this.at < 0 ? 0 : (at - this.at) / this.duration;
-    const skipped = this.canBridge && elapsed >= 1.5 && elapsed < 2.5;
+    const skipped = elapsed >= 1.5 && elapsed < 2.5;
     // Real positions always win, including seeks and loops.
     this.step = trackBeat == null ? this.step + (skipped ? 2 : 1) : trackBeat - 1;
-    this.canBridge = (elapsed >= 0.5 && elapsed < 1.5) || skipped;
     this.at = at;
     this.duration = duration;
   }
-
-  private bar: number | null = null;
 
   update({ lighting, decks, lastEvent }: SessionSnapshot) {
     if (lighting.player === null) {
@@ -62,13 +59,14 @@ export class TwinklyClock {
   sample(now: number, gain = 1): FanCue | null {
     if (this.step < 0 || now < this.at || !(this.duration > 0)) return null;
     const phase = (now - this.at) / this.duration;
-    const limit = this.canBridge ? 2 : 1;
+    // The first live pulse already carries tempo. Bridge one missing pulse from startup.
+    const limit = 2;
     if (phase >= limit + 0.5) return null;
     const beat = this.step + Math.min(phase, limit - 0.00001);
     return {
       variant: variants[Math.floor(beat / 36) % variants.length]!,
       beat,
-      gain: gain * Math.min(1, 1 - 2 * Math.max(0, phase - limit))
+      gain: gain * (1 - 2 * Math.max(0, phase - limit))
     };
   }
 }

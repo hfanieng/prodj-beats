@@ -4,6 +4,7 @@ import { liveInputConfig, sourceNames, workspaceSource, workspaceSourceParams,
   type SourceWorkspace, type ViewSource } from '../domain/live-input';
 import { activeLinkDevice } from '../application/input-status';
 import { linkIdentity, LinkReconnect, selectLinkParams } from '../application/link-selection';
+import TwinklyOverview from './TwinklyOverview';
 import ArtNetOverview from './ArtNetOverview';
 import { selectConnection, useInputOverview } from './useInputOverview';
 import { receptionLabel } from './DeckReception';
@@ -226,18 +227,21 @@ export default function ConnectionsOverview() {
       </section>
     </div>
     <ArtNetOverview overview={overview} />
-    <section class="connections-card" aria-labelledby="connections-ape">
-      <h2 id="connections-ape">Ape Labs CONNECT</h2>
-      <p>Bluetooth Low Energy · Mac</p>
-      <a class="ape-link" href={`/apelights/${query ?? ''}`}>Ape Lights öffnen</a>
-      <p role="status">{names.length ? 'Mit dem Mac verbunden'
-        : !ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
-        : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet' : 'Keine Bluetooth-Verbindung'}</p>
-      {names.length ? <ul>{names.map(name => <li key={name}>
-        <strong>{name}</strong>
-        <PacketLine packet={apeLink?.name === name ? apeLink.packet : null} />
-      </li>)}</ul> : Array.isArray(ape) && <p>Im DMX-Modus kann Bluetooth deaktiviert sein.</p>}
-    </section>
+    <div class="connections-inputs">
+      <TwinklyOverview overview={overview} />
+      <section class="connections-card" aria-labelledby="connections-ape">
+        <h2 id="connections-ape">Ape Labs CONNECT</h2>
+        <p>Bluetooth Low Energy · Mac</p>
+        <a class="ape-link" href={`/apelights/${query ?? ''}`}>Ape Lights öffnen</a>
+        <p role="status">{names.length ? 'Mit dem Mac verbunden'
+          : !ape || ape === 'unavailable' ? 'Verbindungsstatus nicht verfügbar'
+          : ape === 'off' ? 'Bluetooth am Mac ausgeschaltet' : 'Keine Bluetooth-Verbindung'}</p>
+        {names.length ? <ul>{names.map(name => <li key={name}>
+          <strong>{name}</strong>
+          <PacketLine packet={apeLink?.name === name ? apeLink.packet : null} />
+        </li>)}</ul> : Array.isArray(ape) && <p>Im DMX-Modus kann Bluetooth deaktiviert sein.</p>}
+      </section>
+    </div>
   </div>;
 }
 
