@@ -68,11 +68,11 @@ test('beat-only XDJ packets follow a sole deck and stop on ambiguity', () => {
 
 test('one dropped pulse crosses a fan boundary and the next real position wins', () => {
   const { clock, beat } = setup();
-  beat(100, 35, 3);
-  beat(600, 36, 4);
-  assert.deepEqual(clock.sample(1350, 0.6), { variant: 'smooth', beat: 36.5, gain: 0.6 });
-  beat(1610, 38, 2);
-  assert.equal(clock.sample(1610)?.beat, 37);
+  beat(100, 31, 3);
+  beat(600, 32, 4);
+  assert.deepEqual(clock.sample(1350, 0.6), { variant: 'smooth', beat: 32.5, gain: 0.6 });
+  beat(1610, 34, 2);
+  assert.equal(clock.sample(1610)?.beat, 33);
   beat(2110, 1, 1);
   assert.equal(clock.sample(2110)?.beat, 0);
 });
@@ -104,7 +104,7 @@ test('first live beat bridges a missing second beat in every fan variant', () =>
   for (const [index, variant] of ['classic', 'smooth', 'cascade'].entries()) {
     const { clock, beat } = setup();
     assert.equal(clock.sample(0), null);
-    const start = index * 36;
+    const start = index * 32;
     beat(100, start + 1, 1, 1, 150);
     assert.deepEqual(clock.sample(700, 0.7), { variant, beat: start + 1.5, gain: 0.7 });
     beat(900, start + 3, 3, 1, 150);
@@ -129,4 +129,17 @@ test('solo deck bridges the second pulse without counting it twice', () => {
     if (ms === 100) assert.equal(clock.sample(850)?.beat, 1.5);
   }
   assert.equal(clock.sample(1100)?.beat, 2);
+});
+
+test('two-beat crossfades land on the next eight-bar block, including wraparound', () => {
+  const { clock, beat } = setup();
+  for (const [i, to] of ['smooth', 'cascade', 'classic'].entries()) {
+    const ms = 100 + i * 16000;
+    beat(ms, 31 + 32 * i, 3);
+    assert.equal(clock.sample(ms)?.blend, undefined);
+    assert.deepEqual(clock.sample(ms + 500)?.blend, { to, amount: 0.5 });
+    beat(ms + 1000, 33 + 32 * i);
+    assert.equal(clock.sample(ms + 1000)?.variant, to);
+    assert.equal(clock.sample(ms + 1000)?.blend, undefined);
+  }
 });

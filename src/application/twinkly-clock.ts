@@ -1,7 +1,12 @@
 import type { SessionSnapshot } from './session';
 
-export type FanCue = { variant: 'classic' | 'smooth' | 'cascade'; beat: number; gain: number };
 const variants = ['classic', 'smooth', 'cascade'] as const;
+type Variant = typeof variants[number];
+export type FanCue = {
+  variant: Variant; beat: number; gain: number;
+  blend?: { to: Variant; amount: number };
+};
+const block = 32;
 
 // Follow LightingPreview, or the sole live deck when master data is absent. Prediction affects only the rendered frame.
 export class TwinklyClock {
@@ -63,8 +68,14 @@ export class TwinklyClock {
     const limit = 2;
     if (phase >= limit + 0.5) return null;
     const beat = this.step + Math.min(phase, limit - 0.00001);
+    const index = Math.floor(beat / block) % variants.length;
+    const transition = (beat % block - (block - 2)) / 2;
     return {
-      variant: variants[Math.floor(beat / 36) % variants.length]!,
+      variant: variants[index]!,
+      ...(transition > 0 ? { blend: {
+        to: variants[(index + 1) % variants.length]!,
+        amount: transition ** 2 * (3 - 2 * transition)
+      } } : {}),
       beat,
       gain: gain * (1 - 2 * Math.max(0, phase - limit))
     };

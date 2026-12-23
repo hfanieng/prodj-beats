@@ -474,7 +474,7 @@ in `prodj-beats` den Sender mit der tatsächlichen Adresse starten.
 npm run twinkly -- 192.0.2.1
 ```
 
-Classic, Smooth und Cascade wechseln alle 36 Beats. Bei bekannter
+Classic, Smooth und Cascade wechseln alle 32 Beats. Jede Bewegung dauert acht Beats. In den letzten zwei Beats blendet die Live-Ausgabe zur nächsten Variante über. Die drei Farbkanäle verlaufen weich über die Spalten. Bei bekannter
 Trackposition folgen sie auch Sprüngen. Ohne Trackposition zählt die Animation lokal.
 Ab dem ersten Live-Beat mit gültigem Tempo überbrückt die Animation einen
 fehlenden Beat im letzten Tempo. Fehlt auch der nächste, blendet sie über
@@ -621,6 +621,17 @@ für Vorschau und Art-Net nutzen.
 Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
 `http://<LAN-Adresse>:4325/ipad/`. Die ES5-Ansicht für Safari 9 ist als zweiter
 Bildschirm des XDJ-XZ auf dem iPad 2 im Querformat (1024 × 768) ausgelegt.
+Für den Start ohne Safari-Leisten `/ipad-start.html` in Safari öffnen,
+über Teilen zum Home-Bildschirm hinzufügen und das Symbol starten.
+Die statische Startseite lädt erst beim Start über das Symbol die Live-Ansicht.
+Wenn Safari das Symbol nicht speichern kann, bieten die Startseite und die iPad-Ansicht unter **Connections** das
+unsignierte Profil `/prodj.mobileconfig` an. Nur im vertrauten
+LAN installieren und zuvor prüfen, dass genau ein Webclip mit dem Ziel
+`http://192.168.178.55:4325/ipad/` enthalten ist. Das Profil ist unter
+Einstellungen → Allgemein → Profile entfernbar. Bei einem Adresswechsel
+das Ziel in `src/pages/prodj.mobileconfig.ts` und die Hinweise auf der
+Startseite aktualisieren und das Profil erneut installieren.
+Der Server muss dafür erreichbar bleiben.
 Decks zeigt beide Player übereinander, den Master und zwölf Leuchten.
 Je nach verfügbarer Analyse folgt die Waveform der Spielzeit und die
 Phrasenleiste dem Track-Beat. Fehlende Beats erzeugt der Browser nicht.
@@ -1078,7 +1089,7 @@ Vite logs initial state, client IP on switching (loopback for local access),
 variant changes and restoration after controller verification.
 Alternatively, while the switch is off, run `npm run twinkly -- 192.0.2.1`
 in another terminal with the real address. The foreground client waits for live beats, then switches
-between Classic, Smooth and Cascade every 36 beats. It follows absolute
+between Classic, Smooth and Cascade every 32 beats. Each sweep lasts eight beats. Live output blends the three channels across columns and crossfades variants over the final two beats. It follows absolute
 positions when known and uses a local animation counter otherwise.
 From the first live beat with a valid tempo, the animation bridges one
 missing beat at that tempo. If the next pulse is also missing, it fades over half a beat. Without a
@@ -1180,9 +1191,15 @@ deck override.
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
 The ES5 `/ipad/` view for Safari 9 turns an iPad 2 in landscape (1024 × 768)
 into a second XDJ-XZ display with stacked decks, master and twelve lights.
+In Safari, add `/ipad-start.html` to the Home Screen and launch the icon
+to open the live view without browser toolbars. The server must stay online.
 Where analysis is available, waveforms follow playback time and phrase bars
 follow the track beat. The browser never generates missing beats.
 `/api/inputs/events?view=ipad` delivers compact updates at up to 10 Hz.
+If Safari cannot save the shortcut, the start page and iPad **Connections** link to an unsigned,
+removable profile at `/prodj.mobileconfig`. Only install it on a trusted LAN
+after checking that its sole Web Clip points to `http://192.168.178.55:4325/ipad/`.
+Remove it under Settings → General → Profiles.
 Other tabs show RGBW levels, DMX and Twinkly. Device
 selection, djay and replay require the main interface.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.

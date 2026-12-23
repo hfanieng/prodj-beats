@@ -114,3 +114,5 @@ main { padding: 0 10px 6px }
   .wave { height: 45px }
   #decks article { padding-top: 6px; padding-bottom: 6px }
 }
+
+#connections .profile { display: inline-block; padding: 12px 18px; color: #090a0c; background: #3ddc97; font-weight: bold; text-decoration: none; border-radius: 6px }

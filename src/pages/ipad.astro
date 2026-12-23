@@ -17,6 +17,9 @@ const tabs = { decks: 'Decks', lighting: 'Lighting', dmx: 'DMX Control', connect
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ProDJ Beats" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <title>ProDJ Beats | iPad 2</title>
   <style is:inline set:html={styles}></style>
 </head>
@@ -91,6 +94,11 @@ const tabs = { decks: 'Decks', lighting: 'Lighting', dmx: 'DMX Control', connect
       </article>
     </section>
     <section id="connections" hidden>
+      <article>
+        <h2>iPad 2</h2>
+        <a class="profile" href="/prodj.mobileconfig">Vollbildprofil laden</a>
+        <p>Vor der Installation prüfen, dass das unsignierte Profil nur einen Webclip für http://192.168.178.55:4325/ipad/ enthält.</p>
+      </article>
       <article><h2>Pro DJ Link</h2><p id="device">–</p><p id="transport">–</p></article>
       <article><h2>Twinkly</h2><p id="chain">–</p><button id="twinkly" disabled>Beatsynchron steuern</button></article>
     </section>
