@@ -68,8 +68,18 @@ async function receive() {
   const decks = new ProdjDeckEvents(publish, async status => {
     const network = link;
     if (!network?.isConnected()) return null;
-    await network.startupReady;
-    return loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
+    const start = performance.now();
+    const label = `[Pro DJ Link] Player ${status.deviceId} · Track ${status.trackId}`;
+    let stage = 'Anmeldung';
+    const slow = setTimeout(() => console.info(`${label} · Warte seit 5 s auf ${stage}`), 5000);
+    try {
+      await network.startupReady;
+      const ready = performance.now();
+      stage = 'Datenbank und Beatgrid';
+      const assets = await loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
+      console.info(`${label} · Anmeldung ${Math.round(ready - start)} ms · Datenbank und Beatgrid ${Math.round(performance.now() - ready)} ms · ${assets ? 'Treffer' : 'kein Treffer'}`);
+      return assets;
+    } finally { clearTimeout(slow); }
   });
   const state = new ProdjMixerOnAir(event => {
     publish(event);
@@ -159,6 +169,19 @@ async function receive() {
         network.configure({ iface: adapter.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
           connectMethod: 'active', fullStartup: true });
         network.connect();
+        const databaseStart = new Map<string, number>();
+        network.localdb?.on('fetchProgress', ({ device, slot }) => {
+          const key = `Player ${device.id} · ${alphatheta.MediaSlot[slot]}`;
+          if (databaseStart.has(key)) return;
+          databaseStart.set(key, performance.now());
+          console.info(`[Pro DJ Link] ${key} · Datenbankübertragung läuft`);
+        });
+        network.localdb?.on('hydrationDone', ({ device, slot }) => {
+          const key = `Player ${device.id} · ${alphatheta.MediaSlot[slot]}`;
+          const start = databaseStart.get(key);
+          databaseStart.delete(key);
+          console.info(`[Pro DJ Link] ${key} · Datenbank bereit${start == null ? '' : ' · ab erstem Datenblock ' + Math.round(performance.now() - start) + ' ms'}`);
+        });
         network.statusEmitter?.on('status', status => {
           const device = devices.get(status.deviceId);
           if (device && device.ip.address === selectedAddress && status.deviceId < 33 && /XDJ-XZ/i.test(device.name)) {

@@ -10,9 +10,12 @@ const slotNames = new Map<number, string>([[MediaSlot.CD, 'CD_SLOT'], [MediaSlot
   [MediaSlot.USB, 'USB_SLOT'], [MediaSlot.RB, 'COLLECTION']]);
 
 type DeckEvent = BeatEvent | PositionEvent | TrackEvent | StructureEvent | WaveformDataEvent | ArtEvent | MasterEvent;
-export interface TrackAssets {
+export interface TrackAssets extends TrackExtras {
   metadata: Omit<TrackEvent['payload'], 'player' | 'source'>;
   grid: BeatGrid | null;
+  extras?: () => Promise<TrackExtras>;
+}
+interface TrackExtras {
   structure?: Omit<StructureEvent['payload'], 'player' | 'source'>;
   waveform?: NonNullable<WaveformDataEvent['payload']['data']>;
   jpg?: string;
@@ -185,34 +188,67 @@ export class ProdjDeckEvents {
     if (this.pendingAssets.has(player)) return;
     this.pendingAssets.add(player);
     entry.retryAt = undefined;
-    const attempt = entry.attempts = (entry.attempts ?? 0) + 1;
-    const timeout = AbortSignal.timeout(20000);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const query = async () => {
+      entry.attempts = (entry.attempts ?? 0) + 1;
+      const result = await this.lookup(entry.status);
+      if (!result) throw new Error('Kein passender Datensatz');
+      return result;
+    };
+    const started = entry.receivedAt;
+    const first = query();
     const deadline = new Promise<never>((_, reject) => {
-      timeout.addEventListener('abort', () => reject(new Error('Zeitlimit überschritten')), { once: true });
+      timers.push(setTimeout(() => reject(new Error('Zeitlimit überschritten')), 20000));
     });
-    void Promise.race([this.lookup(entry.status), deadline]).then(assets => {
+    // Only overlap a slow first lookup when the same medium already answered another deck.
+    const lookup = new Promise<TrackAssets>((resolve, reject) => {
+      let retried = false;
+      first.then(resolve, error => { if (!retried) reject(error); });
+      if (entry.attempts !== 1) return;
+      timers.push(setTimeout(() => {
+        if (this.decks.get(player) !== entry || entry.receivedAt - started < 8000 - statusTimeoutMs) return;
+        const source = entry.track.payload.source;
+        if (!source || !['USB_SLOT', 'SD_SLOT'].includes(source.slot)) return;
+        const ready = [...this.decks.values()].some(other => other !== entry && other.track.payload.title &&
+          other.track.payload.source?.player === source.player && other.track.payload.source?.slot === source.slot);
+        if (!ready) return;
+        retried = true;
+        console.info(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Zweite Abfrage nach 8 s`);
+        Promise.any([first, query()]).then(resolve, reject);
+      }, 8000));
+    });
+    void Promise.race([lookup, deadline]).then(assets => {
       if (this.decks.get(player) !== entry) return;
-      if (!assets) throw new Error('Kein passender Datensatz');
       const source = entry.track.payload.source;
       if (!source) return;
       const ms = Math.max(Date.now(), entry.receivedAt);
       entry.grid = assets.grid;
       entry.track = { type: 'track', version: 2, ms, payload: { ...assets.metadata, player, source } };
       this.emit(entry.track);
-      if (assets.structure) this.emit(entry.structure = { type: 'structure', version: 2, ms,
-        payload: { ...assets.structure, player, source } });
-      if (assets.waveform) this.emit(entry.waveform = { type: 'waveformData', version: 2, ms,
-        payload: { data: assets.waveform, player, source } });
-      if (assets.jpg) this.emit(entry.artwork = { type: 'art', version: 2, ms,
-        payload: { jpg: assets.jpg, player, source } });
       this.updatePosition(entry, ms);
+      const publishExtras = (assets: TrackExtras) => {
+        if (this.decks.get(player) !== entry) return;
+        const ms = Math.max(Date.now(), entry.receivedAt);
+        if (assets.structure) this.emit(entry.structure = { type: 'structure', version: 2, ms,
+          payload: { ...assets.structure, player, source } });
+        if (assets.waveform) this.emit(entry.waveform = { type: 'waveformData', version: 2, ms,
+          payload: { data: assets.waveform, player, source } });
+        if (assets.jpg) this.emit(entry.artwork = { type: 'art', version: 2, ms,
+          payload: { jpg: assets.jpg, player, source } });
+      };
+      if (assets.extras) void assets.extras().then(publishExtras).catch(() => {
+        console.warn(`[Pro DJ Link] Player ${player} · Track ${source.id} · Zusatzdaten fehlen`);
+      });
+      else publishExtras(assets);
     }).catch(error => {
       if (this.decks.get(player) !== entry) return;
+      const attempt = entry.attempts!;
       const delay = [2000, 5000][attempt - 1];
       if (delay) entry.retryAt = entry.receivedAt + delay;
       const reason = error instanceof Error ? error.message : 'unbekannter Fehler';
       console.warn(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Metadaten ${attempt}/3 · ${reason} · ${delay ? 'erneut in ' + delay / 1000 + ' s' : 'keine weiteren Versuche'}`);
     }).finally(() => {
+      for (const timer of timers) clearTimeout(timer);
       this.pendingAssets.delete(player);
       const current = this.decks.get(player);
       if (current && current !== entry && current.track.payload.source) this.load(player, current);

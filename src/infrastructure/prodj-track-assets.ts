@@ -24,7 +24,7 @@ async function extended(track: Track, device: Device | undefined, slot: number) 
   return { structure, waveformHd: analysis?.waveformHd };
 }
 
-// A slow cover or EXT file must not indefinitely withhold the title and beat grid.
+// Bound optional requests independently of the already published metadata.
 async function optionalAsset<T>(read: () => Promise<T>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -41,11 +41,6 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
   if (!track || track.id !== status.trackId) return null;
 
   const options = { ...lookup, track };
-  const [analysis, thumbnail] = await Promise.all([
-    optionalAsset(() => extended(track, device, status.trackSlot)),
-    optionalAsset(() => db.getArtworkThumbnail(options))
-  ]);
-  const frames = analysis?.waveformHd ?? track.waveformHd;
   const tempo = status.trackBPM ?? (track.tempo > 1000 ? track.tempo / 100 : track.tempo);
   return {
     grid: track.beatGrid,
@@ -56,8 +51,17 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
       year: track.year && Number.isInteger(track.year) && track.year > 0 ? track.year : null,
       cues: []
     },
-    structure: analysis?.structure,
-    waveform: frames ? waveformPeaks(frames) : undefined,
-    jpg: thumbnail?.[0] === 0xff && thumbnail[1] === 0xd8 ? thumbnail.toString('base64') : undefined
+    extras: async () => {
+      const [analysis, thumbnail] = await Promise.all([
+        optionalAsset(() => extended(track, device, status.trackSlot)),
+        optionalAsset(() => db.getArtworkThumbnail(options))
+      ]);
+      const frames = analysis?.waveformHd ?? track.waveformHd;
+      return {
+        structure: analysis?.structure,
+        waveform: frames ? waveformPeaks(frames) : undefined,
+        jpg: thumbnail?.[0] === 0xff && thumbnail[1] === 0xd8 ? thumbnail.toString('base64') : undefined
+      };
+    }
   };
 }

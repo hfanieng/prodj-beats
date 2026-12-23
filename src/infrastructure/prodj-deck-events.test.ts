@@ -141,3 +141,49 @@ test('limits failed lookups per track and resets on track change', async () => {
   await setImmediate();
   assert.equal(calls, 4);
 });
+
+test('publishes metadata and position before extras and drops late artwork after a track change', async () => {
+  let finish!: (data: { jpg: string }) => void;
+  const extras = new Promise<{ jpg: string }>(resolve => { finish = resolve; });
+  const { source, events, deck } = fixture(async input => ({
+    metadata: { title: String(input.trackId), cues: [] },
+    grid: [{ offset: 210, bpm: 120, count: 1 }],
+    extras: input.trackId === 7 ? () => extras : undefined
+  }));
+  const now = Date.now();
+  source.status({ ...status, beat: 1 }, now);
+  await setImmediate();
+  assert.equal(deck().track?.title, '7');
+  assert.equal(deck().positionMs, 210);
+  source.status({ ...status, trackId: 8 }, now + 100);
+  finish({ jpg: 'late' });
+  await setImmediate();
+  assert.equal(events.some(e => e.type === 'art'), false);
+  assert.equal(deck().track?.title, '8');
+});
+
+test('slow first query can race one retry only for a proven shared medium', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const same of [true, false]) {
+    let calls = 0;
+    let finish!: (data: TrackAssets) => void;
+    const slow = new Promise<TrackAssets>(resolve => { finish = resolve; });
+    const { source, deck } = fixture(async input => {
+      if (input.deviceId === 1 && ++calls === 1) return slow;
+      return { metadata: { title: 'Fast', cues: [] }, grid: null };
+    });
+    const now = Date.now();
+    source.status(status, now);
+    source.status({ ...status, deviceId: 2, trackDeviceId: same ? 1 : 2, trackId: 8 }, now);
+    await setImmediate();
+    source.status(status, now + 7900);
+    t.mock.timers.tick(7999);
+    assert.equal(calls, 1);
+    t.mock.timers.tick(1);
+    await setImmediate();
+    assert.equal(calls, same ? 2 : 1);
+    finish({ metadata: { title: 'Slow', cues: [] }, grid: null });
+    await setImmediate();
+    assert.equal(deck().track?.title, same ? 'Fast' : 'Slow');
+  }
+});

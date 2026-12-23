@@ -116,6 +116,13 @@ Mixer-Statusdaten und Masterübergaben bleiben für diesen Empfänger unbekannt.
 Der [Prüfstand in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
 enthält die Messungen und den Beschluss zur Umstellung.
 
+Das Vite-Log meldet Track-ID und Metadaten direkt beim Empfang. Im selben
+Terminal misst der Empfänger die Wartezeit auf die Anmeldung, die Datenbank-
+und Beatgrid-Abfrage sowie das Laden der Mediendatenbank ab dem ersten Datenblock.
+Cover und EXT-Analyse folgen separat. Bleibt die erste Abfrage acht Sekunden
+offen und hat das andere Deck bereits einen Titel vom selben SD- oder USB-Slot,
+startet ein zweiter Versuch. Die erste passende Antwort zählt.
+
 Der Empfänger verwendet standardmäßig **Player 5**. Für einen Vergleich mit
 Player 3 starte mit `PRODJ_LINK_PLAYER=3 npm run dev`. Die Bibliothek ändert
 dabei auch die Anmeldepakete. Ein belegter Player ist nicht verfügbar.
@@ -786,6 +793,12 @@ shows USB status and the latest HID request. The automatic check is read-only. `
 separate in-memory DMX test.
 
 ### XDJ-XZ status diagnostics
+
+Vite logs track IDs and metadata on receipt. Receiver diagnostics time startup,
+metadata with beat grid, and media database loading from the first data block.
+Artwork and EXT analysis follow separately. After eight seconds a pending first
+lookup can race a second attempt if the other deck has a title from the same
+SD or USB slot. The first matching result wins.
 
 Player 5 is the default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
 When Node masks the local MAC on macOS, the receiver reads the selected

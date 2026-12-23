@@ -8,6 +8,7 @@ import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
 import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
 import { OscSenders } from '../application/osc-senders';
+import type { SessionSnapshot } from '../application/session';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { DmxControl } from '../application/dmx-control';
 import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
@@ -117,9 +118,15 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
       const sendOsc = input.source === 'djay-osc';
       const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
-      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control,
-        sendOsc ? undefined : snapshot => fans.update(snapshot));
-      passive = new ObservedInput(sendOsc ? bridge : source);
+      const onLink = (snapshot: SessionSnapshot) => {
+        if (!sendOsc) fans.update(snapshot);
+        const event = snapshot.lastEvent;
+        if (event?.type !== 'track' || !event.payload.source) return;
+        const { player, source, title } = event.payload;
+        server.config.logger.info(`[Pro DJ Link] Player ${player} · Track ${source.id} · ${source.slot} · ${title ? 'Metadaten empfangen' : 'Titel fehlt'}`, { timestamp: true });
+      };
+      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
+      passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
@@ -229,9 +236,6 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           inputs.publish(status);
           const devices = [
             ...status.inputs['prodj-link'].devices.map(linkLogLine),
-            ...linkInput.snapshot.decks.flatMap(({ player, track }) => track ? [
-              `[Pro DJ Link] Player ${player} · Track ${track.source.id} · ${track.source.slot} · ${track.title ? 'Metadaten empfangen' : 'Titel fehlt'}`
-            ] : []),
             ...status.inputs['djay-osc'].decks.map(deck => `[djay Pro OSC] Deck ${deck.player} erkannt`),
             ...status.oscSenders.devices.map(device => `[OSC] ${device.djay ? 'djay Pro' : 'OSC'}-Sender ${device.address} erkannt`),
             ...(status.discovery?.state === 'complete' ? status.discovery.nodes.map(device =>
