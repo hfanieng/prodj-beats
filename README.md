@@ -619,10 +619,14 @@ für Vorschau und Art-Net nutzen.
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
 
 Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
-`http://<LAN-Adresse>:4325/ipad/`. Diese kompakte Live-Ansicht für Safari 9
-nutzt ein ES5-Skript und die Statusströme des laufenden Dev-Servers. Sie zeigt
-Pro DJ Link für Player 1 und 2, Master, RGBW-Pegel, DMX-Regler und den
-Twinkly-Schalter. Geräteauswahl, djay und Replay bleiben in der Hauptansicht.
+`http://<LAN-Adresse>:4325/ipad/`. Die ES5-Ansicht für Safari 9 ist als zweiter
+Bildschirm des XDJ-XZ auf dem iPad 2 im Querformat (1024 × 768) ausgelegt.
+Decks zeigt beide Player übereinander, den Master und zwölf Leuchten.
+Je nach verfügbarer Analyse folgt die Waveform der Spielzeit und die
+Phrasenleiste dem Track-Beat. Fehlende Beats erzeugt der Browser nicht.
+Der Server liefert unter `/api/inputs/events?view=ipad` verdichtete Daten
+mit bis zu zehn Updates pro Sekunde. Die weiteren Tabs bieten RGBW-Pegel,
+DMX-Regler und den Twinkly-Schalter. Geräteauswahl, djay und Replay bleiben in der Hauptansicht.
 Das Öffnen sendet keine Steuerbefehle. Die Regler steuern dieselbe Ausgabe
 wie am Mac. Nach Serveränderungen den gemeinsamen Starter neu starten.
 Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
@@ -1174,8 +1178,12 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
-The compact `/ipad/` view uses ES5 and the existing live status streams for
-Pro DJ Link decks 1 and 2, master, RGBW levels, DMX and Twinkly. Device
+The ES5 `/ipad/` view for Safari 9 turns an iPad 2 in landscape (1024 × 768)
+into a second XDJ-XZ display with stacked decks, master and twelve lights.
+Where analysis is available, waveforms follow playback time and phrase bars
+follow the track beat. The browser never generates missing beats.
+`/api/inputs/events?view=ipad` delivers compact updates at up to 10 Hz.
+Other tabs show RGBW levels, DMX and Twinkly. Device
 selection, djay and replay require the main interface.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.
 Open those workspaces from the header. Decks shows reception and

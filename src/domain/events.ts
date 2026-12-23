@@ -111,6 +111,7 @@ export const trackEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('track'),
   payload: z.object({
     album: z.string().nullable().optional(),
+    keyName: z.string().nullable().optional(),
     artist: z.string().nullable().optional(),
     cues: z.array(cueSchema).default([]),
     duration: z.number().int().nonnegative().nullable().optional(),

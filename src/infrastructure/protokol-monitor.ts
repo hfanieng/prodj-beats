@@ -1,3 +1,4 @@
+import { ipadOverview } from '../application/ipad-monitor';
 import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -40,6 +41,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
   const stream = new LightingStatusStream();
   const apeLights = new ApeLights();
   const inputs = new LightingStatusStream<InputOverview>();
+  const tablet = new LightingStatusStream<ReturnType<typeof ipadOverview>>();
   let passive: ObservedInput | undefined;
   let discovery: ArtNetDiscovery | undefined;
   let listening = false;
@@ -210,13 +212,19 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }
         };
       };
+      const tabletStatus = (now: number) => ipadOverview(linkInput, now, input.source, fans.status(), lightingStatus());
       server.middlewares.use('/api/inputs/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
+        if (new URL(request.url || '/', 'http://localhost').searchParams.get('view') === 'ipad') {
+          tablet.connect(response, tabletStatus(Date.now()));
+          return;
+        }
         bluetooth.observe(request.url, response);
         usb.observe(request.url, response);
         inputs.connect(response, overview(Date.now()));
       });
       let nextOverview = 0;
+      let nextTablet = 0;
       let loggedDevices: string[] = [];
       let reportedFirstScan = false;
       const reported = new Set<string>();
@@ -226,6 +234,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         oscSenders.expireSelection(now);
         resetOscOnSenderChange(previous);
         osc?.expire(now);
+        if (tablet.hasClients && now >= nextTablet) {
+          tablet.publish(tabletStatus(now));
+          nextTablet = now + 100;
+        }
         if (now >= nextOverview) {
           apeLights.expireFixtures(now);
           void bluetooth.refresh(now);
@@ -277,6 +289,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       passive?.close();
       apeLights.close();
       inputs.close();
+      tablet.close();
       stream.close();
       await Promise.all([twinkly?.stop(), monitor?.close()]);
     }

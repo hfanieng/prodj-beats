@@ -1,6 +1,7 @@
 // Compiled as a standalone ES5 script. Only the server consumes DJ packets.
 (function () {
-  type Overview = import('../application/input-status').InputOverview;
+  type Overview = ReturnType<typeof import('../application/ipad-monitor').ipadOverview>;
+  type Song = ReturnType<typeof import('../application/ipad-monitor').songDisplay>;
   type Output = import('../domain/lighting-output-status').LightingOutputStatus;
   type Command = import('../domain/dmx-control').DmxCommand | import('../domain/connection-command').ConnectionCommand;
   const byId = (id: string) => document.getElementById(id)!;
@@ -19,6 +20,54 @@
   let pending = false;
   let dragging: HTMLInputElement | null = null;
 
+  // Only rebuild the two static strips when a track or analysis changes.
+  const drawn: Record<number, { wave: string; sections: string; end: number }> = {};
+  function strips(player: number, song: Song | undefined, beat: number | null | undefined) {
+    const card = byId('deck' + player);
+    const wave = song?.wave || '';
+    const sections = song?.sections || [];
+    const key = JSON.stringify(sections);
+    const last = drawn[player];
+    if (!last || last.wave !== wave) {
+      const canvas = card.querySelector('canvas')!;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = player === 1 ? '#3ddc97' : '#57b1ff';
+      for (let i = 0; i < wave.length; i++) {
+        const height = Math.round(parseInt(wave.charAt(i), 32) * canvas.height / 31);
+        const width = canvas.width / wave.length;
+        ctx.fillRect(Math.floor(i * width), (canvas.height - height) / 2, Math.max(1, Math.floor(width) - 1), height);
+      }
+      card.querySelector<HTMLElement>('[data-field="missing"]')!.hidden = !!wave;
+    }
+    let end = last?.end || 0;
+    if (!last || last.sections !== key) {
+      const bar = card.querySelector('.segments')!;
+      bar.textContent = sections.length ? '' : 'Keine Phrasenanalyse';
+      end = sections.reduce((max, p) => Math.max(max, p[0] + p[1]), 0);
+      for (const range of sections) {
+        const segment = document.createElement('span');
+        const kind = range[2];
+        segment.className = /chorus|drop/i.test(kind) ? 'chorus' : /verse|groove/i.test(kind) ? 'verse'
+          : /intro|outro/i.test(kind) ? 'edge' : /up|build/i.test(kind) ? 'up' : '';
+        segment.style.left = 100 * range[0] / end + '%';
+        segment.style.width = 100 * range[1] / end + '%';
+        segment.title = kind;
+        segment.textContent = range[1] * bar.clientWidth / end > 7 * kind.length + 6 ? kind : '';
+        bar.appendChild(segment);
+      }
+    }
+    drawn[player] = { wave, sections: key, end };
+    function cursor(selector: string, value: number | null | undefined) {
+      const marker = card.querySelector<HTMLElement>(selector)!;
+      marker.hidden = value == null;
+      if (value != null) marker.style.left = 100 * value + '%';
+    }
+    // Waveform is time-based. The rekordbox strip spans the analysed beat range.
+    cursor('.wave i', wave ? song?.progress : null);
+    cursor('.sections i', end && beat != null && beat <= end ? (beat - 1) / end : null);
+  }
+
   function decks() {
     const link = inputs?.inputs['prodj-link'];
     const current = link?.decks || [];
@@ -31,15 +80,33 @@
       text(field('state'), info?.playback || (deck?.paused ? 'paused' : deck ? 'online' : 'offline'));
       text(field('title'), deck?.title);
       text(field('artist'), deck?.artist);
-      text(field('album'), info?.album);
+      field('state').setAttribute('data-state', info?.playback || '');
+      text(field('key'), deck?.song?.key);
+      text(field('energy'), deck?.song?.energy == null ? null : deck.song.energy + '%');
+      text(field('next'), deck?.song?.next);
+      if (view === 'decks') strips(player, deck?.song, info?.trackBeat ?? deck?.trackBeat);
       text(field('bpm'), bpm(info?.bpm ?? deck?.tempo));
       text(field('beat'), info?.trackBeat ?? deck?.trackBeat);
       text(field('elapsed'), info?.elapsed);
       text(field('remaining'), info?.remaining);
-      text(field('phrase'), info?.phrase);
-      text(field('bank'), info?.bank);
+      const progress = deck?.song?.phraseBeat;
+      text(field('phrase'), progress == null ? info?.phrase : info?.phrase + ' ' + progress + '/' + deck.song?.phraseLength);
     }
     text(byId('master'), lead ? 'Master · Player ' + lead.player + ' · ' + bpm(lead.display?.bpm ?? lead.tempo) + ' BPM' : 'Master –');
+    const song = lead?.song;
+    text(byId('pitch'), 'Pitch ' + (inputs?.pitch == null ? '–' : (inputs.pitch > 0 ? '+' : '') + inputs.pitch.toFixed(2) + '%'));
+    text(byId('sync'), 'Sync ' + (inputs?.sync == null ? '–' : inputs.sync ? 'On' : 'Off'));
+    text(byId('air'), 'On Air ' + (inputs?.onAir == null ? '–' : inputs.onAir.join(' + ') || 'aus'));
+    byId('air').className = inputs?.onAir?.length ? 'active' : '';
+    text(byId('harmony'), inputs?.harmony);
+    text(byId('mood'), song?.mood);
+    text(byId('bank'), lead?.display?.bank);
+    text(byId('transition'), song?.next ? (lead?.display?.phrase || '–') + ' → ' + song.next : lead?.display?.phrase);
+    text(byId('countdown'), song?.countdown == null ? null : 'in ' + song.countdown + (song.countdown === 1 ? ' Beat' : ' Beats'));
+    byId('phrase-progress').style.width = (song?.phraseBeat && song.phraseLength ? 100 * song.phraseBeat / song.phraseLength : 0) + '%';
+    const lamps = document.querySelectorAll<HTMLElement>('.lamps i');
+    for (let i = 0; i < lamps.length; i++) lamps[i].style.backgroundColor = inputs?.lamps?.[i] || '';
+    text(byId('preview'), inputs?.preview);
     const beats = byId('beats').children;
     for (let i = 0; i < beats.length; i++) beats[i].className = (lead?.display?.barBeat ?? lead?.beatWithinBar) === i + 1 ? 'active' : '';
     text(byId('device'), link?.devices.map(device => device.name + ' · ' + device.address).join(' / ') || 'Kein Gerät');
@@ -52,6 +119,7 @@
       playing: 'Beatsynchron', stopping: 'Stoppe …', error: 'Fehler' };
     text(byId('chain'), !inputs ? 'Keine Verbindung' : chain?.address
       ? [chain.address, phases[chain.phase], chain.variant].filter(Boolean).join(' · ') : 'Nicht eingerichtet');
+    text(byId('fan'), chain?.address ? [phases[chain.phase], chain.variant].filter(Boolean).join(' · ') : '–');
     const toggle = button('twinkly');
     toggle.disabled = pending || !chain?.address || chain.phase === 'stopping' || (!active && inputs?.sender !== 'prodj-link');
     toggle.className = active ? 'active' : '';
@@ -164,6 +232,7 @@
       byId(id).hidden = id !== view;
     }
     window.scrollTo(0, 0);
+    decks();
     closeOutput?.();
     closeOutput = undefined;
     dragging = null;
@@ -180,5 +249,5 @@
   }
   window.onhashchange = navigate;
   navigate();
-  stream<Overview>('/api/inputs/events', data => { inputs = data; decks(); });
+  stream<Overview>('/api/inputs/events?view=ipad', data => { inputs = data; decks(); });
 })();

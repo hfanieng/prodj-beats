@@ -67,6 +67,7 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
   return {
     grid: track.beatGrid,
     metadata: {
+      keyName: track.key?.name?.trim() || null,
       title: track.title || null, artist: track.artist?.name ?? null, album: track.album?.name ?? null,
       duration: Number.isFinite(track.duration) && track.duration >= 0 ? Math.round(track.duration * 1000) : null,
       tempo: Number.isFinite(tempo) && tempo > 0 ? tempo : null,

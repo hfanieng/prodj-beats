@@ -29,6 +29,7 @@ export interface Beat {
 export interface Track {
   source: TrackSource;
   album: string | null;
+  keyName?: string | null;
   artist: string | null;
   duration: number | null;
   player: PlayerId;
@@ -157,6 +158,7 @@ export class Deck {
     this.state.track = {
       source,
       album: event.payload.album ?? null,
+      keyName: event.payload.keyName ?? null,
       artist: event.payload.artist ?? null,
       duration: event.payload.duration ?? null,
       player: event.payload.player,
