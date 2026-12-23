@@ -1,3 +1,4 @@
+import { mediaSlotLabel } from '../src/domain/media-slot';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { createSocket } from 'node:dgram';
@@ -171,13 +172,13 @@ async function receive() {
         network.connect();
         const databaseStart = new Map<string, number>();
         network.localdb?.on('fetchProgress', ({ device, slot }) => {
-          const key = `Player ${device.id} · ${alphatheta.MediaSlot[slot]}`;
+          const key = `Player ${device.id} · ${mediaSlotLabel(device.name, alphatheta.MediaSlot[slot])}`;
           if (databaseStart.has(key)) return;
           databaseStart.set(key, performance.now());
           console.info(`[Pro DJ Link] ${key} · Datenbankübertragung läuft`);
         });
         network.localdb?.on('hydrationDone', ({ device, slot }) => {
-          const key = `Player ${device.id} · ${alphatheta.MediaSlot[slot]}`;
+          const key = `Player ${device.id} · ${mediaSlotLabel(device.name, alphatheta.MediaSlot[slot])}`;
           const start = databaseStart.get(key);
           databaseStart.delete(key);
           console.info(`[Pro DJ Link] ${key} · Datenbank bereit${start == null ? '' : ' · ab erstem Datenblock ' + Math.round(performance.now() - start) + ' ms'}`);

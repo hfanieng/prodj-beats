@@ -1,3 +1,4 @@
+import { mediaSlotLabel } from '../domain/media-slot';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LightingDatabase } from './lighting-database';
@@ -122,8 +123,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         if (!sendOsc) fans.update(snapshot);
         const event = snapshot.lastEvent;
         if (event?.type !== 'track' || !event.payload.source) return;
-        const { player, source, title } = event.payload;
-        server.config.logger.info(`[Pro DJ Link] Player ${player} · Track ${source.id} · ${source.slot} · ${title ? 'Metadaten empfangen' : 'Titel fehlt'}`, { timestamp: true });
+        const { player, title } = event.payload;
+        const source = event.payload.source;
+        const owner = snapshot.decks.find(deck => deck.player === source.player)?.device;
+        server.config.logger.info(`[Pro DJ Link] Player ${player} · Track ${source.id} · ${mediaSlotLabel(owner?.name, source.slot)} · ${title ? 'Metadaten empfangen' : 'Titel fehlt'}`, { timestamp: true });
       };
       monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
       passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);
