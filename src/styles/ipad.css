@@ -1,0 +1,36 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #090a0c; color: #f4f6f8; font: 16px/1.35 -apple-system, Helvetica, sans-serif; -webkit-text-size-adjust: 100% }
+[hidden] { display: none !important }
+nav, .row, footer, dl, .spots, label { display: -webkit-flex; display: flex; align-items: center; justify-content: space-between }
+nav { justify-content: flex-start; background: #15181c; border-bottom: 1px solid #3a424c }
+nav a, button, select, #beats span { display: inline-block; padding: 12px 18px; color: #d9dee5; background: #15181c; border: 1px solid #3a424c; text-decoration: none; font: inherit }
+nav a.active, button.active, strong { color: #3ddc97; border-color: #3ddc97 }
+button, select { margin: 6px 6px 6px 0; border-radius: 6px }
+button:disabled, input:disabled { opacity: .45 }
+#blackout.active, #error { color: #ff6b6b; border-color: #ff6b6b }
+main, footer { padding: 12px }
+article { background: #15181c; padding: 18px; border: 1px solid #3a424c; margin-bottom: 10px; word-wrap: break-word }
+.row > article { width: 49.5%; align-self: stretch }
+h2 { font-size: 24px; margin: 14px 0 6px }
+p, dl, dd { margin: 4px 0 }
+dl, .spots { flex-wrap: wrap }
+dl div { width: 50%; padding-top: 16px }
+dt, .muted, footer { color: #adb7c4; font-size: 14px }
+dd, #master { font-size: 20px; font-weight: bold }
+#beats span { margin-left: 6px; border-radius: 6px }
+#beats .active { background: #3ddc97; color: #090a0c }
+.spots div { width: 25%; text-align: center; padding: 12px }
+.spots i { display: flex; align-items: flex-end; width: 88px; height: 88px; border-radius: 6px; margin: 0 auto 6px; border: 3px solid #3a424c; background: #090a0c }
+label { min-height: 52px; border-top: 1px solid #3a424c }
+input { width: 62%; height: 44px }
+label span { width: 70px; text-align: right }
+@media (max-width: 780px) {
+  nav a, button { padding: 12px 10px }
+  article { padding: 12px }
+  dd { font-size: 17px }
+}
+
+.spots b { width: 25%; height: 0; background: #ff4545 }
+.spots b:nth-child(2) { background: #38df85 }
+.spots b:nth-child(3) { background: #478aff }
+.spots b:nth-child(4) { background: #ffedd3 }

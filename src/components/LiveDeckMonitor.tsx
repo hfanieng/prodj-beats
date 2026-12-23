@@ -7,7 +7,7 @@ import { createPortal } from 'preact/compat';
 import { connectedDevices, lightingTempoDeck, masterDeck, masterTempo, ProDjLinkSession, type SessionSnapshot } from '../application/session';
 import { playbackTime, formatTime } from '../domain/playback-time';
 import type { MixerEvent } from '../domain/events';
-import type { DeckState } from '../domain/deck';
+import { deckBpm, type DeckState } from '../domain/deck';
 
 import { observeSession, type EventSource, type SourceStatus } from '../application/event-source';
 import { DjayOscBrowserSource, WebSocketEventSource, ReplayEventSource, resolveLightingBank } from '../infrastructure/event-sources';
@@ -241,7 +241,7 @@ function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; 
               <div><dt>Pre-fader level</dt><dd><DjayDeckLevel level={level} /></dd></div>
               <Fact label="Channel fader" value={readout?.lineFader == null ? '–' : `${Math.round(readout.lineFader * 100)} %`} />
             </> : <>
-              <Fact label="BPM" value={deck.beat?.tempo?.toFixed(2) ?? deck.track?.tempo?.toFixed(2) ?? '-'} />
+              <Fact label="BPM" value={deckBpm(deck)?.toFixed(2) ?? '-'} />
               <Fact label="Track beat" value={deck.beat?.trackBeat ?? '-'} />
             </>}
             <Fact label="Playing time" value={formatTime(time.playingMs)} timing />

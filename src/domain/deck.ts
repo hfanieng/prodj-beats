@@ -74,6 +74,11 @@ export interface DeckState {
   playbackStatus: NonNullable<PositionEvent['payload']['playbackStatus']>;
 }
 
+/** Status includes pitch even between beats and when the deck is stopped. */
+export function deckBpm(deck: DeckState) {
+  return deck.liveBpm ?? deck.beat?.tempo ?? deck.track?.tempo ?? null;
+}
+
 export class Deck {
   private readonly state: DeckState;
   private readonly timestamps = new Map<string, number>();

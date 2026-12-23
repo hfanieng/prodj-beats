@@ -1,3 +1,5 @@
+import { deckBpm } from '../domain/deck';
+import { playbackTime, formatTime } from '../domain/playback-time';
 import { observeSession, type EventSource, type SourceStatus } from './event-source';
 import { ProDjLinkSession, type SessionSnapshot } from './session';
 import type { ArtNetDiscoveryStatus } from '../domain/art-net-discovery';
@@ -105,7 +107,15 @@ export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, n
     const beat = deck.beat;
     const recentBeat = !!beat && !beat.restored && fresh(beat.updatedAt, beatWindow);
     const current = osc ? osc.hasTransport(deck.player) : recentBeat || fresh(reception?.status, statusWindow);
+    const time = playbackTime(deck);
     return [{
+      display: current ? {
+        bpm: deckBpm(deck), playback: deck.playbackStatus, album: deck.track?.album ?? null,
+        trackBeat: beat?.trackBeat ?? null,
+        barBeat: !osc && deck.player === leader ? snapshot.master?.payload.beatWithinBar ?? beat?.beatWithinBar ?? null : null,
+        elapsed: formatTime(time.playingMs), remaining: formatTime(time.remainingMs),
+        phrase: beat?.phrase?.kind ?? null, bank: deck.structure?.bank ?? null
+      } : null,
       player: deck.player, title: deck.track?.title ?? null, current,
       device: !osc && status === 'live' && reception?.device != null && deck.device?.active
         ? { name: deck.device.name, address: deck.device.address } : null,

@@ -240,3 +240,20 @@ test('Art-Net log separates a MAC suffix once, prefers the packet and preserves 
   assert.equal(deviceLogLabel({ ...node, mac: '02:AB:CD:00:00:02' }), 'NetWork Node 2 · MAC 02:AB:CD:00:00:02 · 192.0.2.2');
   assert.equal(deviceLogLabel({ ...node, name: 'Node (Stage)' }), 'Node (Stage) · 192.0.2.2');
 });
+
+test('tablet retains paused display values without implying fresh beats or keeping expired data', () => {
+  const { input, emit } = bridge();
+  emit('track', 1, { player: 1, source, title: 'Test', album: 'Album', duration: 180000, tempo: 120 });
+  emit('master', 2, master);
+  emit('diagnostics', 3, { running: true, address: null, interfaceName: null, interfaceLabel: null,
+    player: 5, sendingStatus: false, interfaces: [], statuses: [{ player: 1, receivedAt: 3 }] });
+  emit('beat', 4, { ...beat, trackBeat: 81 });
+  emit('position', 5, { player: 1, source, positionMs: 40000, playbackStatus: 'paused', liveBpm: 120.6 });
+  const deck = assessInput(input, 3000).decks[0];
+  assert.deepEqual(deck.display, { album: 'Album', bpm: 120.6, playback: 'paused', elapsed: '0:40', remaining: '2:20',
+    trackBeat: 81, barBeat: 1, phrase: null, bank: null });
+  assert.equal(deck.beat, false);
+  assert.equal(deck.trackBeat, null);
+  assert.equal(assessInput(input, 8000).decks[0].display, null);
+  input.close();
+});

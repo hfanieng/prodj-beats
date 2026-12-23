@@ -120,12 +120,23 @@ Beim XDJ-XZ zeigen die Logs die physischen Anschlüsse USB 1 und USB 2.
 Intern bleiben die Protokollwerte `SD_SLOT` und `USB_SLOT` erhalten.
 Beide Decks warten pro Verbindung auf dieselbe Anmeldung des virtuellen
 Players. Sobald sie abgeschlossen ist, können beide ihre Tracks abfragen.
-Das Vite-Log meldet Track-ID und Metadaten direkt beim Empfang. Im selben
-Terminal misst der Empfänger die Wartezeit auf die Anmeldung, die Datenbank-
-und Beatgrid-Abfrage sowie das Laden der Mediendatenbank ab dem ersten Datenblock.
-Cover und EXT-Analyse folgen separat. Bleibt die erste Abfrage acht Sekunden
-offen und hat das andere Deck bereits einen Titel vom selben SD- oder USB-Slot,
-startet ein zweiter Versuch. Die erste passende Antwort zählt.
+Das Vite-Log zeigt pro Deck Track-ID, USB-Port, Interpret und Titel sowie
+Änderungen von Wiedergabestatus, Master und Tempo aus dem Sitzungszustand.
+Der Empfänger meldet im selben Terminal SQLite-Treffer oder Live-Abfrage
+und misst Anmeldung, Abfrage einschließlich Medienprüfung und Beatgrid sowie
+die Datenbankübertragung ab dem ersten Datenblock.
+
+Deckanzeige und Log verwenden die Live-BPM inklusive Pitch aus dem Status,
+ersatzweise die Beat-BPM und zuletzt das Basistempo des Tracks. Beim Wechsel
+wartet der Empfänger bei identischem Tempo auf eine Bestätigung außerhalb
+des Lade- und Endzustands. Nach 1,5 s mit weiterlaufenden Statuspaketen
+fragt er den Track auch ohne bestätigten BPM-Wert ab.
+
+Der [lokale Track-Cache](data/README.md#track-cache) kann bei bekannten Tracks
+die Übertragung der Exportdatenbank überspringen. Gleichzeitig angeforderte
+identische Tracks teilen sich eine Abfrage. Ein kurzer Ladezustand mit derselben
+Quelle startet keine zweite Abfrage. Bei Fehler oder nach 20 Sekunden Zeitlimit
+sind bei fortlaufendem Status bis zu zwei Wiederholungen möglich.
 
 Der Empfänger verwendet standardmäßig **Player 5** und startet mit
 `fullStartup: false` direkt im Keep-Alive-Modus. Für einen Vergleich mit
@@ -606,6 +617,14 @@ Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdec
 für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
+
+Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
+`http://<LAN-Adresse>:4325/ipad/`. Diese kompakte Live-Ansicht für Safari 9
+nutzt ein ES5-Skript und die Statusströme des laufenden Dev-Servers. Sie zeigt
+Pro DJ Link für Player 1 und 2, Master, RGBW-Pegel, DMX-Regler und den
+Twinkly-Schalter. Geräteauswahl, djay und Replay bleiben in der Hauptansicht.
+Das Öffnen sendet keine Steuerbefehle. Die Regler steuern dieselbe Ausgabe
+wie am Mac. Nach Serveränderungen den gemeinsamen Starter neu starten.
 Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
 Die Arbeitsansichten öffnest du über den Header. In Decks findest du
 Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeigt
@@ -802,11 +821,15 @@ separate in-memory DMX test.
 XDJ-XZ logs show the physical USB 1 and USB 2 ports while retaining
 `SD_SLOT` and `USB_SLOT` internally. Both decks share one virtual player startup promise per
 connection and can query their tracks as soon as it resolves.
-Vite logs track IDs and metadata on receipt. Receiver diagnostics time startup,
-metadata with beat grid, and media database loading from the first data block.
-Artwork and EXT analysis follow separately. After eight seconds a pending first
-lookup can race a second attempt if the other deck has a title from the same
-SD or USB slot. The first matching result wins.
+Deck cards and logs prefer live status BPM including pitch, then beat BPM and
+finally track BPM. On a track change an unchanged BPM needs confirmation.
+After 1.5 seconds of inconclusive status the lookup proceeds without a BPM hint.
+
+Vite reports track IDs, media slots, artists, titles and changes to playback,
+tempo and master from the session state. The receiver logs SQLite hits, live
+queries and timings. Matching tracks share one request. A validated entry in
+`data/prodj-tracks.sqlite` skips the export database transfer for that track.
+Failures and 20-second timeouts allow up to two retries while status continues.
 
 Player 5 starts directly in keep-alive mode with `fullStartup: false` by default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
 When Node masks the local MAC on macOS, the receiver reads the selected
@@ -1151,6 +1174,9 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
+The compact `/ipad/` view uses ES5 and the existing live status streams for
+Pro DJ Link decks 1 and 2, master, RGBW levels, DMX and Twinkly. Device
+selection, djay and replay require the main interface.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.
 Open those workspaces from the header. Decks shows reception and
 available players on the right side of its footer. The Lighting footer shows

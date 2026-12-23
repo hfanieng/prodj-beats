@@ -13,11 +13,14 @@ const stored = z.object({
   jpg: z.string().optional()
 });
 
+const retentionMs = 7 * 86400000;
+
 type ReadTrack = () => Promise<TrackAssets | null>;
+type Owner = Pick<Device, 'id' | 'macAddr'>;
 type Probe = () => Promise<MediaSlotInfo>;
 
 // A slot number and track ID alone can refer to an entirely different export.
-function fingerprint(device: Device, info: MediaSlotInfo) {
+function fingerprint(device: Owner, info: MediaSlotInfo) {
   const date = info.createdDate.getTime();
   if (!info.name.trim() || !(date > 0) || info.totalBytes <= 0n || info.freeBytes > info.totalBytes ||
       info.trackCount <= 0 || info.tracksType !== alphatheta.TrackType.RB) return;
@@ -35,6 +38,7 @@ export class ProdjTrackCache {
     try {
       this.db = new DatabaseSync(path);
       this.db.exec('CREATE TABLE IF NOT EXISTS tracks (key TEXT PRIMARY KEY, assets TEXT NOT NULL, saved INTEGER NOT NULL)');
+      this.db.prepare('DELETE FROM tracks WHERE saved <= ?').run(Date.now() - retentionMs);
     } catch {
       this.close();
       console.warn('[Pro DJ Link] Track-Cache nicht verfügbar · Live-Abfrage aktiv');
@@ -48,11 +52,11 @@ export class ProdjTrackCache {
     this.probes.clear();
   }
 
-  private async medium(device: Device, slot: number, probe: Probe) {
+  private async medium(device: Owner, slot: number, probe: Probe) {
     const key = [device.id, ...device.macAddr, slot].join('.');
     const active = this.probes.get(key);
     if (active) return active;
-    const request = probe().then(info => {
+    const request = Promise.resolve().then(probe).then(info => {
       if (info.deviceId === device.id && info.slot === slot) return fingerprint(device, info);
     }).catch(() => undefined);
     this.probes.set(key, request);
@@ -60,7 +64,7 @@ export class ProdjTrackCache {
     finally { this.probes.delete(key); }
   }
 
-  async lookup(status: CDJStatus.State, device: Device | undefined, probe: Probe, read: ReadTrack) {
+  async lookup(status: CDJStatus.State, device: Owner | undefined, probe: Probe, read: ReadTrack): Promise<TrackAssets | null> {
     const { trackSlot: slot, trackId, trackBPM, trackType } = status;
     const label = `[Pro DJ Link] Player ${status.deviceId} · Track ${trackId}`;
     if (!device || device.id !== status.trackDeviceId || trackType !== alphatheta.TrackType.RB ||
@@ -69,11 +73,11 @@ export class ProdjTrackCache {
     const key = JSON.stringify([medium ?? [...device.macAddr, device.id, slot], trackId, trackType, trackBPM]);
     const active = this.pending.get(key);
     if (active) return active;
-    const cacheable = medium && trackBPM && trackBPM > 0;
+    const cacheable = !!medium && trackBPM !== null && Number.isFinite(trackBPM) && trackBPM > 0;
     if (cacheable && this.db) {
       try {
         const row = this.db.prepare('SELECT assets FROM tracks WHERE key = ? AND saved > ?')
-          .get(key, Date.now() - 7 * 86400000);
+          .get(key, Date.now() - retentionMs);
         if (row) {
           const assets = stored.parse(JSON.parse(String(row.assets)));
           if (assets.metadata.title && assets.metadata.tempo === trackBPM) {
@@ -84,14 +88,19 @@ export class ProdjTrackCache {
       } catch { console.warn(`${label} · Track-Cache nicht lesbar`); }
     }
     console.info(`${label} · ${cacheable ? 'Cache-Miss' : 'ohne Cache'} · Live-Abfrage`);
+    let saved: Promise<void> | undefined;
     const request = read().then(assets => {
       if (!assets) return null;
       // Both decks share the optional reads. Never delay publication of the title for them.
-      const extras = assets.extras?.() ?? Promise.resolve({});
+      if (!assets.extras && !cacheable) return assets;
+      const extras = assets.extras?.() ?? Promise.resolve({ structure: assets.structure, waveform: assets.waveform, jpg: assets.jpg });
       const result = { ...assets, extras: () => extras };
+      // A deck may unload before attaching its own handler.
+      void extras.catch(() => undefined);
       if (cacheable && assets.metadata.title && assets.grid?.length && assets.metadata.tempo === trackBPM) {
-        void extras.then(async data => {
-          if (!this.db || await this.medium(device, slot, probe) !== medium || !this.db) return;
+        saved = extras.then(async data => {
+          if (this.pending.get(key) !== request || await this.medium(device, slot, probe) !== medium) return;
+          if (!this.db || this.pending.get(key) !== request) return;
           const json = JSON.stringify(stored.parse({ ...assets, ...data }));
           this.db.prepare('INSERT OR REPLACE INTO tracks VALUES (?, ?, ?)').run(key, json, Date.now());
         }).catch(() => console.warn(`${label} · Track-Cache nicht aktualisiert`));
@@ -103,6 +112,10 @@ export class ProdjTrackCache {
     const expire = () => { if (this.pending.get(key) === request) this.pending.delete(key); };
     const timer = setTimeout(expire, 20000);
     try { return await request; }
-    finally { clearTimeout(timer); expire(); }
+    finally {
+      const finish = () => { clearTimeout(timer); expire(); };
+      if (saved) void saved.then(finish);
+      else finish();
+    }
   }
 }

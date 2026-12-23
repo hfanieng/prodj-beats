@@ -1,3 +1,4 @@
+import { deckBpm } from '../domain/deck';
 import type { SessionSnapshot } from '../application/session';
 import { mediaSlotLabel } from '../domain/media-slot';
 
@@ -9,11 +10,12 @@ export function sessionLogger(write: (line: string) => void) {
   let master: number | null = null;
   return (snapshot: SessionSnapshot) => {
     const event = snapshot.lastEvent;
-    if (!event || !['track', 'position', 'master', 'device'].includes(event.type)) return;
+    if (!event || !['track', 'position', 'beat', 'master', 'device'].includes(event.type)) return;
     const leader = snapshot.master?.payload.player ?? null;
     if (master !== null && leader === null) write('[Pro DJ Link] Kein Tempo-Master');
     master = leader;
-    for (const { player, track, playbackStatus, liveBpm } of snapshot.decks) {
+    for (const deck of snapshot.decks) {
+      const { player, track, playbackStatus } = deck;
       const before = previous.get(player);
       const prefix = `[Pro DJ Link] Player ${player} · `;
       if (!track) {
@@ -25,7 +27,7 @@ export function sessionLogger(write: (line: string) => void) {
       const slot = mediaSlotLabel(owner?.name, source.slot);
       const name = [artist, title].filter(Boolean).join(' – ').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
       const line = `Track ${source.id} · ${slot} · ${title ? 'Metadaten empfangen · ' + name : 'Track erkannt'}`;
-      const bpm = player === leader ? snapshot.master?.payload.tempo : liveBpm;
+      const bpm = deckBpm(deck);
       const status = [labels[playbackStatus], player === leader && 'Master',
         bpm != null && `${bpm.toFixed(2)} BPM`].filter(Boolean).join(' · ');
       if (before?.track !== line) write(prefix + line);

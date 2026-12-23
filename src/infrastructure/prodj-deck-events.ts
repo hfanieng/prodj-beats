@@ -23,6 +23,8 @@ interface TrackExtras {
 
 type BeatPacket = { player: number; withinBar: number | null; tempo: number | null };
 interface DeckInput {
+  previousBpm?: number;
+  lookupAfter?: number;
   attempts?: number;
   retryAt?: number;
   status: CDJStatus.State;
@@ -87,16 +89,34 @@ export class ProdjDeckEvents {
       source = null;
     }
     const changed = !previous || !(sameSource(source, previous.track.payload.source) || (!source && !previous.track.payload.source));
+    // On the XDJ-XZ the ID can advance before Ended → Loading → Playing and BPM.
+    // Keep the old tempo across an intermediate empty slot, never as new track data.
+    const oldBpm = previous?.previousBpm ?? previous?.status.trackBPM ?? previous?.track.payload.tempo;
     const entry: DeckInput = changed ? { status, receivedAt: now,
-      track: { type: 'track', version: 2, ms: now, payload: { player, source, cues: [], tempo: positive(status.trackBPM) } }
+      previousBpm: oldBpm ?? undefined,
+      track: { type: 'track', version: 2, ms: now, payload: { player, source, cues: [], tempo: null } }
     } : previous;
+    if (entry.previousBpm !== undefined) {
+      const current = positive(status.trackBPM);
+      const transitional = [PlayState.Loading, PlayState.Ended, PlayState.Empty].includes(status.playState);
+      const confirmed = current !== null && (current !== entry.previousBpm || (!changed && !transitional));
+      if (source && confirmed) {
+        entry.previousBpm = undefined;
+        entry.lookupAfter = undefined;
+      } else {
+        // A timeout permits an unhinted lookup, never reuse the old BPM on later packets.
+        entry.lookupAfter ??= now + 1500;
+        status = { ...status, trackBPM: null };
+      }
+    }
+    if (changed && source) entry.track.payload.tempo = positive(status.trackBPM);
     entry.status = status;
     entry.receivedAt = now;
     if (changed) {
       this.decks.set(player, entry);
       this.emit(entry.track);
     }
-    if (source && (changed || now >= (entry.retryAt ?? Infinity))) this.load(player, entry);
+    if (source && (!entry.attempts || now >= (entry.retryAt ?? Infinity))) this.load(player, entry);
     if (status.isMaster || this.master?.payload.player === player) this.updateMaster(status.isMaster ? status : null, now);
     this.updatePosition(entry, now);
     if (entry.pending && now - entry.pending.at <= beatMatchMs && this.matches(entry, entry.pending.packet, now)) {
@@ -189,7 +209,7 @@ export class ProdjDeckEvents {
   }
 
   private load(player: number, entry: DeckInput) {
-    if (this.pendingAssets.has(player)) return;
+    if (this.pendingAssets.has(player) || entry.receivedAt < (entry.lookupAfter ?? 0)) return;
     this.pendingAssets.add(player);
     entry.retryAt = undefined;
     let timer: ReturnType<typeof setTimeout>;

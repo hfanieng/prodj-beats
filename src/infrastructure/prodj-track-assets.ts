@@ -62,7 +62,8 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
   if (!track || track.id !== status.trackId) return null;
 
   const options = { ...lookup, track };
-  const tempo = status.trackBPM ?? (track.tempo > 1000 ? track.tempo / 100 : track.tempo);
+  // The XDJ may report the previous BPM together with a new export ID.
+  const tempo = track.tempo > 1000 ? track.tempo / 100 : track.tempo;
   return {
     grid: track.beatGrid,
     metadata: {
