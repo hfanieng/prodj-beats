@@ -118,6 +118,8 @@ enthält die Messungen und den Beschluss zur Umstellung.
 
 Beim XDJ-XZ zeigen die Logs die physischen Anschlüsse USB 1 und USB 2.
 Intern bleiben die Protokollwerte `SD_SLOT` und `USB_SLOT` erhalten.
+Beide Decks warten pro Verbindung auf dieselbe Anmeldung des virtuellen
+Players. Sobald sie abgeschlossen ist, können beide ihre Tracks abfragen.
 Das Vite-Log meldet Track-ID und Metadaten direkt beim Empfang. Im selben
 Terminal misst der Empfänger die Wartezeit auf die Anmeldung, die Datenbank-
 und Beatgrid-Abfrage sowie das Laden der Mediendatenbank ab dem ersten Datenblock.
@@ -797,7 +799,9 @@ separate in-memory DMX test.
 ### XDJ-XZ status diagnostics
 
 XDJ-XZ logs show the physical USB 1 and USB 2 ports while retaining
-`SD_SLOT` and `USB_SLOT` internally. Vite logs track IDs and metadata on receipt. Receiver diagnostics time startup,
+`SD_SLOT` and `USB_SLOT` internally. Both decks share one virtual player startup promise per
+connection and can query their tracks as soon as it resolves.
+Vite logs track IDs and metadata on receipt. Receiver diagnostics time startup,
 metadata with beat grid, and media database loading from the first data block.
 Artwork and EXT analysis follow separately. After eight seconds a pending first
 lookup can race a second attempt if the other deck has a title from the same

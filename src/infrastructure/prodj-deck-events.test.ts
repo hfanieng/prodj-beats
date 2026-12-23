@@ -6,7 +6,7 @@ import { ProDjLinkSession } from '../application/session';
 import type { ProDjLinkEvent } from '../domain/events';
 import { decodeProdjBeat, ProdjDeckEvents, type TrackAssets } from './prodj-deck-events';
 import { separateSongStructure } from './prodj-extended-analysis';
-import { waveformPeaks } from './prodj-track-assets';
+import { createTrackLookup, waveformPeaks } from './prodj-track-assets';
 
 const status: CDJStatus.State = { deviceId: 1, trackId: 7, trackDeviceId: 1,
   trackSlot: alphatheta.MediaSlot.SD, trackType: alphatheta.TrackType.RB,
@@ -185,5 +185,40 @@ test('slow first query can race one retry only for a proven shared medium', asyn
     finish({ metadata: { title: 'Slow', cues: [] }, grid: null });
     await setImmediate();
     assert.equal(deck().track?.title, same ? 'Fast' : 'Slow');
+  }
+});
+
+test('both decks query immediately after a single startup in either order, including reconnect', async () => {
+  let reads = 0;
+  let ready!: () => void;
+  const network = {
+    get startupReady() {
+      reads++;
+      // Like the XDJ adapter, only the most recent resolver survives.
+      return new Promise<void>(resolve => { ready = resolve; });
+    }
+  };
+  for (const order of [[1, 2], [2, 1]]) {
+    const before = reads;
+    const queries: number[] = [];
+    const lookup = createTrackLookup(network, async input => {
+      queries.push(input.deviceId);
+      return { metadata: { title: String(input.trackId), cues: [] }, grid: null };
+    });
+    const { source, events } = fixture(lookup);
+    const now = Date.now();
+    for (const deviceId of order) source.status({ ...status, deviceId, trackId: deviceId + 10 }, now);
+    await setImmediate();
+    assert.deepEqual(queries, []);
+    assert.equal(reads, before + 1);
+    ready();
+    await setImmediate();
+    assert.deepEqual(queries, order);
+    assert.deepEqual(events.flatMap(e => e.type === 'track' && e.payload.title ? [e.payload.title] : []),
+      order.map(id => String(id + 10)));
+    source.status({ ...status, trackId: 99 }, now + 100);
+    await setImmediate();
+    assert.deepEqual(queries, [...order, 1]);
+    assert.equal(reads, before + 1);
   }
 });

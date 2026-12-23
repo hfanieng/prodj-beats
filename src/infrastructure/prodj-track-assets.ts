@@ -34,6 +34,27 @@ async function optionalAsset<T>(read: () => Promise<T>) {
   finally { clearTimeout(timer); }
 }
 
+// Create once after connect(). During startup alphatheta-connect 0.28.5
+// stores only one resolver, so a second getter call would strand the first deck.
+export function createTrackLookup(network: Pick<ConnectedProlinkNetwork, 'startupReady'>,
+  read: (status: CDJStatus.State) => Promise<TrackAssets | null>) {
+  const readyForQueries = network.startupReady;
+  return async (status: CDJStatus.State) => {
+    const start = performance.now();
+    const label = `[Pro DJ Link] Player ${status.deviceId} · Track ${status.trackId}`;
+    let stage = 'Anmeldung';
+    const slow = setTimeout(() => console.info(`${label} · Warte seit 5 s auf ${stage}`), 5000);
+    try {
+      await readyForQueries;
+      const ready = performance.now();
+      stage = 'Datenbank und Beatgrid';
+      const assets = await read(status);
+      console.info(`${label} · Anmeldung ${Math.round(ready - start)} ms · Datenbank und Beatgrid ${Math.round(performance.now() - ready)} ms · ${assets ? 'Treffer' : 'kein Treffer'}`);
+      return assets;
+    } finally { clearTimeout(slow); }
+  };
+}
+
 export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], status: CDJStatus.State,
   device: Device | undefined): Promise<TrackAssets | null> {
   const lookup = { deviceId: status.trackDeviceId, trackSlot: status.trackSlot, trackType: status.trackType };

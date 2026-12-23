@@ -9,7 +9,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { DiagnosticsEvent, ProDjLinkEvent } from '../src/domain/events';
 import { ProdjMixerOnAir } from '../src/infrastructure/prodj-mixer-on-air';
 import { decodeProdjBeat, ProdjDeckEvents } from '../src/infrastructure/prodj-deck-events';
-import { loadProdjTrackAssets } from '../src/infrastructure/prodj-track-assets';
+import { createTrackLookup, loadProdjTrackAssets } from '../src/infrastructure/prodj-track-assets';
 import { playerInterface, targetXdjMac, virtualPlayerId, xdjAddress, xdjIds, xdjMac } from '../src/infrastructure/prodj-interface';
 import { interfaceForPeer, localIPv4 } from '../src/infrastructure/local-ipv4';
 import { handleJsonCommand } from '../src/infrastructure/dmx-control-api';
@@ -66,22 +66,8 @@ async function receive() {
       else if (client.readyState === WebSocket.OPEN) client.send(message);
     }
   };
-  const decks = new ProdjDeckEvents(publish, async status => {
-    const network = link;
-    if (!network?.isConnected()) return null;
-    const start = performance.now();
-    const label = `[Pro DJ Link] Player ${status.deviceId} · Track ${status.trackId}`;
-    let stage = 'Anmeldung';
-    const slow = setTimeout(() => console.info(`${label} · Warte seit 5 s auf ${stage}`), 5000);
-    try {
-      await network.startupReady;
-      const ready = performance.now();
-      stage = 'Datenbank und Beatgrid';
-      const assets = await loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
-      console.info(`${label} · Anmeldung ${Math.round(ready - start)} ms · Datenbank und Beatgrid ${Math.round(performance.now() - ready)} ms · ${assets ? 'Treffer' : 'kein Treffer'}`);
-      return assets;
-    } finally { clearTimeout(slow); }
-  });
+  let lookup: ReturnType<typeof createTrackLookup> | undefined;
+  const decks = new ProdjDeckEvents(publish, status => lookup ? lookup(status) : Promise.resolve(null));
   const state = new ProdjMixerOnAir(event => {
     publish(event);
     if (event.type === 'device' && !event.payload.active) decks.lost(event.payload.player, event.ms);
@@ -170,6 +156,10 @@ async function receive() {
         network.configure({ iface: adapter.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
           connectMethod: 'active', fullStartup: true });
         network.connect();
+        lookup = createTrackLookup(network, async status => {
+          if (signal.aborted || !network.isConnected()) return null;
+          return loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
+        });
         const databaseStart = new Map<string, number>();
         network.localdb?.on('fetchProgress', ({ device, slot }) => {
           const key = `Player ${device.id} · ${mediaSlotLabel(device.name, alphatheta.MediaSlot[slot])}`;
