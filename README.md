@@ -533,10 +533,12 @@ npm run dev
 `npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
 Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
-VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Nach einem Neustart
-bleibt der XDJ-XZ unter **Gerät verbinden** erneut auswählbar, auch wenn seine
-IP noch in der URL steht. Erst Live-Daten bestätigen die Auswahl. Für diesen
-Ablauf genügt der Start ohne `.env.local`.
+VS-Code-Terminal. Wähle in **Connections** den XDJ-XZ oder klicke am Gerät auf
+**Verbinden**. Erst aktuelle Daten bestätigen die Auswahl. Bei einem Neustart
+versucht die Connections-Seite im selben Tab einmal, das zuvor bestätigte
+Gerät mit identischer IP und MAC wieder zu verbinden. Die URL allein löst
+keine Anmeldung aus. Bleiben die Daten 15 Sekunden aus, kannst du die
+Verbindung erneut anfordern. Für diesen Ablauf genügt der Start ohne `.env.local`.
 
 Die vierte Karte in **Connections** verlinkt auf die
 [Ape-Lights-Testseite](http://localhost:4325/apelights/). Dort kann der
@@ -561,7 +563,7 @@ Lighting allein lösen auch im Replay keine Bluetooth-Abfragen aus. Im DMX-Modus
 deaktiviert sein. Aus einer fehlenden Verbindung lässt sich der Betriebsmodus
 nicht bestimmen.
 
-Der Empfänger am XDJ-XZ nutzt die freie Player-ID 3 und liefert Geräte,
+Der Empfänger am XDJ-XZ nutzt die freie Player-ID 5 und liefert Geräte,
 Mixer-On-Air, Deckstatus, Beats, Tempo-Master und Trackdaten über `/events`.
 Position und Track-Assets hängen von den verfügbaren rekordbox-Analysedaten
 ab. Rekordbox-Abfragen verwenden ein natives SQLite-Modul.
@@ -1082,12 +1084,13 @@ npm run dev
 `npm run dev` runs the web app and TypeScript receiver together in the
 foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
-VS Code terminal. Then select the XDJ-XZ in **Connections**. After a restart,
-you can select the XDJ-XZ again even if its IP is still in the URL. Only live
-data confirms the selection. This workflow
-runs without `.env.local`.
+VS Code terminal. Select the XDJ-XZ in **Connections** or click **Verbinden**.
+Only live data confirms the selection. After a restart, Connections in the same
+tab retries once when the previously confirmed IP and MAC reappear. A URL
+alone does not initiate a connection. Retry manually if no data arrives
+within 15 seconds. This workflow runs without `.env.local`.
 
-The XDJ-XZ receiver uses free player ID 3 and publishes devices, mixer On-Air,
+The XDJ-XZ receiver uses free player ID 5 and publishes devices, mixer On-Air,
 deck status, beats, tempo master and track data through `/events`. Position
 and track assets depend on available rekordbox analysis. Rekordbox lookups
 use a native SQLite module.

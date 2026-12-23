@@ -1,16 +1,34 @@
 import { PacketLine } from './PacketLine';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { liveInputConfig, sourceNames, workspaceSource, workspaceSourceParams,
   type SourceWorkspace, type ViewSource } from '../domain/live-input';
 import { activeLinkDevice } from '../application/input-status';
+import { linkIdentity, LinkReconnect, selectLinkParams } from '../application/link-selection';
 import ArtNetOverview from './ArtNetOverview';
 import { selectConnection, useInputOverview } from './useInputOverview';
 import { receptionLabel } from './DeckReception';
 
+const storageKey = 'prodj-beats.link';
+
+function savedLink(): string | null {
+  try { return sessionStorage.getItem(storageKey); }
+  catch { return null; }
+}
+
+function rememberLink(identity: string | null) {
+  try {
+    if (identity) sessionStorage.setItem(storageKey, identity);
+    else sessionStorage.removeItem(storageKey);
+  } catch { /* Manual connection still works when storage is disabled. */ }
+}
+
 export default function ConnectionsOverview() {
   const [query, setQuery] = useState<string | null>(null);
   const [linkChoice, setLinkChoice] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
+  const [reconnect] = useState(() => new LinkReconnect());
+  const request = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState<{ address: string; accepted: boolean } | null>(null);
+  const connecting = pending !== null;
   const [error, setError] = useState('');
   const [oscPending, setOscPending] = useState(false);
   const [oscError, setOscError] = useState('');
@@ -51,6 +69,7 @@ export default function ConnectionsOverview() {
   function updateQuery(update: (params: URLSearchParams) => void) {
     const url = new URL(window.location.href);
     update(url.searchParams);
+    if (url.href === window.location.href) return;
     window.history.pushState(null, '', url);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
@@ -60,17 +79,65 @@ export default function ConnectionsOverview() {
   }
 
   async function chooseLink(value: string) {
+    if (request.current || pending || !value) return;
+    reconnect.disarm();
     setError('');
-    if (value === 'replay') { setLinkChoice(value); return; }
-    if (!value) return;
-    setConnecting(true);
-    try {
-      await selectConnection({ type: 'prodj-link', address: value });
+    if (value === 'replay') {
+      rememberLink(null);
       setLinkChoice(value);
-      if (selectedDevice !== value) updateQuery(params => params.set('device', value));
-    } catch (reason) { setError((reason as Error).message); }
-    finally { setConnecting(false); }
+      return;
+    }
+    const device = devices.find(item => item.address === value);
+    if (!device) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPending({ address: value, accepted: false });
+    try {
+      await selectConnection({ type: 'prodj-link', address: value }, controller.signal);
+      if (controller.signal.aborted) return;
+      setPending({ address: value, accepted: true });
+      setLinkChoice(value);
+      updateQuery(params => selectLinkParams(params, value));
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setError((reason as Error).message);
+      setPending(null);
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
   }
+
+  // A 204 accepts the request. Only the live input confirms reception.
+  const confirmed = pending?.accepted && devices.find(d => d.address === pending.address && d.players.some(p => p.current));
+  useEffect(() => {
+    if (!pending?.accepted) return;
+    if (confirmed) {
+      rememberLink(linkIdentity(confirmed));
+      setPending(null);
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setPending(null);
+      setError('Keine aktuellen Deckdaten empfangen. Bitte erneut verbinden.');
+    }, 15000);
+    return () => window.clearTimeout(timeout);
+  }, [pending, confirmed]);
+
+  useEffect(() => {
+    if (!link?.connected) {
+      request.current?.abort();
+      request.current = null;
+      setPending(null);
+      reconnect.take(undefined, '', null);
+      return;
+    }
+    if (query === null || pending) return;
+    if (link.receiving) setError('');
+    const address = reconnect.take(link, chosenLink, savedLink());
+    if (address) void chooseLink(address);
+  }, [link, chosenLink, query, pending]);
+
+  useEffect(() => () => request.current?.abort(), []);
 
   const selectableDevices = devices.filter(device => device.address);
   const manualLeader = overview?.leaderOverride ?? null;
@@ -93,7 +160,7 @@ export default function ConnectionsOverview() {
         <h2 id="connections-prodj">Pro DJ Link</h2>
         <div class="connection-choice">
           <label for="connection-prodj">Gerät oder Demo</label>
-          <select id="connection-prodj" disabled={connecting} value={chosenLink === 'replay' ? 'replay' : activeDevice?.address ?? ''}
+          <select id="connection-prodj" disabled={connecting} value={pending?.address ?? (chosenLink === 'replay' ? 'replay' : activeDevice?.address ?? '')}
             onChange={event => void chooseLink(event.currentTarget.value)}>
             <option value="" disabled>{selectableDevices.length ? 'Gerät verbinden' : 'Keine Pro-DJ-Link-Geräte erkannt'}</option>
             {selectableDevices.map(device => <option key={deviceKey(device)} value={device.address!}>
@@ -104,12 +171,16 @@ export default function ConnectionsOverview() {
           <WorkspaceAssignments source={linkSource} assigned={assigned} onChange={assign} disabled={connecting} />
         </div>
         {error && <p role="alert">{error}</p>}
-        <p role="status">{!activeDevice && linkSource === 'prodj-link' && selectableDevices.length && !link?.receiving
-          ? connecting ? 'Verbindung wird hergestellt …' : 'Gerät erkannt · zum Verbinden oben auswählen.'
+        <p role="status">{connecting ? 'Verbindung wird hergestellt …' : !activeDevice && linkSource === 'prodj-link' && selectableDevices.length && !link?.receiving
+          ? 'Gerät erkannt · bitte verbinden.'
           : receptionLabel(link, 'prodj-link')}</p>
         {visibleDevices.length > 0 && <ul>
           {visibleDevices.map(device => <li key={deviceKey(device)}>
             <strong>{device.name}</strong> · {device.address ?? 'IP-Adresse unbekannt'}
+            {!activeDevice && linkSource === 'prodj-link' && device.address &&
+              <button type="button" class="link-connect" disabled={connecting}
+                aria-label={`${device.name} · ${device.address} verbinden`}
+                onClick={() => void chooseLink(device.address!)}>Verbinden</button>}
             <PacketLine packet={linkPacket(device.address)} />
             <ul class="link-players" aria-label="Player und Mixer">
               {device.players.map(player => <li key={player.number}>
