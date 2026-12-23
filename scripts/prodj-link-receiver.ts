@@ -68,14 +68,8 @@ async function receive() {
   const decks = new ProdjDeckEvents(publish, async status => {
     const network = link;
     if (!network?.isConnected()) return null;
-    try {
-      await network.startupReady;
-      return await loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
-    }
-    catch {
-      console.warn(`[Pro DJ Link] Track assets unavailable for player ${status.deviceId}.`);
-      return null;
-    }
+    await network.startupReady;
+    return loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
   });
   const state = new ProdjMixerOnAir(event => {
     publish(event);

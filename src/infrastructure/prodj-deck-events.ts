@@ -20,6 +20,8 @@ export interface TrackAssets {
 
 type BeatPacket = { player: number; withinBar: number | null; tempo: number | null };
 interface DeckInput {
+  attempts?: number;
+  retryAt?: number;
   status: CDJStatus.State;
   receivedAt: number;
   track: TrackEvent;
@@ -86,8 +88,8 @@ export class ProdjDeckEvents {
     if (changed) {
       this.decks.set(player, entry);
       this.emit(entry.track);
-      if (source) this.load(player, entry);
     }
+    if (source && (changed || now >= (entry.retryAt ?? Infinity))) this.load(player, entry);
     if (status.isMaster || this.master?.payload.player === player) this.updateMaster(status.isMaster ? status : null, now);
     this.updatePosition(entry, now);
     if (entry.pending && now - entry.pending.at <= beatMatchMs && this.matches(entry, entry.pending.packet, now)) {
@@ -182,8 +184,15 @@ export class ProdjDeckEvents {
   private load(player: number, entry: DeckInput) {
     if (this.pendingAssets.has(player)) return;
     this.pendingAssets.add(player);
-    void this.lookup(entry.status).then(assets => {
-      if (this.decks.get(player) !== entry || !assets) return;
+    entry.retryAt = undefined;
+    const attempt = entry.attempts = (entry.attempts ?? 0) + 1;
+    const timeout = AbortSignal.timeout(20000);
+    const deadline = new Promise<never>((_, reject) => {
+      timeout.addEventListener('abort', () => reject(new Error('Zeitlimit überschritten')), { once: true });
+    });
+    void Promise.race([this.lookup(entry.status), deadline]).then(assets => {
+      if (this.decks.get(player) !== entry) return;
+      if (!assets) throw new Error('Kein passender Datensatz');
       const source = entry.track.payload.source;
       if (!source) return;
       const ms = Math.max(Date.now(), entry.receivedAt);
@@ -197,8 +206,12 @@ export class ProdjDeckEvents {
       if (assets.jpg) this.emit(entry.artwork = { type: 'art', version: 2, ms,
         payload: { jpg: assets.jpg, player, source } });
       this.updatePosition(entry, ms);
-    }).catch(() => {
-      // Identity and playback remain available if the media lookup fails.
+    }).catch(error => {
+      if (this.decks.get(player) !== entry) return;
+      const delay = [2000, 5000][attempt - 1];
+      if (delay) entry.retryAt = entry.receivedAt + delay;
+      const reason = error instanceof Error ? error.message : 'unbekannter Fehler';
+      console.warn(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Metadaten ${attempt}/3 · ${reason} · ${delay ? 'erneut in ' + delay / 1000 + ' s' : 'keine weiteren Versuche'}`);
     }).finally(() => {
       this.pendingAssets.delete(player);
       const current = this.decks.get(player);

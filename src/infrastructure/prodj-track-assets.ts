@@ -24,6 +24,16 @@ async function extended(track: Track, device: Device | undefined, slot: number) 
   return { structure, waveformHd: analysis?.waveformHd };
 }
 
+// A slow cover or EXT file must not indefinitely withhold the title and beat grid.
+async function optionalAsset<T>(read: () => Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const limit = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 3000); });
+    return await Promise.race([read(), limit]);
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
 export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], status: CDJStatus.State,
   device: Device | undefined): Promise<TrackAssets | null> {
   const lookup = { deviceId: status.trackDeviceId, trackSlot: status.trackSlot, trackType: status.trackType };
@@ -32,8 +42,8 @@ export async function loadProdjTrackAssets(db: ConnectedProlinkNetwork['db'], st
 
   const options = { ...lookup, track };
   const [analysis, thumbnail] = await Promise.all([
-    extended(track, device, status.trackSlot).catch(() => null),
-    db.getArtworkThumbnail(options).catch(() => null)
+    optionalAsset(() => extended(track, device, status.trackSlot)),
+    optionalAsset(() => db.getArtworkThumbnail(options))
   ]);
   const frames = analysis?.waveformHd ?? track.waveformHd;
   const tempo = status.trackBPM ?? (track.tempo > 1000 ? track.tempo / 100 : track.tempo);

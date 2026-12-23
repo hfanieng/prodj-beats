@@ -110,3 +110,34 @@ test('reads nested XDJ-XZ song structure and retains the other EXT tags for the 
   assert.deepEqual(remainder.subarray(28), waveform);
   assert.equal(separateSongStructure(input.subarray(0, -1)).structure, undefined);
 });
+
+test('retries missing metadata on fresh status and fills the current position', async () => {
+  let calls = 0;
+  const { source, deck } = fixture(async () => ++calls === 1 ? null : {
+    metadata: { title: 'Recovered', cues: [] }, grid: [{ offset: 320, bpm: 120, count: 1 }]
+  });
+  source.status(status, 100);
+  await setImmediate();
+  assert.equal(deck().track?.source.id, 7);
+  source.status(status, 2000);
+  assert.equal(calls, 1);
+  source.status({ ...status, beat: 1 }, 2100);
+  await setImmediate();
+  assert.equal(deck().track?.title, 'Recovered');
+  assert.equal(deck().positionMs, 320);
+  source.status(status, 3000);
+  assert.equal(calls, 2);
+});
+
+test('limits failed lookups per track and resets on track change', async () => {
+  let calls = 0;
+  const { source } = fixture(async () => { calls++; throw new Error('offline'); });
+  for (let ms = 100; ms < 15000; ms += 500) {
+    source.status(status, ms);
+    await setImmediate();
+  }
+  assert.equal(calls, 3);
+  source.status({ ...status, trackId: 8 }, 15000);
+  await setImmediate();
+  assert.equal(calls, 4);
+});

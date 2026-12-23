@@ -229,6 +229,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           inputs.publish(status);
           const devices = [
             ...status.inputs['prodj-link'].devices.map(linkLogLine),
+            ...linkInput.snapshot.decks.flatMap(({ player, track }) => track ? [
+              `[Pro DJ Link] Player ${player} · Track ${track.source.id} · ${track.source.slot} · ${track.title ? 'Metadaten empfangen' : 'Titel fehlt'}`
+            ] : []),
             ...status.inputs['djay-osc'].decks.map(deck => `[djay Pro OSC] Deck ${deck.player} erkannt`),
             ...status.oscSenders.devices.map(device => `[OSC] ${device.djay ? 'djay Pro' : 'OSC'}-Sender ${device.address} erkannt`),
             ...(status.discovery?.state === 'complete' ? status.discovery.nodes.map(device =>

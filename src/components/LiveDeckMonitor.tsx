@@ -198,7 +198,7 @@ function DeckCardView({ deck, osc, leader, readout, level }: { deck: DeckState; 
       <header class="deck-card__header">
         <div>
           <p class="eyebrow">Player {deck.player}</p>
-          <h2>{deck.track?.title ?? (osc && deck.track ? 'Waiting for track metadata' : 'No track loaded')}</h2>
+          <h2>{deck.track?.title ?? (!deck.track ? 'No track loaded' : osc ? 'Waiting for track metadata' : `Track ${deck.track.source.id} · Title unavailable`)}</h2>
         </div>
         <div class="deck-statuses">
           {deck.player === leader && <span class="status status--active">Lighting Lead</span>}
