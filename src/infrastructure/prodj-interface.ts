@@ -21,6 +21,26 @@ export function xdjMac(player: number, bytes: Uint8Array) {
   return usable(mac) ? mac.toUpperCase() : undefined;
 }
 
+export function targetXdjMac(value?: string) {
+  const mac = value?.trim().toUpperCase();
+  if (!mac) return undefined;
+  if (!usable(mac)) throw new Error('PRODJ_LINK_XDJ_MAC must be a unicast MAC address (AA:BB:CC:DD:EE:FF).');
+  return mac;
+}
+
+export const xdjIds = [1, 2, 33];
+type Peer = { name: string; ip: { address: string }; macAddr: Uint8Array };
+
+export function xdjAddress(devices: ReadonlyMap<number, Peer>, targetMac?: string) {
+  const deck = devices.get(1);
+  if (!deck || (targetMac && xdjMac(1, deck.macAddr) !== targetMac)) return;
+  const address = deck.ip.address;
+  if (xdjIds.every(id => {
+    const peer = devices.get(id);
+    return peer?.ip.address === address && /XDJ-XZ/i.test(peer.name);
+  })) return address;
+}
+
 export function playerInterface(name: string, info: NetworkInterfaceInfoIPv4, value?: string, lookup = readMac) {
   if (value === undefined) {
     if (!hidden(info.mac)) return { info, source: 'system' };

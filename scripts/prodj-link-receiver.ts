@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -7,14 +9,16 @@ import type { DiagnosticsEvent, ProDjLinkEvent } from '../src/domain/events';
 import { ProdjMixerOnAir } from '../src/infrastructure/prodj-mixer-on-air';
 import { decodeProdjBeat, ProdjDeckEvents } from '../src/infrastructure/prodj-deck-events';
 import { loadProdjTrackAssets } from '../src/infrastructure/prodj-track-assets';
-import { playerInterface, virtualPlayerId, xdjMac } from '../src/infrastructure/prodj-interface';
+import { playerInterface, targetXdjMac, virtualPlayerId, xdjAddress, xdjIds, xdjMac } from '../src/infrastructure/prodj-interface';
 import { interfaceForPeer, localIPv4 } from '../src/infrastructure/local-ipv4';
 import { handleJsonCommand } from '../src/infrastructure/dmx-control-api';
 import { connectionCommandSchema } from '../src/domain/connection-command';
 
 const interfaceOverride = process.env.PRODJ_LINK_INTERFACE?.trim();
 const virtualPlayer = virtualPlayerId(process.env.PRODJ_LINK_PLAYER);
-const xdjs = [1, 2, 33];
+const localEnv = new URL('../.env.local', import.meta.url);
+const targetMac = targetXdjMac(process.env.PRODJ_LINK_XDJ_MAC ??
+  (existsSync(localEnv) ? parseEnv(readFileSync(localEnv, 'utf8')).PRODJ_LINK_XDJ_MAC : undefined));
 
 async function receive() {
   const override = localIPv4().find(entry => entry.name === interfaceOverride);
@@ -36,8 +40,13 @@ async function receive() {
     void handleJsonCommand(request, response, connectionCommandSchema, command => {
       if (command.type !== 'prodj-link') return 400;
       const peers = link?.deviceManager.devices;
-      if (!peers || ![...peers.values()].some(peer => xdjs.includes(peer.id)
+      if (!peers || ![...peers.values()].some(peer => xdjIds.includes(peer.id)
         && peer.ip.address === command.address && /XDJ-XZ/i.test(peer.name))) return 404;
+      // A stale browser selection must not override a configured hardware identity.
+      if (targetMac) {
+        const deck = peers.get(1);
+        return deck?.ip.address === command.address && xdjMac(1, deck.macAddr) === targetMac ? 204 : 409;
+      }
       if (selectedAddress === command.address) return 204;
       if (link?.isConnected()) return 409;
       const candidate = interfaceForPeer(command.address, override ? [override] : undefined);
@@ -114,7 +123,7 @@ async function receive() {
     await once(udp, 'listening', { signal });
 
     const onDevice = (device: Device, active: boolean) => {
-      if (xdjs.includes(device.id) && /XDJ-XZ/i.test(device.name)) {
+      if (xdjIds.includes(device.id) && /XDJ-XZ/i.test(device.name)) {
         state.device({ player: device.id, name: device.name, address: device.ip.address,
           mac: xdjMac(device.id, device.macAddr), active }, Date.now());
       }
@@ -124,7 +133,9 @@ async function receive() {
     network.deviceManager.on('disconnected', device => onDevice(device, false));
     for (const device of network.deviceManager.devices.values()) onDevice(device, true);
 
-    console.info('[Pro DJ Link] Searching for an XDJ-XZ. Select the device in Connections.');
+    console.info(targetMac ? '[Pro DJ Link] Waiting for the configured XDJ-XZ.'
+      : override ? '[Pro DJ Link] Waiting for an XDJ-XZ on the configured interface.'
+      : '[Pro DJ Link] Searching for an XDJ-XZ. Select the device in Connections.');
     timer = setInterval(() => {
       const now = Date.now();
       state.expire(now);
@@ -135,18 +146,19 @@ async function receive() {
       }
       if (network.isConnected()) return;
       const { devices } = network.deviceManager;
-      const mixer = devices.get(33);
-      if (!mixer || !selectedInterface || (override
-        ? !interfaceForPeer(mixer.ip.address, [override]) : mixer.ip.address !== selectedAddress) || !xdjs.every(id => {
-        const device = devices.get(id);
-        return device?.ip.address === mixer.ip.address && /XDJ-XZ/i.test(device.name);
-      })) return;
+      if (!targetMac && !selectedAddress && !override) return;
+      const address = xdjAddress(devices, targetMac);
+      if (!address || (selectedAddress && selectedAddress !== address)) return;
+      const candidate = interfaceForPeer(address, selectedInterface ? [selectedInterface] : undefined);
+      if (!candidate) return;
       if (devices.has(virtualPlayer)) {
         fail(new Error(`Pro DJ Link player ${virtualPlayer} is already in use.`));
         return;
       }
       try {
-        selectedAddress = mixer.ip.address;
+        selectedInterface = candidate;
+        selectedAddress = address;
+        if (targetMac) console.info(`[Pro DJ Link] XDJ-XZ · MAC ${targetMac} · ${address} · auto`);
         const adapter = playerInterface(selectedInterface.name, selectedInterface.info, process.env.PRODJ_LINK_MAC);
         console.info(`[Pro DJ Link] ${selectedInterface.name} · player MAC: ${adapter.source}`);
         const seen = new Set<number>();

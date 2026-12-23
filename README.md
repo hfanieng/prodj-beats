@@ -533,12 +533,15 @@ npm run dev
 `npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
 Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
-VS-Code-Terminal. Wähle in **Connections** den XDJ-XZ oder klicke am Gerät auf
-**Verbinden**. Erst aktuelle Daten bestätigen die Auswahl. Bei einem Neustart
-versucht die Connections-Seite im selben Tab einmal, das zuvor bestätigte
-Gerät mit identischer IP und MAC wieder zu verbinden. Die URL allein löst
-keine Anmeldung aus. Bleiben die Daten 15 Sekunden aus, kannst du die
-Verbindung erneut anfordern. Für diesen Ablauf genügt der Start ohne `.env.local`.
+VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
+Player 1 in der lokalen, von Git ignorierten `.env.local` ein, zum Beispiel
+`PRODJ_LINK_XDJ_MAC=02:AB:CD:00:00:01`. Die Shell hat Vorrang. Sobald die
+XDJ-XZ-IDs 1, 2 und 33 dieselbe IP melden und die MAC von Player 1 passt,
+meldet sich der Empfänger als Player 5 an. Das funktioniert ohne Browser
+und nach einem IP-Wechsel beim nächsten Start. Eine andere Geräteauswahl
+in **Connections** kann diese Vorgabe nicht überschreiben. Ohne Geräte-MAC
+oder vorgegebenen Adapter wählst du den XDJ-XZ in **Connections** manuell.
+Die lokale Adapteradresse `PRODJ_LINK_MAC` ist davon unabhängig.
 
 Die vierte Karte in **Connections** verlinkt auf die
 [Ape-Lights-Testseite](http://localhost:4325/apelights/). Dort kann der
@@ -1084,11 +1087,14 @@ npm run dev
 `npm run dev` runs the web app and TypeScript receiver together in the
 foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
-VS Code terminal. Select the XDJ-XZ in **Connections** or click **Verbinden**.
-Only live data confirms the selection. After a restart, Connections in the same
-tab retries once when the previously confirmed IP and MAC reappear. A URL
-alone does not initiate a connection. Retry manually if no data arrives
-within 15 seconds. This workflow runs without `.env.local`.
+VS Code terminal. For automatic login, set the device MAC announced by
+player 1 in the ignored local `.env.local` file, for example
+`PRODJ_LINK_XDJ_MAC=02:AB:CD:00:00:01`. The shell takes precedence. Once
+XDJ-XZ IDs 1, 2 and 33 share an IP and player 1 matches the configured MAC,
+the receiver joins as player 5 without a browser, even with a new IP at
+startup. **Connections** cannot override this target. Without a configured
+target or adapter, select the XDJ-XZ manually in **Connections**.
+The local adapter setting `PRODJ_LINK_MAC` is separate.
 
 The XDJ-XZ receiver uses free player ID 5 and publishes devices, mixer On-Air,
 deck status, beats, tempo master and track data through `/events`. Position

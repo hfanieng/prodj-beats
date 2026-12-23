@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { playerInterface, virtualPlayerId, xdjMac } from './prodj-interface';
+import { playerInterface, targetXdjMac, virtualPlayerId, xdjAddress, xdjMac } from './prodj-interface';
 
 const info = { address: '192.0.2.1', netmask: '255.255.255.0', internal: false,
   cidr: '192.0.2.1/24', family: 'IPv4', mac: '02:00:00:00:00:00' } as const;
@@ -49,4 +49,32 @@ test('XDJ-XZ hardware address comes from deck 1 only', () => {
   for (const id of [2, 33]) assert.equal(xdjMac(id, bytes), undefined);
   assert.equal(xdjMac(1, bytes.slice(1)), undefined);
   assert.equal(xdjMac(1, new Uint8Array(6)), undefined);
+});
+
+test('the receiver accepts a local target MAC but rejects invalid hardware identities', () => {
+  assert.equal(targetXdjMac(), undefined);
+  assert.equal(targetXdjMac('  02:ab:cd:00:00:01 '), '02:AB:CD:00:00:01');
+  for (const mac of ['invalid', 'ff:ff:ff:ff:ff:ff', info.mac, '00:00:00:00:00:00']) {
+    assert.throws(() => targetXdjMac(mac));
+  }
+});
+
+test('XDJ-XZ discovery needs no GUI or fixed IP and checks only deck 1 for the physical MAC', () => {
+  const target = '02:AB:CD:00:00:01';
+  const peer = (id: number, address: string, name = 'XDJ-XZ') =>
+    ({ name, ip: { address }, macAddr: Uint8Array.of(2, 0xab, 0xcd, 0, 0, id) });
+  for (const ip of ['192.0.2.2', '192.0.2.44']) {
+    const devices = new Map([[33, peer(33, ip)], [2, peer(2, ip)]]);
+    assert.equal(xdjAddress(devices, target), undefined);
+    devices.set(1, peer(1, ip));
+    assert.equal(xdjAddress(devices, target), ip);
+    assert.equal(xdjAddress(devices, '02:AB:CD:00:00:02'), undefined);
+    devices.set(2, peer(2, '192.0.2.99'));
+    assert.equal(xdjAddress(devices, target), undefined);
+    devices.set(2, peer(2, ip, 'CDJ-3000'));
+    assert.equal(xdjAddress(devices, target), undefined);
+    devices.delete(33);
+    devices.set(2, peer(2, ip));
+    assert.equal(xdjAddress(devices, target), undefined);
+  }
 });
