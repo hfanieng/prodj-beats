@@ -474,8 +474,19 @@ in `prodj-beats` den Sender mit der tatsächlichen Adresse starten.
 npm run twinkly -- 192.0.2.1
 ```
 
-Classic, Smooth und Cascade wechseln alle 32 Beats. Jede Bewegung dauert acht Beats. In den letzten zwei Beats blendet die Live-Ausgabe zur nächsten Variante über. Die drei Farbkanäle verlaufen weich über die Spalten. Bei bekannter
-Trackposition folgen sie auch Sprüngen. Ohne Trackposition zählt die Animation lokal.
+Die rekordbox-Phrasen des aktiven Decks bestimmen das Fanning.
+
+- **Smooth** für Intro, Bridge, Break, Down und Outro
+- **Classic** für Strophen, Groove, Instrumental, Up, Build-up und Pre-Chorus
+- **Cascade** für Chorus und Drop
+
+Gleiche Effekte laufen über Phrasengrenzen hinweg weiter. Die letzten zwei
+Beats vor einem Wechsel blenden zur nächsten Variante über, bei einem
+einzelnen Beat entsprechend kürzer. Die acht Beats lange Bewegung und der
+Farbverlauf behalten ihre Position auch beim Variantenwechsel.
+Ohne erkannte Phrase gilt der Wechsel alle 32 Beats. Bei bekannter
+Trackposition folgt die Animation auch Sprüngen. Ohne Trackposition
+zählt sie lokal und verwendet keine Phrasenzuordnung.
 Ab dem ersten Live-Beat mit gültigem Tempo überbrückt die Animation einen
 fehlenden Beat im letzten Tempo. Fehlt auch der nächste, blendet sie über
 einen halben Beat aus. Empfangene Trackpositionen haben immer Vorrang. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
@@ -1088,9 +1099,15 @@ Disabling it restores the previous mode. Output starts disabled on server startu
 Vite logs initial state, client IP on switching (loopback for local access),
 variant changes and restoration after controller verification.
 Alternatively, while the switch is off, run `npm run twinkly -- 192.0.2.1`
-in another terminal with the real address. The foreground client waits for live beats, then switches
-between Classic, Smooth and Cascade every 32 beats. Each sweep lasts eight beats. Live output blends the three channels across columns and crossfades variants over the final two beats. It follows absolute
-positions when known and uses a local animation counter otherwise.
+in another terminal with the real address. The foreground client waits for live beats.
+The active deck’s rekordbox phrases select Smooth for intro, bridge, break,
+down and outro, Classic for verses, groove, instrumental, up, build-up and
+pre-chorus, and Cascade for chorus and drop. Matching looks continue across
+phrase boundaries. Changes fade over the last two beats or less for a
+single-beat section. Eight-beat motion and color gradients stay continuous.
+Without a recognized phrase the variants rotate every 32 beats. Playback
+follows jumps in track position. A local counter drives only the fallback
+rotation when track position is unavailable.
 From the first live beat with a valid tempo, the animation bridges one
 missing beat at that tempo. If the next pulse is also missing, it fades over half a beat. Without a
 master only a single active deck can drive playback. The client follows

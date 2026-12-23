@@ -1,3 +1,4 @@
+import type { Phrase } from '../domain/deck';
 import type { SessionSnapshot } from './session';
 
 const variants = ['classic', 'smooth', 'cascade'] as const;
@@ -8,12 +9,40 @@ export type FanCue = {
 };
 const block = 32;
 
+function phraseVariant(kind: string): Variant | undefined {
+  const name = kind.toLowerCase().replace(/[-_ ]/g, '');
+  if (/^(intro|outro|break|down|bridge)/.test(name)) return 'smooth';
+  if (/^(verse|groove|instrumental|up|buildup|prechorus)/.test(name)) return 'classic';
+  if (/^(chorus|drop)/.test(name)) return 'cascade';
+}
+
+// Resolve the current and upcoming looks on the same timeline, including gaps
+// in the analysis. Only the animation advances during a missed pulse.
+function look(beat: number, phrases: readonly Phrase[]): Pick<FanCue, 'variant' | 'blend'> {
+  function at(step: number) {
+    const position = step + 1;
+    const phrase = phrases.find(p => position >= p.startBeat && position < p.startBeat + p.beats);
+    return (phrase && phraseVariant(phrase.kind)) ?? variants[Math.floor(step / block) % variants.length]!;
+  }
+  const step = Math.floor(beat);
+  const variant = at(step);
+  const distance = at(step + 1) === variant ? 2 : 1;
+  const to = at(step + distance);
+  if (to === variant) return { variant };
+  // A single-beat section must enter at full strength before fading out.
+  const length = distance === 1 && (step === 0 || at(step - 1) !== variant) ? 1 : 2;
+  const t = 1 - (step + distance - beat) / length;
+  if (t <= 0) return { variant };
+  return { variant, blend: { to, amount: t * t * (3 - 2 * t) } };
+}
+
 // Follow LightingPreview, or the sole live deck when master data is absent. Prediction affects only the rendered frame.
 export class TwinklyClock {
   private at = -1;
   private step = -1;
   private key = '';
   private duration = 0;
+  private phrases: readonly Phrase[] = [];
 
   private bar: number | null = null;
 
@@ -41,6 +70,7 @@ export class TwinklyClock {
         this.bar = null;
       }
       const beat = deck?.beat;
+      this.phrases = beat?.trackBeat != null ? deck?.structure?.phrases ?? [] : [];
       if (!beat?.tempo || lastEvent?.type !== 'beat' || lastEvent.ms !== beat.updatedAt ||
           lastEvent.payload.player !== deck?.player || beat.updatedAt <= this.at ||
           (beat.beatWithinBar === this.bar && beat.updatedAt - this.at < this.duration / 2)) return;
@@ -50,6 +80,7 @@ export class TwinklyClock {
     }
     const deck = decks.find(d => d.player === lighting.player);
     const beat = deck?.beat;
+    this.phrases = beat?.trackBeat != null ? deck?.structure?.phrases ?? [] : [];
     const key = JSON.stringify([lighting.player, deck?.track?.source]);
     if (key !== this.key || lighting.status !== 'synced') {
       this.key = key;
@@ -68,14 +99,8 @@ export class TwinklyClock {
     const limit = 2;
     if (phase >= limit + 0.5) return null;
     const beat = this.step + Math.min(phase, limit - 0.00001);
-    const index = Math.floor(beat / block) % variants.length;
-    const transition = (beat % block - (block - 2)) / 2;
     return {
-      variant: variants[index]!,
-      ...(transition > 0 ? { blend: {
-        to: variants[(index + 1) % variants.length]!,
-        amount: transition ** 2 * (3 - 2 * transition)
-      } } : {}),
+      ...look(beat, this.phrases),
       beat,
       gain: gain * (1 - 2 * Math.max(0, phase - limit))
     };

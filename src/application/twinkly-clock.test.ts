@@ -143,3 +143,58 @@ test('two-beat crossfades land on the next eight-bar block, including wraparound
     assert.equal(clock.sample(ms + 1000)?.blend, undefined);
   }
 });
+
+function arranged(kinds: string[], lengths: number[]) {
+  const live = setup();
+  const source = { id: 21, player: 1, slot: 'SD_SLOT' };
+  live.send('track', 10, { player: 1, source, title: 'Test' });
+  let startBeat = 1;
+  const phrases = kinds.map((kind, i) => {
+    const phrase = { startBeat, beats: lengths[i]!, kind };
+    startBeat += phrase.beats;
+    return phrase;
+  });
+  const analyze = (ms: number) => live.send('structure', ms, { player: 1, source, mood: 'mid', bank: 'default', phrases });
+  return { ...live, analyze };
+}
+
+test('phrase changes follow uneven lengths, skip identical looks and bridge a missed downbeat', () => {
+  const { beat, clock, analyze } = arranged(['intro', 'verse-1', 'verse-2', 'chorus', 'outro'], [19, 44, 16, 52, 8]);
+  analyze(20);
+  beat(100, 19);
+  assert.deepEqual(clock.sample(100)?.blend, { to: 'classic', amount: 0.5 });
+  assert.equal(clock.sample(650)?.variant, 'classic');
+  beat(1100, 63);
+  assert.deepEqual(clock.sample(1100), { variant: 'classic', gain: 1, beat: 62 });
+  beat(1600, 79);
+  assert.deepEqual(clock.sample(1600)?.blend, { to: 'cascade', amount: 0.5 });
+  beat(2100, 80);
+  assert.equal(clock.sample(2100)?.variant, 'cascade');
+  beat(2600, 132);
+  assert.equal(clock.sample(2600)?.variant, 'smooth');
+  beat(3100, 80);
+  assert.equal(clock.sample(3100)?.variant, 'cascade');
+});
+
+test('late analysis, short phrases, unknown labels and track changes use current data only', () => {
+  const { beat, clock, analyze, send } = arranged(['down', 'up', 'chorus', 'unknown'], [8, 1, 8, 8]);
+  beat(100, 1);
+  assert.equal(clock.sample(100)?.variant, 'classic');
+  analyze(120);
+  assert.equal(clock.sample(130)?.variant, 'smooth');
+  beat(600, 9);
+  assert.equal(clock.sample(600)?.blend, undefined);
+  assert.deepEqual(clock.sample(850)?.blend, { to: 'cascade', amount: 0.5 });
+  beat(1100, 18);
+  assert.equal(clock.sample(1100)?.variant, 'classic');
+  send('track', 1200, { player: 1, source: { id: 22, player: 1, slot: 'SD_SLOT' }, title: 'Next' });
+  beat(1600, 1);
+  assert.equal(clock.sample(1600)?.variant, 'classic');
+});
+
+test('a local beat counter never selects a phrase without track position', () => {
+  const { beat, clock, analyze } = arranged(['chorus'], [128]);
+  analyze(20);
+  beat(100, null);
+  assert.equal(clock.sample(100)?.variant, 'classic');
+});
