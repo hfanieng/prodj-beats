@@ -30,7 +30,7 @@ test('live fan follows master tempo and seeks without free-running', () => {
   assert.equal(clock.sample(1800)?.beat, 6);
 });
 
-test('missing positions use received pulses only and disconnect clears state', () => {
+test('missing positions use a local counter and disconnect clears state', () => {
   const { clock, session, beat } = setup();
   beat(100, null, 3);
   beat(600, null, 4);
@@ -64,4 +64,38 @@ test('beat-only XDJ packets follow a sole deck and stop on ambiguity', () => {
   assert.equal(clock.sample(810), null);
   beat(3200, 2, 1);
   assert.equal(clock.sample(3200)?.beat, 0);
+});
+
+test('one dropped pulse crosses a fan boundary and the next real position wins', () => {
+  const { clock, beat } = setup();
+  beat(100, 35, 3);
+  beat(600, 36, 4);
+  assert.deepEqual(clock.sample(1350, 0.6), { variant: 'smooth', beat: 36.5, gain: 0.6 });
+  beat(1610, 38, 2);
+  assert.equal(clock.sample(1610)?.beat, 37);
+  beat(2110, 1, 1);
+  assert.equal(clock.sample(2110)?.beat, 0);
+});
+
+test('one missing pulse without track position is counted once, then silence fades out', () => {
+  const { clock, beat } = setup();
+  beat(100, null, 1);
+  beat(600, null, 2);
+  assert.equal(clock.sample(1350)?.beat, 2.5);
+  beat(1600, null, 4);
+  assert.equal(clock.sample(1600)?.beat, 3);
+  assert.equal(clock.sample(2725)?.gain, 0.5);
+  assert.equal(clock.sample(2850), null);
+  assert.equal(clock.sample(5000), null);
+});
+
+test('solo deck uses current tempo and cancels prediction on ambiguous input', () => {
+  const session = new ProDjLinkSession();
+  const clock = new TwinklyClock();
+  for (const [ms, player, beatWithinBar] of [[100,1,1],[700,1,2],[1700,2,1]]) {
+    clock.update(session.applyRaw({ type: 'beat', version: 2, ms,
+      payload: { player, beatWithinBar, tempo: 100, trackBeat: null } }));
+    if (ms === 700) assert.equal(clock.sample(1600)?.beat, 2.5);
+  }
+  assert.equal(clock.sample(1700), null);
 });

@@ -443,8 +443,10 @@ npm run twinkly -- 192.0.2.1
 ```
 
 Classic, Smooth und Cascade wechseln alle 36 Beats. Bei bekannter
-Trackposition folgen sie auch Sprüngen. Sonst zählen nur empfangene
-Impulse. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
+Trackposition folgen sie auch Sprüngen. Ohne Trackposition zählt die Animation lokal.
+Nach zwei aufeinanderfolgenden Impulsen überbrückt die Animation einen
+fehlenden Beat im letzten Tempo. Fehlt auch der nächste, blendet sie über
+einen halben Beat aus. Empfangene Trackpositionen haben immer Vorrang. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
 Das Gerät bleibt bis zum ersten Beat im bisherigen Modus. Danach wird es
 bei Pause, unklarer Quelle, manueller DMX-Steuerung oder Blackout dunkel.
 Der DMX-Master regelt die Helligkeit. Ctrl+C stellt den vorherigen
@@ -1015,9 +1017,11 @@ XDJ-XZ in Connections, then in a second terminal in `prodj-beats` run
 `npm run twinkly -- 192.0.2.1` with the actual TWI190GOP IPv4 address
 (firmware 2.8.3). The foreground client waits for live beats, then switches
 between Classic, Smooth and Cascade every 36 beats. It follows absolute
-positions when known and counts received pulses otherwise. Without a
+positions when known and uses a local animation counter otherwise.
+After two consecutive pulses the animation bridges one missing beat at the
+last tempo. If the next pulse is also missing, it fades over half a beat. Without a
 master only a single active deck can drive playback. The client follows
-DMX master gain and goes dark on pause, missing or ambiguous beats, manual
+DMX master gain and goes dark on pause, prolonged beat loss or ambiguous beats, manual
 mode or blackout. Ctrl+C restores the previous mode. Avoid competing logins.
 
 ### Local Art-Net monitoring with Protokol

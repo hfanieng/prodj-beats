@@ -3,12 +3,24 @@ import type { SessionSnapshot } from './session';
 export type FanCue = { variant: 'classic' | 'smooth' | 'cascade'; beat: number; gain: number };
 const variants = ['classic', 'smooth', 'cascade'] as const;
 
-// Follow LightingPreview, or the sole live deck when master data is absent. A frame tick cannot advance a beat.
+// Follow LightingPreview, or the sole live deck when master data is absent. Prediction affects only the rendered frame.
 export class TwinklyClock {
   private at = -1;
   private step = -1;
   private key = '';
   private duration = 0;
+
+  private canBridge = false;
+
+  private pulse(at: number, duration: number, trackBeat: number | null) {
+    const elapsed = this.at < 0 ? 0 : (at - this.at) / this.duration;
+    const skipped = this.canBridge && elapsed >= 1.5 && elapsed < 2.5;
+    // Real positions always win, including seeks and loops.
+    this.step = trackBeat == null ? this.step + (skipped ? 2 : 1) : trackBeat - 1;
+    this.canBridge = (elapsed >= 0.5 && elapsed < 1.5) || skipped;
+    this.at = at;
+    this.duration = duration;
+  }
 
   private bar: number | null = null;
 
@@ -31,9 +43,7 @@ export class TwinklyClock {
           lastEvent.payload.player !== deck?.player || beat.updatedAt <= this.at ||
           (beat.beatWithinBar === this.bar && beat.updatedAt - this.at < this.duration / 2)) return;
       this.bar = beat.beatWithinBar;
-      this.at = beat.updatedAt;
-      this.duration = 60000 / beat.tempo;
-      this.step = beat.trackBeat == null ? this.step + 1 : beat.trackBeat - 1;
+      this.pulse(beat.updatedAt, 60000 / beat.tempo, beat.trackBeat);
       return;
     }
     const deck = decks.find(d => d.player === lighting.player);
@@ -46,20 +56,19 @@ export class TwinklyClock {
     const { at, duration } = lighting.animation;
     if (lighting.status !== 'synced' || !beat || beat.restored || beat.updatedAt !== at ||
         at <= this.at || !((beat.tempo ?? lighting.tempo ?? 0) > 0)) return;
-    this.at = at;
-    this.duration = duration;
-    // Without trackBeat advance a local sequence, never manufacture track positions.
-    this.step = beat.trackBeat == null ? this.step + 1 : beat.trackBeat - 1;
+    this.pulse(at, duration, beat.trackBeat);
   }
 
   sample(now: number, gain = 1): FanCue | null {
     if (this.step < 0 || now < this.at || !(this.duration > 0)) return null;
     const phase = (now - this.at) / this.duration;
-    if (phase >= 1.5) return null;
+    const limit = this.canBridge ? 2 : 1;
+    if (phase >= limit + 0.5) return null;
+    const beat = this.step + Math.min(phase, limit - 0.00001);
     return {
-      variant: variants[Math.floor(this.step / 36) % variants.length]!,
-      beat: this.step + Math.min(phase, 0.99999),
-      gain: gain * Math.min(1, 3 - 2 * phase)
+      variant: variants[Math.floor(beat / 36) % variants.length]!,
+      beat,
+      gain: gain * Math.min(1, 1 - 2 * Math.max(0, phase - limit))
     };
   }
 }
