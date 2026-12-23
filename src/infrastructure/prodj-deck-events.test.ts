@@ -162,7 +162,7 @@ test('publishes metadata and position before extras and drops late artwork after
   assert.equal(deck().track?.title, '8');
 });
 
-test('slow first query can race one retry only for a proven shared medium', async t => {
+test('slow first query stays single even when the other deck has metadata', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const same of [true, false]) {
     let calls = 0;
@@ -181,10 +181,10 @@ test('slow first query can race one retry only for a proven shared medium', asyn
     assert.equal(calls, 1);
     t.mock.timers.tick(1);
     await setImmediate();
-    assert.equal(calls, same ? 2 : 1);
+    assert.equal(calls, 1);
     finish({ metadata: { title: 'Slow', cues: [] }, grid: null });
     await setImmediate();
-    assert.equal(deck().track?.title, same ? 'Fast' : 'Slow');
+    assert.equal(deck().track?.title, 'Slow');
   }
 });
 

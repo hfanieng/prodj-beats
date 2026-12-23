@@ -1,4 +1,4 @@
-import { mediaSlotLabel } from '../domain/media-slot';
+import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LightingDatabase } from './lighting-database';
@@ -119,14 +119,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
       const sendOsc = input.source === 'djay-osc';
       const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
+      const logSession = sessionLogger(line => server.config.logger.info(line, { timestamp: true }));
       const onLink = (snapshot: SessionSnapshot) => {
         if (!sendOsc) fans.update(snapshot);
-        const event = snapshot.lastEvent;
-        if (event?.type !== 'track' || !event.payload.source) return;
-        const { player, title } = event.payload;
-        const source = event.payload.source;
-        const owner = snapshot.decks.find(deck => deck.player === source.player)?.device;
-        server.config.logger.info(`[Pro DJ Link] Player ${player} · Track ${source.id} · ${mediaSlotLabel(owner?.name, source.slot)} · ${title ? 'Metadaten empfangen' : 'Titel fehlt'}`, { timestamp: true });
+        logSession(snapshot);
       };
       monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
       passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);

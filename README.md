@@ -127,7 +127,8 @@ Cover und EXT-Analyse folgen separat. Bleibt die erste Abfrage acht Sekunden
 offen und hat das andere Deck bereits einen Titel vom selben SD- oder USB-Slot,
 startet ein zweiter Versuch. Die erste passende Antwort zählt.
 
-Der Empfänger verwendet standardmäßig **Player 5**. Für einen Vergleich mit
+Der Empfänger verwendet standardmäßig **Player 5** und startet mit
+`fullStartup: false` direkt im Keep-Alive-Modus. Für einen Vergleich mit
 Player 3 starte mit `PRODJ_LINK_PLAYER=3 npm run dev`. Die Bibliothek ändert
 dabei auch die Anmeldepakete. Ein belegter Player ist nicht verfügbar.
 
@@ -807,7 +808,7 @@ Artwork and EXT analysis follow separately. After eight seconds a pending first
 lookup can race a second attempt if the other deck has a title from the same
 SD or USB slot. The first matching result wins.
 
-Player 5 is the default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
+Player 5 starts directly in keep-alive mode with `fullStartup: false` by default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
 When Node masks the local MAC on macOS, the receiver reads the selected
 Ethernet adapter once with `ifconfig` at connection time. An explicit
 `PRODJ_LINK_MAC` value (`interface=MAC`) takes precedence. The receiver

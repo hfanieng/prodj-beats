@@ -51,7 +51,7 @@ export function decodeProdjBeat(packet: Buffer): BeatPacket | undefined {
 
 function trackSource(status: CDJStatus.State): TrackSource | null {
   const slot = slotNames.get(status.trackSlot);
-  if (!slot || status.trackId === 0 || status.trackDeviceId === 0 || status.playState === PlayState.Loading) return null;
+  if (!slot || status.trackId === 0 || status.trackDeviceId === 0) return null;
   return { id: status.trackId, player: status.trackDeviceId, slot };
 }
 
@@ -81,7 +81,11 @@ export class ProdjDeckEvents {
   status(status: CDJStatus.State, now: number) {
     const player = status.deviceId;
     const previous = this.decks.get(player);
-    const source = trackSource(status);
+    let source = trackSource(status);
+    // A transient Loading packet for this exact track must not reset its pending lookup.
+    if (status.playState === PlayState.Loading && !sameSource(source, previous?.track.payload.source)) {
+      source = null;
+    }
     const changed = !previous || !(sameSource(source, previous.track.payload.source) || (!source && !previous.track.payload.source));
     const entry: DeckInput = changed ? { status, receivedAt: now,
       track: { type: 'track', version: 2, ms: now, payload: { player, source, cues: [], tempo: positive(status.trackBPM) } }
@@ -188,36 +192,18 @@ export class ProdjDeckEvents {
     if (this.pendingAssets.has(player)) return;
     this.pendingAssets.add(player);
     entry.retryAt = undefined;
-    const timers: ReturnType<typeof setTimeout>[] = [];
+    let timer: ReturnType<typeof setTimeout>;
     const query = async () => {
       entry.attempts = (entry.attempts ?? 0) + 1;
       const result = await this.lookup(entry.status);
       if (!result) throw new Error('Kein passender Datensatz');
       return result;
     };
-    const started = entry.receivedAt;
-    const first = query();
+
     const deadline = new Promise<never>((_, reject) => {
-      timers.push(setTimeout(() => reject(new Error('Zeitlimit überschritten')), 20000));
+      timer = setTimeout(() => reject(new Error('Zeitlimit überschritten')), 20000);
     });
-    // Only overlap a slow first lookup when the same medium already answered another deck.
-    const lookup = new Promise<TrackAssets>((resolve, reject) => {
-      let retried = false;
-      first.then(resolve, error => { if (!retried) reject(error); });
-      if (entry.attempts !== 1) return;
-      timers.push(setTimeout(() => {
-        if (this.decks.get(player) !== entry || entry.receivedAt - started < 8000 - statusTimeoutMs) return;
-        const source = entry.track.payload.source;
-        if (!source || !['USB_SLOT', 'SD_SLOT'].includes(source.slot)) return;
-        const ready = [...this.decks.values()].some(other => other !== entry && other.track.payload.title &&
-          other.track.payload.source?.player === source.player && other.track.payload.source?.slot === source.slot);
-        if (!ready) return;
-        retried = true;
-        console.info(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Zweite Abfrage nach 8 s`);
-        Promise.any([first, query()]).then(resolve, reject);
-      }, 8000));
-    });
-    void Promise.race([lookup, deadline]).then(assets => {
+    void Promise.race([query(), deadline]).then(assets => {
       if (this.decks.get(player) !== entry) return;
       const source = entry.track.payload.source;
       if (!source) return;
@@ -248,7 +234,7 @@ export class ProdjDeckEvents {
       const reason = error instanceof Error ? error.message : 'unbekannter Fehler';
       console.warn(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Metadaten ${attempt}/3 · ${reason} · ${delay ? 'erneut in ' + delay / 1000 + ' s' : 'keine weiteren Versuche'}`);
     }).finally(() => {
-      for (const timer of timers) clearTimeout(timer);
+      clearTimeout(timer);
       this.pendingAssets.delete(player);
       const current = this.decks.get(player);
       if (current && current !== entry && current.track.payload.source) this.load(player, current);

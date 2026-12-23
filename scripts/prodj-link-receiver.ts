@@ -1,3 +1,4 @@
+import { ProdjTrackCache } from '../src/infrastructure/prodj-track-cache';
 import { mediaSlotLabel } from '../src/domain/media-slot';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -16,6 +17,7 @@ import { handleJsonCommand } from '../src/infrastructure/dmx-control-api';
 import { connectionCommandSchema } from '../src/domain/connection-command';
 
 const interfaceOverride = process.env.PRODJ_LINK_INTERFACE?.trim();
+const fullStartup = false;
 const virtualPlayer = virtualPlayerId(process.env.PRODJ_LINK_PLAYER);
 const localEnv = new URL('../.env.local', import.meta.url);
 const targetMac = targetXdjMac(process.env.PRODJ_LINK_XDJ_MAC ??
@@ -66,6 +68,7 @@ async function receive() {
       else if (client.readyState === WebSocket.OPEN) client.send(message);
     }
   };
+  const cache = new ProdjTrackCache(new URL('../data/prodj-tracks.sqlite', import.meta.url));
   let lookup: ReturnType<typeof createTrackLookup> | undefined;
   const decks = new ProdjDeckEvents(publish, status => lookup ? lookup(status) : Promise.resolve(null));
   const state = new ProdjMixerOnAir(event => {
@@ -154,11 +157,17 @@ async function receive() {
         console.info(`[Pro DJ Link] ${selectedInterface.name} · player MAC: ${adapter.source}`);
         const seen = new Set<number>();
         network.configure({ iface: adapter.info, vcdjId: virtualPlayer, vcdjName: 'ProDJ Beats',
-          connectMethod: 'active', fullStartup: true });
+          connectMethod: 'active', fullStartup });
         network.connect();
         lookup = createTrackLookup(network, async status => {
           if (signal.aborted || !network.isConnected()) return null;
-          return loadProdjTrackAssets(network.db, status, network.deviceManager.devices.get(status.trackDeviceId));
+          const device = network.deviceManager.devices.get(status.trackDeviceId);
+          const { db, statusEmitter, virtualDevice } = network;
+          const read = () => loadProdjTrackAssets(db, status, device);
+          if (!device || !virtualDevice || !statusEmitter) return read();
+          return cache.lookup(status, device, () => statusEmitter.queryMediaSlot({
+            device, hostDevice: virtualDevice, slot: status.trackSlot
+          }), read);
         });
         const databaseStart = new Map<string, number>();
         network.localdb?.on('fetchProgress', ({ device, slot }) => {
@@ -188,7 +197,7 @@ async function receive() {
         setTimeout(() => {
           if (!signal.aborted && !seen.size) console.warn('[Pro DJ Link] No decoded deck status after 15s (UDP 50002).');
         }, 15000).unref();
-        console.info(`[Pro DJ Link] XDJ-XZ connected as virtual player ${virtualPlayer}.`);
+        console.info(`[Pro DJ Link] XDJ-XZ connected as virtual player ${virtualPlayer} · fullStartup=${fullStartup}.`);
       } catch (error) {
         fail(error instanceof Error ? error : new Error(String(error)));
       }
@@ -200,6 +209,7 @@ async function receive() {
     if (!signal.aborted || signal.reason?.name !== 'AbortError') throw signal.aborted ? signal.reason : error;
   } finally {
     clearInterval(timer);
+    cache.close();
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     for (const client of ws.clients) client.terminate();
