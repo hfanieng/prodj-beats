@@ -50,3 +50,34 @@ test('one shared sender follows beats, blackout and disconnect, then waits for r
   await stopped;
   assert.equal(output.status().phase, 'off');
 });
+
+test('logs each transition once, distinguishes clients and waits for verified playlist', async () => {
+  const lines: string[] = [];
+  const output = new TwinklyOutput('192.0.2.1', control, async (_, __, signal, report) => {
+    report.variant('classic');
+    report.variant('smooth');
+    report.variant('cascade');
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve()));
+    report.restored('playlist');
+  }, { info: line => lines.push(line), warn: line => lines.push(line) });
+  output.enable('192.0.2.2');
+  output.enable('192.0.2.3');
+  await Promise.resolve();
+  const stopped = output.stop('::1');
+  assert.equal(lines.length, 6);
+  await stopped;
+  assert.deepEqual(lines, [
+    'Initialisiert · Aus', 'Aktiviert · Client 192.0.2.2', 'Beatsynchron · Classic',
+    'Beatsynchron · Smooth', 'Beatsynchron · Cascade', 'Deaktivierung angefordert · Client ::1',
+    'Deaktiviert · Playlist wiederhergestellt'
+  ].map(text => '[Twinkly] 192.0.2.1 · ' + text));
+});
+
+test('stopping before first beat does not claim a playlist was restored', async () => {
+  const lines: string[] = [];
+  const output = new TwinklyOutput('192.0.2.1', control, async () => {},
+    { info: line => lines.push(line), warn: line => lines.push(line) });
+  output.enable();
+  await output.stop();
+  assert.equal(lines.at(-1), '[Twinkly] 192.0.2.1 · Deaktiviert');
+});

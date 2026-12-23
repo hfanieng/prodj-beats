@@ -116,7 +116,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       });
       const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
       const sendOsc = input.source === 'djay-osc';
-      const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot());
+      const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
       monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control,
         sendOsc ? undefined : snapshot => fans.update(snapshot));
       passive = new ObservedInput(sendOsc ? bridge : source);
@@ -129,8 +129,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       server.middlewares.use('/api/connections/select', (request, response) => {
         void handleJsonCommand(request, response, connectionCommandSchema, async command => {
           if (command.type === 'twinkly') {
-            if (!command.enabled) { void fans.stop(); return 204; }
-            return !sendOsc && fans.enable() ? 204 : 409;
+            const client = request.socket.remoteAddress?.replace(/^::ffff:/i, '') ?? 'unbekannt';
+            if (!command.enabled) { void fans.stop(client); return 204; }
+            return !sendOsc && fans.enable(client) ? 204 : 409;
           }
           if (command.type === 'prodj-link') {
             try {

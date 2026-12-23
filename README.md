@@ -440,6 +440,9 @@ Dev-Server neu. Aktiviere **Connections → Twinkly → Beatsynchron steuern**.
 Der Server folgt Pro DJ Link unabhängig vom geöffneten Tab. Der Schalter
 gilt für alle Clients. Beim Ausschalten stellt der Server den vorherigen
 Modus wieder her. Nach dem Serverstart ist die Ausgabe aus.
+Das Vite-Log zeigt den Startzustand, die Client-IP beim Schalten und
+Variantenwechsel. Bei lokalem Zugriff erscheint die Loopback-Adresse.
+Die Wiederherstellung wird erst nach Prüfung am Controller gemeldet.
 
 Alternativ kannst du bei ausgeschaltetem GUI-Schalter im zweiten Terminal
 in `prodj-beats` den Sender mit der tatsächlichen Adresse starten.
@@ -1023,6 +1026,8 @@ TWI190GOP (firmware 2.8.3) address in `.env.local`, e.g. `TWINKLY_IP=192.0.2.1`.
 Restart the dev server and enable **Connections → Twinkly → Beatsynchron steuern**.
 The server follows Pro DJ Link across tabs. All clients share the switch.
 Disabling it restores the previous mode. Output starts disabled on server startup.
+Vite logs initial state, client IP on switching (loopback for local access),
+variant changes and restoration after controller verification.
 Alternatively, while the switch is off, run `npm run twinkly -- 192.0.2.1`
 in another terminal with the real address. The foreground client waits for live beats, then switches
 between Classic, Smooth and Cascade every 36 beats. It follows absolute
