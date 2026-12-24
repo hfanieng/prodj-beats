@@ -174,8 +174,7 @@ Der aktuelle Tempo-Master spielt für diese Zuordnung keine Rolle.
 - **Automatische Bank beim Laden:** Ein lesender Abgleich mit der lokalen
   rekordbox-Bibliothek und den zugehörigen Analysedateien ergänzt den SQLite-Cache.
   Bibliotheks-/Song-ID, exakte Metadaten und der vollständige Phrasen-Fingerabdruck
-  sichern die Zuordnung. Im lokalen Abgleich entstanden 582 Verknüpfungen;
-  578 sind eindeutig, vier mehrdeutige Treffer bleiben ausgeschlossen. Private
+  sichern die Zuordnung. Nur eindeutige Treffer werden übernommen. Private
   Bibliotheks- und Cache-Dateien werden nicht mit dem Repository veröffentlicht.
 - **Live-Übernahme bestätigt:** Nach einem automatischen Trackwechsel wurde
   `cool · SQLite cache (Player: default)` korrekt angezeigt. Ohne eindeutigen
@@ -566,6 +565,10 @@ Die Ergänzung startet oder aktiviert keine Hardware-Ausgabe.
 
 ### Einrichtung und Start
 
+Der optionale [Stammdatenimport](data/README.md#librarysqlite) erstellt eine
+private Musikbibliothek außerhalb des Projekts. Der Live-Empfänger und Replay
+verwenden weiterhin ihre bisherigen Datenquellen.
+
 Voraussetzungen sind **Node.js ab 22.23.4** und **npm ab 9.6.5**. Für Live-Daten
 muss der Rechner das Pro-DJ-Link-Netzwerk des XDJ-XZ erreichen. Ein Tablet
 benötigt Zugriff auf den Rechner, der die Anwendung ausführt.
@@ -628,8 +631,8 @@ Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdec
 für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
-Auf Geräten mit mDNS kannst du den Mac Studio auch über
-`http://macstudio-2.local:4325/` erreichen.
+Für mDNS muss der lokale Hostname in `server.allowedHosts` in `astro.config.mjs`
+freigegeben sein. Die Adresse lautet dann `http://<Hostname>.local:4325/`.
 
 Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
 `http://<LAN-Adresse>:4325/ipad/`. Die ES5-Ansicht für Safari 9 ist als zweiter
@@ -639,8 +642,8 @@ Für den Start ohne Safari-Leisten `/ipad-start.html` in Safari öffnen,
 Die statische Startseite lädt erst beim Start über das Symbol die Live-Ansicht.
 Wenn Safari das Symbol nicht speichern kann, bieten die Startseite und die iPad-Ansicht unter **Connections** das
 unsignierte Profil `/prodj.mobileconfig` an. Nur im vertrauten
-LAN installieren und zuvor prüfen, dass genau ein Webclip mit dem Ziel
-`http://192.168.178.55:4325/ipad/` enthalten ist. Das Profil ist unter
+LAN installieren. Vorher prüfen, dass der einzige Webclip auf die aktuelle
+Adresse des eigenen Servers zeigt (`http://<LAN-Adresse>:4325/ipad/`). Das Profil ist unter
 Einstellungen → Allgemein → Profile entfernbar. Bei einem Adresswechsel
 das Ziel in `src/pages/prodj.mobileconfig.ts` und die Hinweise auf der
 Startseite aktualisieren und das Profil erneut installieren.
@@ -807,8 +810,7 @@ documents the measurements and the decision to switch.
 - **Automatic bank on track load:** A read-only comparison with the local
   rekordbox library and its analysis files populates the SQLite cache. Library/
   song IDs, exact metadata and the complete phrase fingerprint establish identity.
-  The local sync produced 582 mappings: 578 are unique, while four ambiguous
-  matches remain excluded. Private library and cache files are not published
+  Only unambiguous matches are used. Private library and cache files are not published
   with the repository.
 - **Live enrichment verified:** After an automatic track change, the GUI correctly
   displayed `cool · SQLite cache (Player: default)`. Without a unique match,
@@ -1171,6 +1173,9 @@ not start or enable hardware output.
 
 ### Setup and start
 
+The optional [metadata import](data/README.md#librarysqlite) creates a private
+library outside the project. Live and replay continue to use their existing sources.
+
 Requirements are **Node.js 22.23.4 or newer** and **npm 9.6.5 or newer**. For live
 data, the computer must reach the XDJ-XZ Pro DJ Link network. A tablet must be
 able to access the computer running the application.
@@ -1208,8 +1213,8 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
-Devices with mDNS support can also reach the Mac Studio at
-`http://macstudio-2.local:4325/`.
+For mDNS, allow the local hostname in `server.allowedHosts` in `astro.config.mjs`
+and open `http://<hostname>.local:4325/`.
 The ES5 `/ipad/` view for Safari 9 turns an iPad 2 in landscape (1024 × 768)
 into a second XDJ-XZ display with stacked decks, master and twelve lights.
 In Safari, add `/ipad-start.html` to the Home Screen and launch the icon
@@ -1219,7 +1224,8 @@ follow the track beat. The browser never generates missing beats.
 `/api/inputs/events?view=ipad` delivers compact updates at up to 10 Hz.
 If Safari cannot save the shortcut, the start page and iPad **Connections** link to an unsigned,
 removable profile at `/prodj.mobileconfig`. Only install it on a trusted LAN
-after checking that its sole Web Clip points to `http://192.168.178.55:4325/ipad/`.
+after checking that its sole Web Clip points to the current address of your
+server (`http://<LAN-address>:4325/ipad/`).
 Remove it under Settings → General → Profiles.
 Other tabs show RGBW levels, DMX and Twinkly. Device
 selection, djay and replay require the main interface.

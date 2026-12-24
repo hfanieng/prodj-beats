@@ -60,7 +60,9 @@ das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen
 ## Quellen und Dokumentation
 
 - Herkunft, Version und Geltungsbereich von Quellen und Aufzeichnungen erhalten; vorhandene Hashes und Fundstellen mitführen. Unbekannte, nicht verfügbare und widersprüchliche Daten unterscheidbar halten.
-- Private Daten, vertrauliche Informationen und lizenzierte Quellen nicht automatisch veröffentlichen. Für öffentliche Beispiele öffentliche oder synthetische Daten verwenden; Hardware-Aufzeichnungen vor Veröffentlichung anonymisieren.
+- Das Repository ist öffentlich. Für Beispiele öffentliche oder synthetische Daten und für lokale Einstellungen Platzhalter verwenden. Hardware-Aufzeichnungen vor Veröffentlichung anonymisieren. Vertrauliche Informationen und lizenzierte Quellen nur mit ausdrücklicher Freigabe und den erforderlichen Rechten veröffentlichen.
+- Persönliche Hostnamen, LAN- und Geräteadressen, Benutzer- und Sicherungspfade, Schlüsselbund-Einträge, individuelle Abruf- und Wiederherstellungsanleitungen sowie Ergebnisse aus privaten Musikbibliotheken ausschließlich außerhalb des Repositories dokumentieren. Private Dokumentation lokal mit eingeschränkten Zugriffsrechten ablegen und extern verschlüsselt sichern. Schlüsselwerte gehören weder in die Dokumentation noch in Git oder Logs.
+- Vor der Übergabe den Diff einschließlich Beispielen, Links und generierten Dateien auf private Angaben prüfen. Bestehende Funde außerhalb des Auftrags melden, ohne die Laufzeitkonfiguration eigenständig zu ändern.
 - README und betroffene Fachdokumentation aktualisieren, wenn sich Kommandos, Datenquellen, Regeln oder dokumentiertes Verhalten ändern. Fachdetails dort pflegen und bei Bedarf aus dieser Datei verlinken.
 - Aufräumen auf den beauftragten Umfang begrenzen. Original- und Referenzartefakte nicht pauschal formatieren, um historische Befunde zu entfernen.
 - Einstiegspunkte: [README](README.md), [Herkunft der Hardware-Aufzeichnungen](src/infrastructure/recordings/README.md). `package.json` ist die aktuelle Kommandoreferenz.

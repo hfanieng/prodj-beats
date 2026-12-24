@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
+import { openSync, readSync, closeSync, readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { separateSongStructure } from './prodj-extended-analysis';
@@ -16,25 +16,35 @@ const rowSchema = z.object({ masterDbId: z.coerce.number().int().positive(), son
 export type LibraryTrack = z.infer<typeof rowSchema>;
 export const fileSha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
+/** One SELECT sees a consistent SQLite snapshot, including committed WAL frames. */
+export function readLibraryRows(path: string, query: string, key?: string): unknown[] {
+  const header = Buffer.alloc(16);
+  const fd = openSync(path, 'r');
+  try { readSync(fd, header); } finally { closeSync(fd); }
+  let rows: unknown[];
+  if (header.toString() === 'SQLite format 3\0') {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try { rows = db.prepare(query).all(); } finally { db.close(); }
+  } else {
+    if (!key) throw new Error('Encrypted library requires REKORDBOX_DB_KEY and SQLCipher');
+    const result = spawnSync(process.env.SQLCIPHER_BINARY || 'sqlcipher', ['-batch', '-bail', '-init', '/dev/null', '-readonly', path], {
+      input: `PRAGMA key='${key.replaceAll("'", "''")}';\nPRAGMA query_only=ON; PRAGMA temp_store=MEMORY;\n.mode json\n${query};\n`,
+      encoding: 'utf8', maxBuffer: 64 * 1024 * 1024
+    });
+    if (result.error || result.status !== 0) throw new Error('Cannot read encrypted library snapshot with SQLCipher');
+    const start = result.stdout.indexOf('[');
+    if (start < 0 && result.stdout.trim() !== 'ok') throw new Error('Invalid SQLCipher response');
+    rows = start < 0 ? [] : JSON.parse(result.stdout.slice(start));
+  }
+  return rows;
+}
+
 /** Read a stable library snapshot; encrypted sources use SQLCipher via stdin, never CLI credentials. */
 export function readLibrarySnapshot(path: string, key?: string): LibraryTrack[] {
   for (const suffix of ['-wal', '-journal']) if (existsSync(path + suffix) && statSync(path + suffix).size > 0) {
     throw new Error('Use a consistent library snapshot without an active WAL/journal');
   }
-  let rows: unknown[];
-  if (readFileSync(path).subarray(0, 16).toString() === 'SQLite format 3\0') {
-    const db = new DatabaseSync(path, { readOnly: true });
-    try { rows = db.prepare(query).all(); } finally { db.close(); }
-  } else {
-    if (!key) throw new Error('Encrypted library requires REKORDBOX_DB_KEY and SQLCipher');
-    const result = spawnSync(process.env.SQLCIPHER_BINARY || 'sqlcipher', ['-readonly', path], {
-      input: `PRAGMA key='${key.replaceAll("'", "''")}';\nPRAGMA query_only=ON;\n.mode json\n${query};\n`,
-      encoding: 'utf8', maxBuffer: 64 * 1024 * 1024
-    });
-    if (result.error || result.status !== 0) throw new Error('Cannot read encrypted library snapshot with SQLCipher');
-    const start = result.stdout.indexOf('[');
-    rows = start < 0 ? [] : JSON.parse(result.stdout.slice(start));
-  }
+  const rows = readLibraryRows(path, query, key);
   return rows.flatMap(row => { const parsed = rowSchema.safeParse(row); return parsed.success ? [parsed.data] : []; });
 }
 

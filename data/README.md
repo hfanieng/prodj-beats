@@ -91,6 +91,7 @@ npm run lighting:sync -- /path/to/snapshot/master.db /path/to/rekordbox/share
 Der Offline-Abgleich startet keine Netzwerkdienste.
 Bei verschlüsselten Bibliothekskopien benötigt er das vorhandene
 `sqlcipher` und den Schlüssel in der Umgebungsvariable `REKORDBOX_DB_KEY`.
+Den Schlüssel aus dem lokalen Passwortmanager nur für den Abgleich bereitstellen.
 Optional wählt `SQLCIPHER_BINARY` das SQLCipher-Programm. Keine Schlüssel in
 Repository-Dateien, Befehlsargumenten oder Logs speichern. Unverschlüsselte
 SQLite-Kopien funktionieren über Node ohne SQLCipher. Nur konsistente Snapshots
@@ -120,7 +121,8 @@ From the repository root, run the commands above after importing lighting snapsh
 The offline sync uses the live TypeScript PSSI parser and preserves the previous
 canonical phrase fingerprints. It starts no network services. Encrypted library snapshots
 require the existing SQLCipher CLI and `REKORDBOX_DB_KEY` environment variable;
-plain SQLite snapshots use Node directly. Never store keys in the repository or logs.
+plain SQLite snapshots use Node directly. Supply the key from a local password
+manager only for the sync process. Never store keys in the repository or logs.
 The sync joins library `MasterDBID`/`MasterSongID` to lighting entries, with exact
 metadata and a full canonical phrase fingerprint from each referenced `.EXT`.
 Missing/corrupt analyses, unsafe paths and ambiguous identities remain unmatched.
@@ -132,6 +134,46 @@ previous per-subscription lookup results, including earlier misses.
 
 Parser reference: [ANLZ song structure](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html#_song_structure_tag).
 Library schema reference: [pyrekordbox master database](https://pyrekordbox.readthedocs.io/en/latest/tutorial/db6.html).
+
+## library.sqlite
+
+Einmaliger Stammdatenimport aus einer lokalen rekordbox-Bibliothek. Beide
+Pfade durch absolute Pfade ersetzen. Ein privates Zielverzeichnis außerhalb
+des Projekts wählen. Für verschlüsselte Quellen SQLCipher installieren und
+`REKORDBOX_DB_KEY` nur für den Import aus dem Passwortmanager bereitstellen.
+
+```sh
+npm run library:import -- /path/to/master.db /path/to/private-directory
+```
+
+Der Import liest die aktiven Tracks in einer schreibgeschützten Abfrage,
+einschließlich bestätigter WAL-Änderungen. Bei einer Kopie auf einen
+konsistenten Snapshot achten. Die SHA-256-Prüfsumme in `import_runs` bezieht
+sich auf die sortierten, als JSON serialisierten Felder der Quellabfrage
+(`metadata-json-v1`). Die Quellversion stammt aus `djmdProperty.DBVersion`.
+
+Das [Schema](../src/infrastructure/library/schema.sql) enthält auch Tabellen
+für spätere Schritte. Der Erstimport befüllt nur Stammdaten, Mitwirkende,
+Tonarten, technische Audioeigenschaften, Importnachweis und Qualitätsbefunde.
+Datei-, Analyse- und Bildpfade sind private Metadaten. Bilder, Audioinhalte,
+Analysedateien, Cue Points, Playlists, Tags und History werden nicht eingelesen.
+Leere Analysefelder bedeuten hier, dass noch kein Analyseimport erfolgt ist.
+Für frei erfasste Textdichter verwendet der Import eine lokale Kennung mit
+dem Präfix `lyricist:`. Fehlende Künstler und unbekannte Tempi bleiben NULL.
+
+Die unverschlüsselte Datei entsteht nach Integritäts- und Fremdschlüsselprüfung
+als `library.sqlite` im Zielverzeichnis. Das Dateisystem muss Hardlinks
+unterstützen. Eine vorhandene Bibliothek wird nicht ersetzt. Dieser Befehl
+aktualisiert weder die Bibliothek noch den Lighting- oder Live-Cache.
+
+**English.** Run the command above with absolute paths and a private directory
+outside the checkout. Supply `REKORDBOX_DB_KEY` for encrypted sources via
+a password manager for the duration of this process only. The first import
+reads committed metadata in one read-only query and creates a new, unencrypted
+`library.sqlite` on a filesystem supporting hard links. It never replaces an
+existing library. Artwork, analyses, cues, playlists, tags and history remain
+empty. The digest covers the ordered metadata projection. Keep the database
+and its backups private.
 
 ## Track-Cache
 

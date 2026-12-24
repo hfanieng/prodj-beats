@@ -15,6 +15,7 @@
     "rb-dmx1:check": "node --import tsx scripts/check-rb-dmx1.ts",
     "ape:test": "node --import tsx src/scripts/ape-test.ts",
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
+    "library:import": "node --import tsx src/scripts/import-library.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
