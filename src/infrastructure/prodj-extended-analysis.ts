@@ -10,7 +10,8 @@ const kinds = [[], ['', 'intro', 'up', 'down', '', 'chorus', 'outro'],
 
 type PhraseStructure = Omit<StructureEvent['payload'], 'player' | 'source'>;
 
-function decodePssi(tag: Buffer, requireComplete: boolean): PhraseStructure | undefined {
+export function decodePssi(tag: Buffer, requireComplete: boolean) {
+  if (tag.length < 32) return;
   const entryBytes = tag.readUInt32BE(12);
   const count = tag.readUInt16BE(16);
   if (entryBytes !== 24 || tag.length < 32 + count * entryBytes) return;
@@ -22,43 +23,58 @@ function decodePssi(tag: Buffer, requireComplete: boolean): PhraseStructure | un
   if (!moods[mood]) return;
   const endBeat = body.readUInt16BE(8);
   const bank = banks[body[12]] ?? 'default';
+  const sourceKinds: number[] = [];
   const phrases: PhraseStructure['phrases'] = [];
   for (let index = 0; index < count; index++) {
     const offset = 14 + index * entryBytes;
     const startBeat = body.readUInt16BE(offset + 2);
     const end = index === count - 1 ? endBeat : body.readUInt16BE(offset + entryBytes + 2);
-    if (startBeat > 0 && end > startBeat) phrases.push({ startBeat, beats: end - startBeat,
-      kind: kinds[mood][body.readUInt16BE(offset + 4)] || 'unknown' });
+    if (startBeat > 0 && end > startBeat) {
+      const code = body.readUInt16BE(offset + 4);
+      sourceKinds.push(code);
+      phrases.push({ startBeat, beats: end - startBeat, kind: kinds[mood][code] || 'unknown' });
+    }
   }
   if (requireComplete && (!count || phrases.length !== count)) return;
-  return { mood: moods[mood], bank, phrases };
+  return { structure: { mood: moods[mood], bank, phrases }, sourceKinds, endBeat };
+}
+
+export function anlzSections(raw: Buffer) {
+  if (raw.length < 12 || raw.toString('latin1', 0, 4) !== 'PMAI') return;
+  const start = raw.readUInt32BE(4);
+  const end = raw.readUInt32BE(8);
+  if (start < 12 || start > end || end > raw.length) return;
+  const sections: Buffer[] = [];
+  for (let offset = start; offset < end;) {
+    if (offset + 12 > end) return;
+    const length = raw.readUInt32BE(offset + 8);
+    if (length < 12 || offset + length > end) return;
+    const section = raw.subarray(offset, offset + length);
+    sections.push(section);
+    offset += length;
+  }
+  return sections;
 }
 
 /** 0.28.5 misreads the nested PSSI body. Leave other sections to its ANLZ parser. */
 export function separateSongStructure(raw: Buffer, { requireComplete = false } = {}): {
   remainder: Buffer; structure?: PhraseStructure;
 } {
-  if (raw.length < 12 || raw.toString('latin1', 0, 4) !== 'PMAI') return { remainder: raw };
-  const start = raw.readUInt32BE(4);
-  const end = raw.readUInt32BE(8);
-  if (start < 12 || start > end || end > raw.length) return { remainder: raw };
+  const tags = anlzSections(raw);
+  if (!tags) return { remainder: raw };
   const sections: Buffer[] = [];
   let structure: PhraseStructure | undefined;
   let separated = false;
-  for (let offset = start; offset < end;) {
-    if (offset + 12 > end) return { remainder: raw };
-    const length = raw.readUInt32BE(offset + 8);
-    if (length < 12 || offset + length > end) return { remainder: raw };
-    const section = raw.subarray(offset, offset + length);
+  for (const section of tags) {
+    const length = section.length;
     if (section.toString('latin1', 0, 4) === 'PSSI') {
       if (requireComplete && (separated || length < 32)) return { remainder: raw };
-      if (length >= 32) structure ??= decodePssi(section, requireComplete);
+      if (length >= 32) structure ??= decodePssi(section, requireComplete)?.structure;
       separated = true;
     } else sections.push(section);
-    offset += length;
   }
   if (!separated) return { remainder: raw };
-  const remainder = Buffer.concat([raw.subarray(0, start), ...sections]);
+  const remainder = Buffer.concat([raw.subarray(0, raw.readUInt32BE(4)), ...sections]);
   remainder.writeUInt32BE(remainder.length, 8);
   return { remainder, structure };
 }

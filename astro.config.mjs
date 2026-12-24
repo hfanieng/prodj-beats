@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import preact from '@astrojs/preact';
 import { protokolMonitor } from './src/infrastructure/protokol-monitor';
 
-const privateFiles = ['**/data/prodj-tracks.sqlite*', '**/.local/djay-osc.ndjson', '**/.local/djay-osc-tracks.json*'];
+const privateFiles = ['**/data/*.sqlite*', '**/.local/**'];
 
 export default defineConfig({
   integrations: [preact()],

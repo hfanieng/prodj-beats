@@ -16,6 +16,7 @@
     "ape:test": "node --import tsx src/scripts/ape-test.ts",
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
     "library:import": "node --import tsx src/scripts/import-library.ts",
+    "library:analysis": "node --import tsx src/scripts/import-analysis.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
