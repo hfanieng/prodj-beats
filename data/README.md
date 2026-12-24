@@ -175,6 +175,44 @@ existing library. Artwork, analyses, cues, playlists, tags and history remain
 empty. The digest covers the ordered metadata projection. Keep the database
 and its backups private.
 
+### Beatgrids und Phrasen
+
+Nach dem Stammdatenimport die Bibliothek sichern und denselben rekordbox-Bestand
+verwenden. Der dritte Pfad ist das Verzeichnis, das `PIONEER` enthält.
+Bei verschlüsselten Quellen gilt derselbe Schlüsselzugriff wie beim Erstimport.
+
+```sh
+npm run library:analysis -- /path/to/private-directory/library.sqlite /path/to/master.db /path/to/share
+```
+
+Der einmalige Import vergleicht Quell- und Bibliotheks-IDs, UUID und Pfade.
+Fehlende Dateien, mehrdeutige Zuordnungen oder defekte Analyseblöcke führen
+zum Rollback. Ein leerer Beatgrid-Block oder ein fehlender Phrasenblock ist
+ein Befund für den jeweiligen Track. Die anderen Daten bleiben nutzbar.
+Erneuter Import in dieselbe Bibliothek wird abgewiesen.
+
+- `beatgrids.data` enthält die PQTZ-Einträge mit je acht Byte in Big-Endian
+  (Taktposition, BPM × 100 und Zeit in Millisekunden). Der vollständige
+  optionale PQT2-Block bleibt in `source_files.pqt2_data` erhalten.
+- Phrasenpositionen und Beats beginnen bei eins. Das Ende ist exklusiv.
+  Bei `PHRASE_END_OUT_OF_RANGE` die Phrasen vor zeitkritischer Nutzung prüfen.
+  Der Phrasen-Hash entspricht dem Fingerabdruck des Lighting-Abgleichs.
+- `source_files` enthält die Soll- und Istwerte je DAT- und EXT-Datei.
+  Abweichungen werden als Warnungen in `validation_issues` erfasst.
+  Der SHA-256-Wert des Laufs bezieht sich auf das geordnete Manifest
+  aus Song-ID, Pfad, erwarteter Größe, Quellprüfsumme und Datei-SHA-256.
+
+Private SQLite-Kopien unter `.local/` sind Momentaufnahmen. Git und der
+Vite-Dateiserver schließen das Verzeichnis aus. Die Arbeitsdatenbanken
+bleiben an ihren bisherigen Orten. Es gibt keine automatische Synchronisierung.
+
+**English.** Back up the existing library and run the command above with the
+same source library and the directory containing `PIONEER`. This single-use
+transaction adds beat grids and phrases. It records source discrepancies and
+missing data in `validation_issues`. Missing files, conflicting identities or
+malformed blocks abort the import. Copies under `.local/` are private snapshots
+excluded from Git and Vite. They do not update automatically.
+
 ## Track-Cache
 
 Der Empfänger erstellt `data/prodj-tracks.sqlite` mit Node SQLite. Die Datei

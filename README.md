@@ -566,8 +566,9 @@ Die Ergänzung startet oder aktiviert keine Hardware-Ausgabe.
 ### Einrichtung und Start
 
 Der optionale [Stammdatenimport](data/README.md#librarysqlite) erstellt eine
-private Musikbibliothek außerhalb des Projekts. Der Live-Empfänger und Replay
-verwenden weiterhin ihre bisherigen Datenquellen.
+private Musikbibliothek außerhalb des Projekts. Anschließend ergänzt
+`npm run library:analysis` Beatgrids und Phrasen. Live und Replay verwenden
+weiterhin ihre bisherigen Datenquellen.
 
 Voraussetzungen sind **Node.js ab 22.23.4** und **npm ab 9.6.5**. Für Live-Daten
 muss der Rechner das Pro-DJ-Link-Netzwerk des XDJ-XZ erreichen. Ein Tablet
@@ -1174,7 +1175,8 @@ not start or enable hardware output.
 ### Setup and start
 
 The optional [metadata import](data/README.md#librarysqlite) creates a private
-library outside the project. Live and replay continue to use their existing sources.
+library outside the project. Run `npm run library:analysis` afterwards to add
+beat grids and phrases. Live and replay continue to use their existing sources.
 
 Requirements are **Node.js 22.23.4 or newer** and **npm 9.6.5 or newer**. For live
 data, the computer must reach the XDJ-XZ Pro DJ Link network. A tablet must be
