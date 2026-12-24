@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { importAnalysis } from './library/analysis';
 import { importLibrary } from './library/import';
 import { normalizeMusicalKey } from '../domain/djay-key';
 
@@ -80,4 +81,87 @@ test('key names share the Camelot mapping while unknown values remain unclassifi
   assert.deepEqual(normalizeMusicalKey('8A'), normalizeMusicalKey('Am'));
   assert.deepEqual(normalizeMusicalKey('Dbm'), normalizeMusicalKey('C#m'));
   assert.equal(normalizeMusicalKey('unknown'), null);
+});
+
+function analysisFixture(t: Parameters<typeof fixture>[0], endBeat = 3) {
+  const paths = fixture(t);
+  const { root, db, source } = paths;
+  db.exec(`UPDATE djmdContent SET AnalysisDataPath='/'||ID||'.DAT';
+    CREATE TABLE contentFile(ContentID,Path,Size,Hash,rb_local_deleted);`);
+  const ref = db.prepare('INSERT INTO contentFile VALUES(?,?,?,?,0)');
+  const grid = Buffer.alloc(40);
+  grid.write('PQTZ');
+  grid.writeUInt32BE(24, 4);
+  grid.writeUInt32BE(40, 8);
+  grid.writeUInt32BE(2, 20);
+  for (let i=0; i<2; i++) {
+    grid.writeUInt16BE(i+1, 24 + i*8);
+    grid.writeUInt16BE(12000, 26 + i*8);
+    grid.writeUInt32BE(i*500, 28 + i*8);
+  }
+  const pssi = Buffer.alloc(56);
+  pssi.write('PSSI');
+  pssi.writeUInt32BE(32, 4);
+  pssi.writeUInt32BE(56, 8);
+  pssi.writeUInt32BE(24, 12);
+  pssi.writeUInt16BE(1, 16);
+  pssi.writeUInt16BE(3, 18);
+  pssi.writeUInt16BE(endBeat, 26);
+  pssi.writeUInt16BE(1, 34);
+  pssi.writeUInt16BE(3, 36);
+  for (const id of ['5','6']) {
+    for (const ext of ['DAT','EXT']) {
+      const tag = id === '6' ? Buffer.alloc(0) : ext === 'DAT' ? grid : pssi;
+      const file = Buffer.concat([Buffer.alloc(12), tag]);
+      file.write('PMAI');
+      file.writeUInt32BE(12, 4);
+      file.writeUInt32BE(file.length, 8);
+      const name = id+'.'+ext;
+      writeFileSync(join(root, name), file);
+      ref.run(id, '/'+name, file.length, name === '5.DAT' ? '0'.repeat(32) : null);
+    }
+  }
+  importLibrary(source, root);
+  return { ...paths, grid };
+}
+
+test('analysis preserves PQTZ bytes, phrase codes and exclusive limits without changing metadata', async t => {
+  const { root, source, target, grid } = analysisFixture(t);
+  assert.deepEqual(await importAnalysis(target, source, root),
+    { tracks: 2, grids: 1, structures: 1, phrases: 1, issues: 3 });
+  const db = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.deepEqual(Buffer.from(db.prepare('SELECT data FROM beatgrids').get()!.data as Uint8Array), grid.subarray(24));
+    assert.deepEqual({ ...db.prepare('SELECT kind,source_kind,end_beat_exclusive FROM phrases').get() },
+      { kind: 'verse-1b', source_kind: 3, end_beat_exclusive: 3 });
+    assert.equal(db.prepare('SELECT count(*) n FROM source_files').get()?.n, 4);
+    assert.deepEqual(db.prepare('SELECT code FROM validation_issues WHERE import_id=2 ORDER BY code').all().map(row => row.code),
+      ['BEATGRID_MISSING','PHRASES_MISSING','SOURCE_HASH_MISMATCH']);
+    assert.equal(db.prepare('SELECT count(*) n FROM validation_issues WHERE import_id=1').get()?.n, 2);
+    assert.equal(db.prepare('SELECT count(*) n FROM waveforms').get()?.n, 0);
+  } finally { db.close(); }
+  await assert.rejects(importAnalysis(target, source, root), /already imported/);
+});
+
+test('out-of-grid phrases remain intact and flagged', async t => {
+  const { root, source, target } = analysisFixture(t, 12);
+  await importAnalysis(target, source, root);
+  const db = new DatabaseSync(target, { readOnly: true });
+  try {
+    const row = db.prepare(`SELECT end_beat_exclusive FROM phrases JOIN validation_issues USING(track_id)
+      WHERE code='PHRASE_END_OUT_OF_RANGE'`).get();
+    assert.equal(row?.end_beat_exclusive, 12);
+  } finally { db.close(); }
+});
+
+test('identity mismatch or malformed later file rolls back the entire analysis pass', async t => {
+  const { db, root, source, target } = analysisFixture(t);
+  const original = readFileSync(target);
+  db.exec("UPDATE djmdContent SET MasterSongID='999' WHERE ID='6'");
+  await assert.rejects(importAnalysis(target, source, root), /identity mismatch/);
+  assert.deepEqual(readFileSync(target), original);
+  db.exec("UPDATE djmdContent SET MasterSongID='26' WHERE ID='6'");
+  writeFileSync(join(root, '6.EXT'), 'bad');
+  await assert.rejects(importAnalysis(target, source, root), /Invalid ANLZ/);
+  assert.deepEqual(readFileSync(target), original);
 });
