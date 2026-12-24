@@ -1,9 +1,16 @@
+import { openPlaybackLibrary } from './library/playback';
+import { linkLighting } from './library/lighting';
+import { LightingDatabase } from './lighting-database';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import sharp from 'sharp';
+import { checkLibrary } from './library/check';
+import { syncLibrary } from './library/sync';
+import { importMedia } from './library/media';
 import { importAnalysis } from './library/analysis';
 import { importLibrary } from './library/import';
 import { normalizeMusicalKey } from '../domain/djay-key';
@@ -164,4 +171,298 @@ test('identity mismatch or malformed later file rolls back the entire analysis p
   writeFileSync(join(root, '6.EXT'), 'bad');
   await assert.rejects(importAnalysis(target, source, root), /Invalid ANLZ/);
   assert.deepEqual(readFileSync(target), original);
+});
+
+function waveBlock(name: string, width: number, header: number, count = 2) {
+  const block = Buffer.alloc(header + width * count);
+  block.write(name);
+  block.writeUInt32BE(header, 4);
+  block.writeUInt32BE(block.length, 8);
+  if (name === 'PWAV' || name === 'PWV2') block.writeUInt32BE(count, 12);
+  else {
+    block.writeUInt32BE(width, 12);
+    block.writeUInt32BE(count, 16);
+  }
+  for (let i = header; i < block.length; i++) block[i] = i - header + 1;
+  return block;
+}
+
+async function mediaFixture(t: Parameters<typeof fixture>[0], missing = false) {
+  const ctx = analysisFixture(t);
+  const { root, db, source, target } = ctx;
+  const jpeg = await sharp({ create: { width: 4, height: 3, channels: 3, background: 'blue' } }).jpeg().toBuffer();
+  const local = new DatabaseSync(target);
+  try {
+    for (const id of ['5', '6']) {
+      const blocks = {
+        DAT: [waveBlock('PWAV', 1, 20), waveBlock('PWV2', 1, 20)],
+        EXT: [waveBlock('PWV3', 1, 24, 1), waveBlock('PWV4', 6, 24), waveBlock('PWV5', 2, 24)],
+        '2EX': [waveBlock('PWV6', 3, 20), waveBlock('PWV7', 3, 24)]
+      };
+      for (const [type, tags] of Object.entries(blocks)) {
+        const path = join(root, id + '.' + type);
+        const data = Buffer.concat([type === '2EX' ? Buffer.alloc(12) : readFileSync(path), ...tags]);
+        data.write('PMAI');
+        data.writeUInt32BE(12, 4);
+        data.writeUInt32BE(data.length, 8);
+        writeFileSync(path, data);
+      }
+      db.prepare('INSERT INTO contentFile VALUES(?,?,NULL,NULL,0)').run(id, '/' + id + '.2EX');
+      if (missing && id === '6') continue;
+      const name = '/' + id + '.jpg';
+      local.prepare('UPDATE audio_properties SET image_path=? WHERE track_id=(SELECT id FROM tracks WHERE source_track_id=?)').run(name, id);
+      db.prepare('UPDATE djmdContent SET ImagePath=? WHERE ID=?').run(name, id);
+      db.prepare('INSERT INTO contentFile VALUES(?,?,?,NULL,0)').run(id, name, jpeg.length);
+      writeFileSync(join(root, name), jpeg);
+    }
+  } finally { local.close(); }
+  await importAnalysis(target, source, root);
+  return { ...ctx, jpeg };
+}
+
+test('media preserves packed samples, distinct lengths and byte-identical shared artwork', async t => {
+  const { target, source, root, jpeg } = await mediaFixture(t);
+  assert.deepEqual(await importMedia(target, source, root),
+    { tracks: 2, waveforms: 14, covers: 2, uniqueImages: 1, issues: 2 });
+  const db = new DatabaseSync(target, { readOnly: true });
+  try {
+    const cover = db.prepare('SELECT * FROM artwork').get()!;
+    assert.equal(cover.width, 4);
+    assert.equal(cover.height, 3);
+    assert.deepEqual(Buffer.from(cover.data as Uint8Array), jpeg);
+    assert.equal(db.prepare('SELECT count(*) n FROM tracks WHERE artwork_id=?').get(cover.id)?.n, 2);
+    const detail = db.prepare("SELECT * FROM waveforms WHERE type='PWV7'").get()!;
+    assert.deepEqual(Buffer.from(detail.data as Uint8Array), Buffer.from([1,2,3,4,5,6]));
+    assert.equal(detail.samples_per_second, 150);
+    assert.equal(db.prepare('SELECT count(*) n FROM waveforms WHERE samples_per_second IS NULL').get()?.n, 8);
+    assert.equal(db.prepare('SELECT count(*) n FROM source_files').get()?.n, 8);
+    assert.equal(db.prepare("SELECT count(*) n FROM validation_issues WHERE code='WAVEFORM_LENGTH_DIFFERENCE'").get()?.n, 2);
+  } finally { db.close(); }
+  await assert.rejects(importMedia(target, source, root), /already imported/);
+});
+
+test('missing artwork leaves a NULL link while all waveforms are retained', async t => {
+  const { target, source, root } = await mediaFixture(t, true);
+  const result = await importMedia(target, source, root);
+  assert.equal(result.covers, 1);
+  assert.equal(result.waveforms, 14);
+  const db = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT artwork_id FROM tracks WHERE source_track_id='6'").get()?.artwork_id, null);
+    assert.ok(db.prepare("SELECT 1 FROM validation_issues WHERE code='ARTWORK_MISSING'").get());
+  } finally { db.close(); }
+});
+
+test('media rejects changed DAT, mismatched identities and damaged 2EX without partial writes', async t => {
+  const { target, source, root, db } = await mediaFixture(t);
+  const original = readFileSync(target);
+  const path = join(root, '6.DAT');
+  const bytes = readFileSync(path);
+  writeFileSync(path, 'changed');
+  await assert.rejects(importMedia(target, source, root), /changed since/);
+  writeFileSync(path, bytes);
+  db.exec("UPDATE djmdContent SET MasterSongID='99' WHERE ID='6'");
+  await assert.rejects(importMedia(target, source, root), /identity mismatch/);
+  db.exec("UPDATE djmdContent SET MasterSongID='26' WHERE ID='6'");
+  const malformed = readFileSync(join(root, '6.2EX'));
+  malformed.writeUInt32BE(100, 28);
+  writeFileSync(join(root, '6.2EX'), malformed);
+  await assert.rejects(importMedia(target, source, root), /waveform length/);
+  assert.deepEqual(readFileSync(target), original);
+});
+
+async function syncFixture(t: Parameters<typeof fixture>[0]) {
+  const ctx = await mediaFixture(t);
+  const { root, source, target } = ctx;
+  await importMedia(target, source, root);
+  return { ...ctx, sync: () => syncLibrary(target, source, root) };
+}
+
+test('sync is byte-stable, tracks metadata changes and preserves unrelated asset references', async t => {
+  const { root, db, target, sync } = await syncFixture(t);
+  const original = readFileSync(target);
+  assert.equal((await sync()).changed, false);
+  assert.equal(checkLibrary(target, root).filesChecked, 8);
+  assert.deepEqual(readFileSync(target), original);
+  db.exec("UPDATE djmdContent SET Title='Updated',BPM=12300,ArtistID='1' WHERE ID='6'");
+  const change = await sync();
+  assert.equal(change.updated, 1);
+  assert.equal(change.importedFiles, 0);
+  assert.equal((await sync()).changed, false);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare("SELECT artist FROM v_library_tracks WHERE title='Updated'").get()?.artist, 'Example');
+    assert.equal(local.prepare('SELECT count(*) n FROM source_files').get()?.n, 8);
+    assert.equal(local.prepare("SELECT count(*) n FROM validation_issues WHERE component='metadata' AND resolved_at IS NOT NULL").get()?.n, 2);
+    assert.equal(local.prepare('SELECT count(*) n FROM import_runs').get()?.n, 4);
+  } finally { local.close(); }
+});
+
+test('same-length changes, replacement covers, removal and reactivation keep stable IDs', async t => {
+  const { root, target, db, sync } = await syncFixture(t);
+  const path = join(root, '5.2EX');
+  const bytes = readFileSync(path);
+  bytes[bytes.length - 1] ^= 1;
+  writeFileSync(path, bytes);
+  assert.throws(() => checkLibrary(target, root), /Changed source/);
+  assert.equal((await sync()).importedFiles, 1);
+  assert.equal((await sync()).changed, false);
+  const jpeg = await sharp({ create: { width: 3, height: 2, channels: 3, background: 'red' } }).jpeg().toBuffer();
+  writeFileSync(join(root, '5.jpg'), jpeg);
+  assert.equal((await sync()).importedFiles, 1);
+  db.exec("UPDATE djmdContent SET rb_local_deleted=1 WHERE ID='5'");
+  assert.equal((await sync()).inactive, 1);
+  assert.equal(checkLibrary(target, root).active, 1);
+  db.exec("UPDATE djmdContent SET rb_local_deleted=0 WHERE ID='5'");
+  assert.equal((await sync()).updated, 1);
+  db.exec("UPDATE djmdContent SET ImagePath=NULL WHERE ID='6'; DELETE FROM contentFile WHERE Path='/6.jpg'");
+  assert.equal((await sync()).updated, 1);
+  assert.equal(checkLibrary(target, root).covers, 1);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare("SELECT id FROM tracks WHERE source_track_id='5'").get()?.id, 1);
+    assert.equal(local.prepare("SELECT count(*) n FROM source_files WHERE status='superseded'").get()?.n, 3);
+    assert.equal(local.prepare('SELECT count(*) n FROM artwork').get()?.n, 2);
+  } finally { local.close(); }
+});
+
+test('sync adds a new identity, loads all analyses and resolves dependent quality flags', async t => {
+  const { root, target, db, sync } = await syncFixture(t);
+  db.exec("UPDATE djmdContent SET rb_local_deleted=0, AnalysisDataPath='/7.DAT' WHERE ID='7'");
+  for (const ext of ['DAT','EXT','2EX']) {
+    writeFileSync(join(root,'7.'+ext), readFileSync(join(root,'5.'+ext)));
+    db.prepare("INSERT INTO contentFile VALUES('7',?,NULL,NULL,0)").run('/7.'+ext);
+  }
+  const result = await sync();
+  assert.equal(result.added, 1);
+  assert.equal(result.importedFiles, 3);
+  assert.equal(checkLibrary(target, root).waveforms, 21);
+  const ext = readFileSync(join(root,'7.EXT'));
+  ext.writeUInt16BE(42, 38);
+  writeFileSync(join(root,'7.EXT'), ext);
+  assert.equal((await sync()).importedFiles, 1);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare("SELECT count(*) n FROM validation_issues WHERE code='PHRASE_END_OUT_OF_RANGE' AND resolved_at IS NULL").get()?.n, 1);
+  } finally { local.close(); }
+  writeFileSync(join(root,'7.EXT'), readFileSync(join(root,'5.EXT')));
+  assert.equal((await sync()).warnings, result.warnings);
+  assert.equal((await sync()).changed, false);
+});
+
+test('sync rolls back staged changes on corrupt inputs, conflicting identities and empty sources', async t => {
+  const { root, target, db, sync } = await syncFixture(t);
+  const original = readFileSync(target);
+  db.exec("UPDATE djmdContent SET MasterDBID='99'");
+  await assert.rejects(sync(), /unrelated/);
+  db.exec("UPDATE djmdContent SET MasterDBID='17',UUID='other'");
+  await assert.rejects(sync(), /identity/);
+  db.exec("UPDATE djmdContent SET UUID=NULL,rb_local_deleted=1");
+  await assert.rejects(sync(), /Empty/);
+  db.exec("UPDATE djmdContent SET rb_local_deleted=0,Title='Changed' WHERE ID IN ('5','6')");
+  writeFileSync(join(root, '6.EXT'), 'corrupt');
+  await assert.rejects(sync(), /Invalid ANLZ/);
+  assert.deepEqual(readFileSync(target), original);
+});
+
+test('read-only check detects damaged payloads even when row counts and byte lengths still match', async t => {
+  const { root, target } = await syncFixture(t);
+  const local = new DatabaseSync(target);
+  try {
+    local.exec("UPDATE waveforms SET data=zeroblob(length(data)) WHERE type='PWV7'");
+    assert.throws(() => checkLibrary(target, root), /Waveform mismatch/);
+    local.exec("DELETE FROM waveforms WHERE type='PWV7'");
+    assert.throws(() => checkLibrary(target), /coverage/);
+  } finally { local.close(); }
+});
+
+test('shared metadata renames and withdrawn credits are reflected without media writes', async t => {
+  const { target, db, sync } = await syncFixture(t);
+  db.exec("UPDATE djmdArtist SET Name='Changed artist'; UPDATE djmdContent SET ComposerID=NULL WHERE ID='5'");
+  const change = await sync();
+  assert.equal(change.updated, 1);
+  assert.equal(change.importedFiles, 0);
+  assert.equal((await sync()).changed, false);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare("SELECT artist FROM v_library_tracks WHERE source_track_id='5'").get()?.artist, 'Changed artist');
+    assert.equal(local.prepare("SELECT count(*) n FROM track_artists WHERE role='composer'").get()?.n, 0);
+  } finally { local.close(); }
+});
+
+test('lighting links preserve ID-specific evidence and never guess a bank from metadata', async t => {
+  const { root, target, db, sync } = await syncFixture(t);
+  const source = join(root, 'lighting.sqlite');
+  new LightingDatabase(source).close();
+  const cache = new DatabaseSync(source);
+  const library = new DatabaseSync(target);
+  t.after(() => { cache.close(); library.close(); });
+  const track = library.prepare(`SELECT t.*,s.phrase_sha256 FROM v_library_tracks t
+    JOIN song_structures s ON s.track_id=t.id`).get()!;
+  cache.exec(`CREATE TABLE rb_content(id,master_db_id,song_id,macro_pattern_id);
+    INSERT INTO rb_content VALUES(9,17,25,11),(10,17,26,11);
+    CREATE TABLE rb_macro_pattern(id,energy,pattern);
+    INSERT INTO rb_macro_pattern VALUES(11,2,7);
+    CREATE TABLE rb_phrase_data(content_id,phrase_num,macro_id,initial_macro_id);
+    CREATE TABLE rb_macro(id,name);`);
+  for (const role of ['user','macros']) cache.prepare("INSERT INTO source_snapshot VALUES(?,'',?,1,'',NULL)")
+    .run(role, 'a'.repeat(64));
+  for (const song of [25,26]) cache.prepare("INSERT INTO track_identity VALUES(17,?,?,?,?,?, '')")
+    .run(song, track.title, track.artist, track.duration_ms, track.phrase_sha256);
+  const before = readFileSync(source);
+  const link = () => linkLighting(target, source);
+  assert.deepEqual(link(), { changed: true, active: 2, linked: 1, ambiguousWithoutIds: 1, unmatched: 1, unavailable: 0 });
+  const bank = () => library.prepare('SELECT bank FROM v_track_lighting').get()?.bank;
+  assert.equal(bank(), 'club-1');
+  const playback = openPlaybackLibrary(target);
+  t.after(() => playback.close());
+  const identity = { title: String(track.title), artist: String(track.artist), durationMs: Number(track.duration_ms),
+    phrases: [{ startBeat: 1, beats: 2, kind: 'verse-1b' }] };
+  const assets = playback.resolve(identity);
+  assert.equal(assets?.cachedBank, undefined); // Duplicate cache fingerprint, unique active library track.
+  assert.equal(assets?.library.album, 'Album');
+  assert.equal(assets?.library.tempo, 125.5);
+  assert.equal(assets?.library.keyName, 'Am');
+  assert.deepEqual(assets?.library.waveform?.heights, [1]);
+  assert.ok(assets?.library.jpg);
+  assert.equal(playback.resolve({ ...identity, durationMs: identity.durationMs + 1 }), null);
+  assert.equal(playback.resolve({ ...identity, phrases: [{ ...identity.phrases[0], beats: 3 }] }), null);
+  assert.equal(playback.resolve({ ...identity, artist: 'Other' }), null);
+  const first = readFileSync(target);
+  assert.equal(link().changed, false);
+  assert.deepEqual(readFileSync(target), first);
+  assert.deepEqual(readFileSync(source), before);
+  cache.exec("DELETE FROM source_snapshot WHERE role='user'");
+  assert.throws(link, /provenance/);
+  assert.deepEqual(readFileSync(target), first);
+  cache.prepare("INSERT INTO source_snapshot VALUES('user','',?,1,'',NULL)").run('b'.repeat(64));
+  cache.exec('UPDATE rb_macro_pattern SET pattern=1');
+  assert.equal(link().changed, true);
+  assert.equal(bank(), 'cool');
+  cache.exec('DELETE FROM track_identity WHERE song_id=26');
+  link();
+  assert.equal(playback.resolve(identity)?.cachedBank?.bank, 'cool');
+  library.exec(`SAVEPOINT duplicate;
+    UPDATE tracks SET title=(SELECT title FROM tracks WHERE master_song_id='25'),duration_ms=123000 WHERE master_song_id='26';
+    INSERT INTO track_artists SELECT (SELECT id FROM tracks WHERE master_song_id='26'),artist_id,role,position
+      FROM track_artists WHERE role='artist';
+    INSERT INTO song_structures SELECT (SELECT id FROM tracks WHERE master_song_id='26'),
+      mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
+  assert.equal(playback.resolve(identity), null);
+  library.exec(`DELETE FROM song_structures WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
+    DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
+    UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'`);
+  db.exec("UPDATE djmdContent SET Title='Changed' WHERE ID='5'");
+  await sync();
+  assert.equal(bank(), undefined);
+  assert.equal(playback.resolve(identity), null);
+  assert.equal(link().linked, 0);
+  db.exec("UPDATE djmdContent SET Title='Über ''Test''' WHERE ID='5'");
+  await sync();
+  cache.exec("UPDATE track_identity SET phrase_sha256='wrong' WHERE song_id=25");
+  assert.equal(link().linked, 0);
+  cache.prepare('UPDATE track_identity SET phrase_sha256=?').run(track.phrase_sha256);
+  cache.exec('INSERT INTO rb_content VALUES(12,17,25,11)');
+  assert.equal(link().unavailable, 1);
+  assert.equal(bank(), undefined);
 });

@@ -8,9 +8,10 @@ import { readLibraryRows } from '../rekordbox-library';
 
 const sql = (name: string) => readFileSync(new URL(name + '.sql', import.meta.url), 'utf8');
 const project = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
-type Row = Record<string, SQLInputValue>;
+export const metadataQuery = sql('select');
+export type Row = Record<string, SQLInputValue>;
 
-function build(db: DatabaseSync, rows: Row[], started: string) {
+export function buildMetadata(db: DatabaseSync, rows: Row[], started: string) {
   const first = rows[0];
   if (!first?.library || rows.some(r => r.library !== first.library || !r.song || !r.source_id)) {
     throw new Error('Expected one nonempty library with complete track identities');
@@ -61,13 +62,13 @@ export function importLibrary(source: string, directory: string, key?: string) {
   if (dir === project || dir.startsWith(project + sep)) throw new Error('Choose a directory outside the project');
   const target = join(dir, 'library.sqlite');
   if (['', '-wal', '-shm', '-journal'].some(s => existsSync(target + s))) throw new Error('Library already exists');
-  const rows = readLibraryRows(source, sql('select'), key) as Row[];
+  const rows = readLibraryRows(source, metadataQuery, key) as Row[];
   const scratch = mkdtempSync(join(dir, '.library-'));
   try {
     const path = join(scratch, 'new.sqlite');
     const db = new DatabaseSync(path);
     let counts;
-    try { counts = build(db, rows, started); } finally { db.close(); }
+    try { counts = buildMetadata(db, rows, started); } finally { db.close(); }
     chmodSync(path, 0o600);
     linkSync(path, target);
     return counts;

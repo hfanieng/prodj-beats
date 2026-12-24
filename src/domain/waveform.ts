@@ -71,3 +71,17 @@ export function waveformBrightness(waveform: WaveformEnvelope | null | undefined
   const b = waveform.levels[Math.min(low + 1, waveform.levels.length - 1)]!;
   return a + (b - a) * (index - low);
 }
+
+export function samplePeaks(length: number, height: (frame: number) => number) {
+  // Match the v2 envelope used by beat-link: peak per 50 ms from 150 frames/s.
+  const count = Math.ceil(length * 20 / 150);
+  if (!count || count > 144000) return undefined;
+  const heights = Array.from({ length: count }, (_, bin) => {
+    const start = Math.ceil(bin * 150 / 20);
+    const end = Math.min(length, Math.ceil((bin + 1) * 150 / 20));
+    let peak = 0;
+    for (let frame = start; frame < end; frame++) peak = Math.max(peak, height(frame));
+    return Math.max(0, Math.min(31, Math.round(peak)));
+  });
+  return { sampleMs: 50 as const, heights };
+}

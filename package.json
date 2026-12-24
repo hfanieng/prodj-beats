@@ -17,6 +17,10 @@
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
     "library:import": "node --import tsx src/scripts/import-library.ts",
     "library:analysis": "node --import tsx src/scripts/import-analysis.ts",
+    "library:media": "node --import tsx src/scripts/import-media.ts",
+    "library:sync": "node --import tsx src/scripts/sync-library.ts",
+    "library:lighting": "node --import tsx src/scripts/link-lighting.ts",
+    "library:check": "node --import tsx src/scripts/check-library.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
@@ -33,6 +37,7 @@
     "@types/ws": "^8.18.1",
     "alphatheta-connect": "0.28.5",
     "astro": "^7.5.3",
+    "sharp": "^0.35.5",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "ws": "^8.23.1"

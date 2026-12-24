@@ -87,3 +87,43 @@ test('metadata correction invalidates an old cache match even with the same expo
   assert.equal(h.session.snapshot().decks[0]!.structure!.bank, 'default');
   assert.equal(h.session.snapshot().decks[0]!.structure!.bankOrigin, 'player'); h.stop();
 });
+
+test('live and replay fill gaps only and drop library assets on corrections, unload and loss', async () => {
+  for (const status of ['live', 'replay'] as const) {
+    const h = harness(async () => ({ library: { album: 'Library', keyName: 'Am', tempo: 123, year: 2005,
+      jpg: 'YWJj', waveform: { sampleMs: 50, heights: [7, 9] } }, cachedBank: cached }));
+    const current = () => h.session.snapshot().decks[0]!;
+    h.observer.status(status);
+    h.observer.event({ ...track(), payload: { ...track().payload, album: 'Player' } });
+    h.observer.event(structure());
+    await flush();
+    assert.equal(current().track?.album, 'Player');
+    assert.equal(current().track?.tempo, 123);
+    assert.equal(current().track?.keyName, 'Am');
+    assert.equal(current().track?.year, 2005);
+    assert.equal(current().structure?.bank, 'cool');
+    assert.deepEqual(current().waveform?.heights, [7, 9]);
+    assert.equal(current().artworkDataUri, 'data:image/jpeg;base64,YWJj');
+    h.observer.event({ type: 'art', version: 2, ms: 3, payload: { player: 1, source: sourceId, jpg: 'ZGVm' } });
+    h.observer.event({ type: 'waveformData', version: 2, ms: 3, payload: { player: 1, source: sourceId,
+      data: { sampleMs: 50, heights: [4] } } });
+    h.observer.event(structure(4));
+    await flush();
+    assert.deepEqual(current().waveform?.heights, [4]);
+    assert.equal(current().artworkDataUri, 'data:image/jpeg;base64,ZGVm');
+    h.observer.event({ ...track(5), payload: { ...track().payload, artist: null } });
+    await flush();
+    assert.equal(current().track?.tempo, null);
+    assert.equal(current().structure?.bank, 'default');
+    h.observer.event(track(6, { ...sourceId, id: 8 }));
+    h.observer.event(structure(6));
+    await flush();
+    assert.equal(current().waveform, null);
+    assert.equal(current().artworkDataUri, null);
+    h.observer.event({ ...track(7), payload: { player: 1, source: null } });
+    await flush();
+    assert.equal(current().track, null);
+    h.observer.status('offline');
+    h.stop();
+  }
+});

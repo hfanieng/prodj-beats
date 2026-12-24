@@ -115,6 +115,26 @@ export class LightingDatabase {
       pattern: row.pattern, bank: banks[Number(row.pattern)] ?? null, phrases };
   }
 
+  /** Read identity evidence and banks from one consistent cache snapshot. */
+  libraryAssignments(library: string) {
+    this.db.exec('BEGIN');
+    try {
+      if (this.db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('Invalid lighting cache');
+      const snapshot = this.db.prepare('SELECT sha256 FROM source_snapshot WHERE role=?');
+      const user = String(snapshot.get('user')?.sha256);
+      const macros = String(snapshot.get('macros')?.sha256);
+      if (![user, macros].every(hash => /^[a-f0-9]{64}$/.test(hash))) throw new Error('Missing lighting provenance');
+      const identities = this.db.prepare(`SELECT * FROM (
+        SELECT master_db_id,song_id,title,artist,duration_ms,phrase_sha256,
+          count(*) OVER (PARTITION BY title,artist,duration_ms,phrase_sha256) AS matches
+        FROM track_identity) WHERE CAST(master_db_id AS TEXT)=? ORDER BY song_id`).all(library);
+      if (!identities.length) throw new Error('Empty or unrelated lighting cache');
+      return { user, macros, identities: identities.map(identity => ({
+        identity, assignment: this.lookup(Number(identity.master_db_id), Number(identity.song_id))
+      })) };
+    } finally { this.db.exec('ROLLBACK'); }
+  }
+
   /** Exact, previously verified library mapping. Never infer library IDs from player IDs. */
   resolveBank(identity: LightingLookup): CachedBank | null {
     if (!identity.phrases.length) return null;

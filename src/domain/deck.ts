@@ -84,6 +84,8 @@ export class Deck {
   private readonly state: DeckState;
   private readonly timestamps = new Map<string, number>();
   private trackSince = 0;
+  private library?: StructureEvent['payload']['library'];
+  private libraryWaveform?: WaveformEnvelope;
 
   constructor(player: PlayerId) {
     this.state = {
@@ -102,7 +104,16 @@ export class Deck {
 
   snapshot(): DeckState {
     const { waveform, ...state } = this.state;
-    return { ...structuredClone(state), waveform };
+    const snapshot = structuredClone(state);
+    // Keep source values separate so later player data always wins, in either arrival order.
+    if (snapshot.track && this.library) {
+      snapshot.track.album ??= this.library.album ?? null;
+      snapshot.track.keyName ??= this.library.keyName ?? null;
+      snapshot.track.tempo ??= this.library.tempo ?? null;
+      snapshot.track.year ??= this.library.year ?? null;
+      if (this.library.jpg) snapshot.artworkDataUri ??= `data:image/jpeg;base64,${this.library.jpg}`;
+    }
+    return { ...snapshot, waveform: waveform ?? this.libraryWaveform ?? null };
   }
 
   updateDevice(event: DeviceEvent): void {
@@ -149,11 +160,14 @@ export class Deck {
     const previous = this.state.track;
     const structure = this.state.structure;
     // Metadata corrections invalidate a cache match even if the export ID is unchanged.
-    if (structure?.bankOrigin === 'sqlite' && (previous?.title !== (event.payload.title ?? null) ||
-        previous?.artist !== (event.payload.artist ?? null) || previous?.duration !== (event.payload.duration ?? null))) {
-      structure.bank = structure.playerBank ?? 'unknown';
-      structure.bankOrigin = 'player';
-      structure.bankProvenance = undefined;
+    if (previous?.title !== (event.payload.title ?? null) ||
+        previous?.artist !== (event.payload.artist ?? null) || previous?.duration !== (event.payload.duration ?? null)) {
+      this.setLibrary();
+      if (structure?.bankOrigin === 'sqlite') {
+        structure.bank = structure.playerBank ?? 'unknown';
+        structure.bankOrigin = 'player';
+        structure.bankProvenance = undefined;
+      }
     }
     this.state.track = {
       source,
@@ -171,6 +185,7 @@ export class Deck {
 
   updateStructure(event: StructureEvent): void {
     if (!this.accept(event)) return;
+    this.setLibrary(event.payload.library);
     this.state.structure = {
       bank: event.payload.cachedBank?.bank ?? event.payload.bank,
       playerBank: event.payload.bank,
@@ -222,7 +237,14 @@ export class Deck {
     return true;
   }
 
+  private setLibrary(assets?: StructureEvent['payload']['library']) {
+    this.library = assets;
+    const wave = assets?.waveform;
+    this.libraryWaveform = wave && prepareWaveform(wave.heights, wave.sampleMs);
+  }
+
   private clearTrack(): void {
+    this.setLibrary();
     this.state.waveform = null;
     this.state.positionUpdatedAt = 0;
     this.state.positionMs = null;

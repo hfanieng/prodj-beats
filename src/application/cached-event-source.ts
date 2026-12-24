@@ -1,4 +1,4 @@
-import { Deck } from '../domain/deck';
+import { Deck, sameSource } from '../domain/deck';
 import { EventParser, type StructureEvent } from '../domain/events';
 import type { EventSource } from './event-source';
 
@@ -9,7 +9,8 @@ export interface LightingLookup {
   phrases: StructureEvent['payload']['phrases'];
 }
 export type CachedBank = NonNullable<StructureEvent['payload']['cachedBank']>;
-export type LightingResolver = (identity: LightingLookup) => Promise<CachedBank | null>;
+export type LibraryMatch = { library: NonNullable<StructureEvent['payload']['library']>; cachedBank?: CachedBank };
+export type LightingResolver = (identity: LightingLookup) => Promise<LibraryMatch | CachedBank | null>;
 
 /** Serialize enrichment with source events, so replay never overtakes a lookup. */
 export class CachedEventSource implements EventSource {
@@ -20,7 +21,7 @@ export class CachedEventSource implements EventSource {
   subscribe(observer: Parameters<EventSource['subscribe']>[0]) {
     const decks = new Map<number, Deck>();
     const parser = new EventParser();
-    const lookups = new Map<string, Promise<CachedBank | null>>();
+    const lookups = new Map<string, ReturnType<LightingResolver>>();
     let active = true;
     let generation = 0;
     let queue = Promise.resolve();
@@ -43,11 +44,12 @@ export class CachedEventSource implements EventSource {
           // Keep the source event intact; a local override is an explicit structure asset.
           observer.event(event);
           if (event.type === 'device' || !state.track || !state.structure) return;
-          if (event.type === 'structure' && (event.payload.cachedBank || state.structure.updatedAt !== event.ms)) return;
+          if (event.type === 'structure' && (event.payload.library ||
+              !sameSource(event.payload.source, state.track.source) || state.structure.updatedAt !== event.ms)) return;
           if (event.type === 'track' && state.track.updatedAt !== event.ms) return;
           const { track, structure } = state;
           if (!track.title || !track.artist || track.duration == null || !structure.phrases.length) return;
-          let cachedBank: CachedBank | null = null;
+          let match: Awaited<ReturnType<LightingResolver>> = null;
           try {
             const identity = { title: track.title, artist: track.artist,
               durationMs: track.duration, phrases: structure.phrases };
@@ -56,19 +58,20 @@ export class CachedEventSource implements EventSource {
               if (lookups.size >= 32) lookups.delete(lookups.keys().next().value!);
               lookups.set(key, this.resolve(identity));
             }
-            cachedBank = await lookups.get(key)!;
+            match = await lookups.get(key)!;
           } catch { /* Unavailable cache leaves the original player bank authoritative. */ }
-          if (!active || epoch !== generation || !cachedBank) return;
+          if (!active || epoch !== generation || !match) return;
+          const { library, cachedBank } = 'library' in match ? match : { library: undefined, cachedBank: match };
           observer.event({ type: 'structure', version: 2, ms: event.ms, payload: {
             player, source: track.source, bank: structure.playerBank ?? structure.bank, mood: structure.mood,
-            phrases: structure.phrases, cachedBank
+            phrases: structure.phrases, cachedBank: structure.bankProvenance ?? cachedBank, library
           } });
         }).catch(error => { if (active && epoch === generation) observer.error(error); });
       },
       error: error => observer.error(error),
       status: status => {
         if (status === 'connecting' || status === 'offline' || status === 'replay') {
-          generation++; decks.clear(); queue = Promise.resolve(); observer.status(status);
+          generation++; decks.clear(); lookups.clear(); queue = Promise.resolve(); observer.status(status);
         } else {
           const epoch = generation;
           queue = queue.then(() => { if (active && epoch === generation) observer.status(status); });

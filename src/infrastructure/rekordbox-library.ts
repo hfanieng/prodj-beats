@@ -49,7 +49,7 @@ export function readLibrarySnapshot(path: string, key?: string): LibraryTrack[] 
 }
 
 /** Resolve only within the supplied analysis root, including symlink containment. */
-export function analysisFile(root: string, relative: string, type: 'DAT' | 'EXT' = 'EXT'): string | null {
+export function analysisFile(root: string, relative: string, type: 'DAT' | 'EXT' | '2EX' | 'JPG' = 'EXT'): string | null {
   if (/[\r\n\0]/.test(relative)) return null;
   const base = realpathSync(root);
   const path = resolve(base, relative.replaceAll('\\', '/').replace(/^\/+/, '').replace(/\.DAT$/i, '.' + type));

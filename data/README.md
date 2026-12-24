@@ -30,7 +30,8 @@ an. Titel, Künstler, exakte Dauer in Millisekunden und SHA-256 von
 `JSON.stringify(phrases)` müssen genau einer bestätigten `track_identity` entsprechen.
 Keine unscharfe Suche, keine Gleichsetzung von Export- und Bibliotheksnummern.
 Fehlende, mehrdeutige oder nicht verfügbare Treffer ändern die Player-Bank nicht.
-Der bestehende App-Server öffnet ausschließlich `data/lighting.sqlite` lesend und
+Der App-Server liest die [Bibliothek](#live-und-replay) oder bei fehlender Datei
+`data/lighting.sqlite` und
 stellt `POST /api/lighting-cache` bereit; der zentrale Sender nutzt denselben Resolver.
 Ereignisse bleiben bis zum Ende einer Abfrage geordnet; HTTP-Abfragen brechen nach
 zwei Sekunden ab. Verbindungsverlust oder Abmelden verwirft ausstehende Antworten.
@@ -113,8 +114,7 @@ ersten Abgleich entsteht die private Sicherung `lighting.sqlite-library-sync-bac
 (neben dem Cache, ebenfalls von Git ausgeschlossen). Es werden keine Original-
 Bibliotheken, Analysen oder LightingDB-Dateien verändert, keine Netzwerke oder
 Hardware angesprochen und keine rekordbox-Makros als Lichtshow abgespielt.
-Neue, bisher noch nicht abgefragte Tracks können den aktualisierten Cache direkt
-nutzen. Bereits pro Subscription zwischengespeicherte Ergebnisse benötigen einen
+Im reinen Cache-Betrieb können neu abgefragte Tracks den aktualisierten Cache direkt nutzen. Bereits pro Subscription zwischengespeicherte Ergebnisse benötigen einen
 Neustart des gemeinsamen Dev-Prozesses, insbesondere frühere Nichttreffer.
 
 From the repository root, run the commands above after importing lighting snapshots.
@@ -212,6 +212,145 @@ transaction adds beat grids and phrases. It records source discrepancies and
 missing data in `validation_issues`. Missing files, conflicting identities or
 malformed blocks abort the import. Copies under `.local/` are private snapshots
 excluded from Git and Vite. They do not update automatically.
+
+### Waveforms und Cover
+
+Nach `library:analysis` eine Sicherung der Bibliothek anlegen. Mit denselben
+Pfaden und demselben schreibgeschützten Quellzugriff einmalig ausführen:
+
+```sh
+npm run library:media -- /path/to/private-directory/library.sqlite /path/to/master.db /path/to/share
+```
+
+Der Import prüft die Identitäten und die SHA-256-Werte der bereits verwendeten
+DAT- und EXT-Dateien. Die neuen 2EX- und JPEG-Quellen werden in `source_files`
+erfasst. Fehlende Pflichtblöcke, falsche Zuordnungen oder geänderte DAT- und
+EXT-Dateien führen zum Rollback. Die Arbeitskopie unter `.local/` muss bei
+Bedarf separat aktualisiert werden.
+
+| Datei | Vorschau | Detail mit 150 Messpunkten pro Sekunde |
+|---|---|---|
+| DAT | PWAV, PWV2 | – |
+| EXT | PWV4 | PWV3, PWV5 |
+| 2EX | PWV6 | PWV7 |
+
+`waveforms.data` enthält die gepackten Originalwerte ohne Blockheader.
+Für PWV6 und PWV7 stehen die drei Bytes je Messpunkt für Mitten, Höhen und
+Bässe. Die Vorschauen haben keine feste Abtastrate. Unterschiedliche Längen
+der Detaildaten bleiben erhalten und werden als Warnung erfasst.
+
+`artwork` speichert JPEG-Originale einmal pro SHA-256. Die Verknüpfung
+erfolgt über `tracks.artwork_id`. Ohne Bildpfad (`ARTWORK_MISSING`) oder
+ohne passenden Dateieintrag (`ARTWORK_UNREFERENCED`) bleibt sie leer.
+Aus der Albumzugehörigkeit wird kein Cover abgeleitet.
+
+**English.** Back up the library after `library:analysis`, then use the same
+paths and credentials for the single-use command above. It stores all seven
+packed waveforms and links byte-identical JPEGs to one shared artwork row.
+Missing cover references and different detail lengths are reported in
+`validation_issues`. Changed DAT or EXT sources abort the transaction.
+
+### Inkrementeller Abgleich und Validierung
+
+Nach abgeschlossenem Medienimport die private Bibliothek sichern. Für den
+Abgleich dieselben absoluten Pfade und denselben Schlüsselzugriff wie beim
+Erstimport verwenden. Die beiden Prüfbefehle benötigen keinen Schlüssel.
+
+```sh
+npm run library:sync -- /path/to/private-directory/library.sqlite /path/to/master.db /path/to/share
+npm run library:check -- /path/to/private-directory/library.sqlite
+npm run library:check -- /path/to/private-directory/library.sqlite /path/to/share
+```
+
+Der Abgleich liest aktive Stammdaten und Dateiverweise in einer gemeinsamen
+Abfrage. Er vergleicht normalisierte Metadaten und prüft alle referenzierten
+Dateien per SHA-256. Geänderte Dateien werden mit den bestehenden Parsern
+neu eingelesen. Unveränderte Blöcke bleiben erhalten. Die Quellhistorie
+kennzeichnet ersetzte Verweise mit `superseded`. Erledigte Warnungen behalten
+ihren ursprünglichen Eintrag und erhalten einen Zeitstempel in `resolved_at`.
+
+- Neue Tracks erhalten eine interne ID. Entfernte Tracks behalten ihre Daten
+  und werden inaktiv. Eine Rückkehr mit derselben Identität reaktiviert sie.
+- Bei leerer oder fremder Bibliothek, kollidierenden Identitäten, fehlenden
+  Pflichtdateien, ungültigen Blöcken oder Integritätsfehlern wird der gesamte
+  Lauf zurückgerollt. Auch neue Tracks benötigen DAT, EXT und 2EX.
+- `changed: false` lässt Datei und Importhistorie unverändert. Sonst enthält
+  `import_runs` die Anzahl neuer, aktualisierter und deaktivierter Tracks.
+  Der SHA-256-Nachweis umfasst die sortierten Metadaten und den Hash des
+  Dateimanifests. Die Kopie unter `.local/` bleibt ein separater Schnappschuss.
+- `library:check` arbeitet nur lesend. Ohne Quellordner prüft es SQLite,
+  Fremdschlüssel, Beziehungen, Analyseabdeckung, Warnungen und Cover-Hashes.
+  Mit Quellordner vergleicht es zusätzlich die Dateien der aktiven Tracks
+  mit ihren Prüfsummen und den gespeicherten Beat-, Phrasen- und Waveformdaten.
+  Die Zahl der Warnungen zählt offene Befunde, keine eindeutigen Tracks.
+
+**English.** Back up the completed private library before running
+`library:sync`. The command hashes all referenced files, updates changed
+components transactionally and marks removed tracks inactive. Unchanged
+runs leave the database untouched. Use `library:check` for an offline,
+read-only integrity check. Supply the analysis root for full file verification.
+Only the sync command needs access to the source database.
+
+### Lighting-Zuordnungen
+
+Die fertige Bibliothek vor dem ersten Lauf sichern. Im Projektverzeichnis ausführen.
+
+```sh
+npm run library:lighting -- /path/to/private-directory/library.sqlite data/lighting.sqlite
+```
+
+Der Befehl liest den Lighting-Cache in einer Transaktion und ergänzt die
+Bibliothek um `track_lighting` mit einem Nachweis in `import_runs`. Nach
+Änderungen an Cache oder Bibliothek erneut ausführen. Unveränderte Zuordnungen
+lassen die Datei unverändert. Ein leerer oder fremder Identitätsbestand führt
+zum Abbruch. Fehlende und widersprüchliche Einträge erhalten keine Bank.
+
+Für Abfragen `v_track_lighting` über `track_id` verwenden. Die Sicht zeigt nur
+aktive Tracks mit passender Bibliotheks- und Song-ID, Titel, Künstler, Dauer
+und Phrasenhash. `bank` stammt aus dem Cache, `pssi_bank` aus der Analyse.
+`identity_matches` zählt identische Fingerabdrücke im Cache. Bei Werten über
+eins ist die Zuordnung nur mit den Bibliotheks- und Song-IDs eindeutig.
+`content_id` und `macro_pattern_id` verweisen auf den Lighting-Bestand mit
+den angegebenen Snapshot-Prüfsummen. Makros und Phrasen-Overrides bleiben dort.
+
+**English.** Back up the completed library and run the command above after
+library or cache changes. It reads the lighting cache without modifying it.
+Query `v_track_lighting` by track ID for active, verified links. Library and
+song IDs, title, artist, duration and phrase hash must match. A cache fingerprint
+with `identity_matches > 1` requires the IDs for disambiguation. The original
+PSSI bank remains separate.
+
+### Live und Replay
+
+Der gemeinsame Dev-Server öffnet die fertig verknüpfte Bibliothek unter
+`.local/library.sqlite` nur lesend. Alternativ setzt `PRODJ_LIBRARY_PATH`
+einen privaten Dateipfad, relativ zum Projekt oder absolut. Nach einem Abgleich
+die lokale Kopie aktualisieren und nach einem Dateiaustausch den gemeinsamen
+Dev-Prozess neu starten. Zur Laufzeit werden keine Zugangsdaten benötigt.
+
+Der Browser fordert mit `X-ProDJ-Library: 1` am bestehenden POST-Endpunkt
+`/api/lighting-cache` die Ergänzungen an. Ohne diesen Header bleibt die bisherige
+Bankantwort erhalten. Der zentrale Sender nutzt dieselbe Abfrage direkt.
+Nur ein eindeutiger aktiver Treffer aus Titel, Künstler, Dauer und Phrasenhash
+liefert Daten. Ein fehlender oder mehrdeutiger Treffer löst keine weitere Suche
+im Lighting-Cache aus. Nur wenn die Bibliotheksdatei fehlt, gilt der bisherige
+Cache-Betrieb. Bei Lesefehlern bleiben die Quelldaten erhalten.
+
+Das optionale v2-Feld `structure.payload.library` ergänzt fehlendes Album,
+Tonart, Jahr, Tempo, JPEG-Cover und die aus PWV5 abgeleiteten 50-ms-Pegel.
+Player- und Replay-Daten haben Vorrang. Nur eine zusätzlich eindeutige Bank
+aus `v_track_lighting` kann `cachedBank` liefern. Die ursprüngliche Bank bleibt
+erhalten. Ohne vollständigen Fingerabdruck gibt es keine Zuordnung. Beatnummern,
+Position und Phrasen stammen weiterhin aus dem Ereignisstrom. Angereicherte
+Aufzeichnungen können private Daten enthalten und gehören nicht in Git.
+
+**English.** Live and replay share read-only access to the linked
+`.local/library.sqlite` or the file specified by `PRODJ_LIBRARY_PATH`.
+Restart the shared dev process after replacing it. Only a unique active match
+on title, artist, duration and phrase hash can supply missing album, key, year,
+tempo, artwork or waveform data. Source assets take priority. A bank override
+also requires a unique verified lighting link. The legacy cache is used only
+when the library file is absent. Keep enriched recordings private.
 
 ## Track-Cache
 

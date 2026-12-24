@@ -142,11 +142,20 @@ export const phraseSchema = z.object({
   kind: z.string()
 });
 
+const waveformSchema = z.object({ sampleMs: z.literal(50), heights: z.array(z.number().int().min(0).max(31)).min(1).max(144000) });
+export const libraryAssetsSchema = trackEventSchema.shape.payload.pick({
+  album: true, keyName: true, year: true, tempo: true
+}).extend({
+  jpg: z.string().max(4 * 1024 * 1024).optional(),
+  waveform: waveformSchema.optional()
+});
+
 export const structureEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('structure'),
   payload: z.object({
     source: sourceSchema,
     bank: z.string(),
+    library: libraryAssetsSchema.optional(),
     cachedBank: z.object({
       bank: z.enum(['cool', 'natural', 'hot', 'subtle', 'warm', 'vivid', 'club-1', 'club-2']),
       origin: z.literal('sqlite'),
@@ -191,7 +200,7 @@ export const waveformDataEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('waveformData'),
   payload: z.object({
     player: z.number().int().positive(), source: sourceSchema,
-    data: z.object({ sampleMs: z.literal(50), heights: z.array(z.number().int().min(0).max(31)).min(1).max(144000) }).nullable()
+    data: waveformSchema.nullable()
   })
 });
 

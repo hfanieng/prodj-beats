@@ -1,19 +1,10 @@
-import alphatheta, { type CDJStatus, type ConnectedProlinkNetwork, type Device, type Track, type WaveformHD } from 'alphatheta-connect';
+import alphatheta, { type CDJStatus, type ConnectedProlinkNetwork, type Device, type Track } from 'alphatheta-connect';
 import type { TrackAssets } from './prodj-deck-events';
 import { separateSongStructure } from './prodj-extended-analysis';
+import { samplePeaks } from '../domain/waveform';
 
-export function waveformPeaks(frames: WaveformHD) {
-  // Match the v2 envelope used by beat-link: peak per 50 ms from 150 frames/s.
-  const count = Math.ceil(frames.length * 20 / 150);
-  if (!count || count > 144000) return undefined;
-  const heights = Array.from({ length: count }, (_, bin) => {
-    const start = Math.ceil(bin * 150 / 20);
-    const end = Math.min(frames.length, Math.ceil((bin + 1) * 150 / 20));
-    let peak = 0;
-    for (let frame = start; frame < end; frame++) peak = Math.max(peak, frames[frame].height);
-    return Math.max(0, Math.min(31, Math.round(peak)));
-  });
-  return { sampleMs: 50 as const, heights };
+export function waveformPeaks(frames: readonly { height: number }[]) {
+  return samplePeaks(frames.length, i => frames[i].height);
 }
 
 async function extended(track: Track, device: Device | undefined, slot: number) {

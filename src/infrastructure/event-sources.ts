@@ -105,7 +105,7 @@ function timestamp(input: unknown): number {
 /** Existing app server only; bounded failure falls back to player data. */
 export const resolveLightingBank: LightingResolver = async identity => {
   const response = await fetch('/api/lighting-cache', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(identity),
+    headers: { 'Content-Type': 'application/json', 'X-ProDJ-Library': '1' }, body: JSON.stringify(identity),
     signal: AbortSignal.timeout(2000) });
   if (!response.ok) return null;
   return response.json();

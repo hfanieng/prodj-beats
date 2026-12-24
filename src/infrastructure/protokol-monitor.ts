@@ -2,6 +2,7 @@ import { ipadOverview } from '../application/ipad-monitor';
 import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { openPlaybackLibrary } from './library/playback';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
@@ -74,16 +75,27 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         oscClients.add(close);
         response.once('close', close);
       });
+      const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
+      let library: ReturnType<typeof openPlaybackLibrary> | undefined;
       let cache: LightingDatabase | undefined;
-      try { if (existsSync(cachePath)) cache = new LightingDatabase(cachePath, true); }
-      catch { server.config.logger.warn('[Lighting cache] Unavailable; using player banks'); }
+      try {
+        if (existsSync(libraryPath)) library = openPlaybackLibrary(libraryPath);
+        else if (existsSync(cachePath)) cache = new LightingDatabase(cachePath, true);
+      } catch { server.config.logger.warn('[Library] Unavailable; using player data'); }
+      const lookup = (identity: Parameters<LightingDatabase['resolveBank']>[0]) => {
+        try {
+          // A library miss must never fall through to a less specific cache match.
+          return library ? library.resolve(identity) : cache?.resolveBank(identity) ?? null;
+        } catch { return null; }
+      };
       const lookupSchema = z.object({ title: z.string().min(1), artist: z.string().min(1),
         durationMs: z.number().int().nonnegative(), phrases: z.array(phraseSchema).min(1).max(10000) });
       server.middlewares.use('/api/lighting-cache', (request, response) => {
         response.setHeader('Content-Type', 'application/json');
         response.setHeader('Cache-Control', 'no-store');
         if (request.method !== 'POST') { response.statusCode = 405; response.end(); return; }
+        request.setEncoding('utf8');
         let body = '';
         request.on('data', chunk => {
           body += chunk;
@@ -92,12 +104,13 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         request.on('end', () => {
           if (response.writableEnded) return;
           try {
-            const identity = lookupSchema.parse(JSON.parse(body));
-            response.end(JSON.stringify(cache?.resolveBank(identity) ?? null));
+            const match = lookup(lookupSchema.parse(JSON.parse(body)));
+            const includeAssets = request.headers['x-prodj-library'] === '1';
+            response.end(JSON.stringify(match && 'library' in match && !includeAssets ? match.cachedBank ?? null : match));
           } catch { response.statusCode = 400; response.end('null'); }
         });
       });
-      server.httpServer?.once('close', () => cache?.close());
+      server.httpServer?.once('close', () => { library?.close(); cache?.close(); });
       const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined);
       const control = new DmxControl();
       const lightingStatus = () => {
@@ -118,7 +131,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         response.setHeader('Cache-Control', 'no-store');
         response.end(JSON.stringify(lightingStatus()));
       });
-      const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
+      const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => lookup(identity));
       const sendOsc = input.source === 'djay-osc';
       const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
       const logSession = sessionLogger(line => server.config.logger.info(line, { timestamp: true }));

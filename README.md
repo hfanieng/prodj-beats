@@ -374,9 +374,9 @@ Titel, Künstler, exakte Dauer und SHA-256 der vollständigen Phrasen einer einz
 bestätigten Bibliotheksidentität entsprechen, übernimmt Lighting deren Cache-Bank.
 Der Mixer zeigt „SQLite cache“ sowie die ursprüngliche Player-Bank; ohne
 Treffer bleibt „Player / ProDJ Link“ maßgeblich. Änderungen greifen weiterhin auf
-Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importiert
-nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
-Caches den gemeinsamen Dev-Prozess neu starten. Siehe [Cache-Format und Import](data/README.md).
+Beat 1. Der Server liest die verknüpfte Bibliothek in `.local/library.sqlite`.
+Fehlt sie, verwendet er den Lighting-Cache. Nach dem Anlegen oder Ersetzen
+der Dateien den gemeinsamen Dev-Prozess neu starten. Siehe [Cache-Format und Import](data/README.md).
 
 Die acht RGBW-PAR-Spots an der Front Truss ergänzen die Track-Anzeige um:
 
@@ -567,8 +567,12 @@ Die Ergänzung startet oder aktiviert keine Hardware-Ausgabe.
 
 Der optionale [Stammdatenimport](data/README.md#librarysqlite) erstellt eine
 private Musikbibliothek außerhalb des Projekts. Anschließend ergänzt
-`npm run library:analysis` Beatgrids und Phrasen. Live und Replay verwenden
-weiterhin ihre bisherigen Datenquellen.
+`npm run library:analysis` Beatgrids und Phrasen. Danach übernimmt
+`npm run library:media` Waveforms, Drei-Band-Daten und Cover.
+Die bestehende Bibliothek lässt sich mit `npm run library:sync` aktualisieren
+und mit `npm run library:check` prüfen. `npm run library:lighting` verknüpft
+bestätigte Lighting-Banken. [Live und Replay](data/README.md#live-und-replay)
+ergänzen fehlende Trackdaten aus der privaten Bibliothek bei eindeutigen Treffern.
 
 Voraussetzungen sind **Node.js ab 22.23.4** und **npm ab 9.6.5**. Für Live-Daten
 muss der Rechner das Pro-DJ-Link-Netzwerk des XDJ-XZ erreichen. Ein Tablet
@@ -1016,9 +1020,9 @@ same enrichment path serves live and replay. Lighting uses the cached bank only
 when title, artist, exact duration and the complete phrase SHA-256 match exactly
 one verified library identity. The mixer labels “SQLite cache” and retains
 the original player bank; unmatched tracks use “Player / ProDJ Link”. Style changes
-still latch on beat 1. Runtime access opens only the cache read-only, without
-importing or accessing original databases. Restart the shared dev process after
-creating the cache for the first time. See [cache format and import](data/README.md).
+still latch on beat 1. The server reads the linked `.local/library.sqlite` or,
+when absent, the lighting cache. Restart the shared dev process after creating
+or replacing either file. See [cache format and import](data/README.md).
 
 The eight Front Truss RGBW-PAR spots complement the track display with:
 
@@ -1176,7 +1180,11 @@ not start or enable hardware output.
 
 The optional [metadata import](data/README.md#librarysqlite) creates a private
 library outside the project. Run `npm run library:analysis` afterwards to add
-beat grids and phrases. Live and replay continue to use their existing sources.
+beat grids and phrases, then `npm run library:media` to import waveforms,
+three-band data and artwork. Use `npm run library:sync` for incremental updates
+and `npm run library:check` for validation. Run `npm run library:lighting` to
+link verified lighting banks. [Live and replay](data/README.md#live-und-replay)
+fill missing track data from the private library on unambiguous matches.
 
 Requirements are **Node.js 22.23.4 or newer** and **npm 9.6.5 or newer**. For live
 data, the computer must reach the XDJ-XZ Pro DJ Link network. A tablet must be
