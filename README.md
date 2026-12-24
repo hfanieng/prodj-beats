@@ -628,6 +628,8 @@ Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdec
 für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
+Auf Geräten mit mDNS kannst du den Mac Studio auch über
+`http://macstudio-2.local:4325/` erreichen.
 
 Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
 `http://<LAN-Adresse>:4325/ipad/`. Die ES5-Ansicht für Safari 9 ist als zweiter
@@ -1206,6 +1208,8 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
+Devices with mDNS support can also reach the Mac Studio at
+`http://macstudio-2.local:4325/`.
 The ES5 `/ipad/` view for Safari 9 turns an iPad 2 in landscape (1024 × 768)
 into a second XDJ-XZ display with stacked decks, master and twelve lights.
 In Safari, add `/ipad-start.html` to the Home Screen and launch the icon

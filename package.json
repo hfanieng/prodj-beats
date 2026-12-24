@@ -19,7 +19,7 @@
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
   "dependencies": {
-    "@astrojs/preact": "^6.1.6",
+    "@astrojs/preact": "^6.1.7",
     "@stoprocent/noble": "^2.8.0",
     "node-hid": "^3.4.0",
     "preact": "^10.29.3",
@@ -30,7 +30,7 @@
     "@types/node": "^22.15.30",
     "@types/ws": "^8.18.1",
     "alphatheta-connect": "0.28.5",
-    "astro": "^7.4.13",
+    "astro": "^7.5.3",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "ws": "^8.23.1"

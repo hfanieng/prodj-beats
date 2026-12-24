@@ -6,7 +6,7 @@ const privateFiles = ['**/data/prodj-tracks.sqlite*', '**/.local/djay-osc.ndjson
 
 export default defineConfig({
   integrations: [preact()],
-  server: { host: true, port: 4325, allowedHosts: ['macstudio.local'] },
+  server: { host: true, port: 4325, allowedHosts: ['macstudio.local', 'macstudio-2.local'] },
   vite: {
     plugins: protokolMonitor(),
     server: {
