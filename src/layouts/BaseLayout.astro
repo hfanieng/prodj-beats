@@ -25,6 +25,12 @@ const {
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
+    <script is:inline>
+      if (!('noModule' in document.createElement('script')) || !window.structuredClone) {
+        var page = location.pathname.split('/')[1];
+        location.replace('/ipad/' + location.search + '#' + (page || 'decks'));
+      }
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>

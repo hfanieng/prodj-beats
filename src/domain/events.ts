@@ -15,6 +15,7 @@ export const deviceEventSchema = payloadEnvelopeSchema.extend({
   payload: z.object({
     active: z.boolean(),
     address: ipAddressSchema.nullable().optional(),
+    mac: z.mac().optional(),
     name: z.string(),
     player: z.number().int().positive()
   })
@@ -88,6 +89,8 @@ export const diagnosticsEventSchema = payloadEnvelopeSchema.extend({
     player: z.number().int().positive().nullable(),
     sendingStatus: z.boolean().nullable(),
     interfaces: z.array(z.object({ name: z.string(), label: z.string(), addresses: z.array(ipAddressSchema) })),
+    lastPackets: z.array(z.object({ address: ipAddressSchema, receivedAt: z.number().int().nonnegative(),
+      kind: z.enum(['Announce', 'Beat', 'Status', 'On-Air']) })).optional(),
     statuses: z.array(z.object({ player: z.number().int().positive(), receivedAt: z.number().int().nonnegative() }))
   })
 });
@@ -108,6 +111,7 @@ export const trackEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('track'),
   payload: z.object({
     album: z.string().nullable().optional(),
+    keyName: z.string().nullable().optional(),
     artist: z.string().nullable().optional(),
     cues: z.array(cueSchema).default([]),
     duration: z.number().int().nonnegative().nullable().optional(),

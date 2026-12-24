@@ -10,9 +10,12 @@ const slotNames = new Map<number, string>([[MediaSlot.CD, 'CD_SLOT'], [MediaSlot
   [MediaSlot.USB, 'USB_SLOT'], [MediaSlot.RB, 'COLLECTION']]);
 
 type DeckEvent = BeatEvent | PositionEvent | TrackEvent | StructureEvent | WaveformDataEvent | ArtEvent | MasterEvent;
-export interface TrackAssets {
+export interface TrackAssets extends TrackExtras {
   metadata: Omit<TrackEvent['payload'], 'player' | 'source'>;
   grid: BeatGrid | null;
+  extras?: () => Promise<TrackExtras>;
+}
+interface TrackExtras {
   structure?: Omit<StructureEvent['payload'], 'player' | 'source'>;
   waveform?: NonNullable<WaveformDataEvent['payload']['data']>;
   jpg?: string;
@@ -20,6 +23,10 @@ export interface TrackAssets {
 
 type BeatPacket = { player: number; withinBar: number | null; tempo: number | null };
 interface DeckInput {
+  previousBpm?: number;
+  lookupAfter?: number;
+  attempts?: number;
+  retryAt?: number;
   status: CDJStatus.State;
   receivedAt: number;
   track: TrackEvent;
@@ -46,7 +53,7 @@ export function decodeProdjBeat(packet: Buffer): BeatPacket | undefined {
 
 function trackSource(status: CDJStatus.State): TrackSource | null {
   const slot = slotNames.get(status.trackSlot);
-  if (!slot || status.trackId === 0 || status.trackDeviceId === 0 || status.playState === PlayState.Loading) return null;
+  if (!slot || status.trackId === 0 || status.trackDeviceId === 0) return null;
   return { id: status.trackId, player: status.trackDeviceId, slot };
 }
 
@@ -76,18 +83,40 @@ export class ProdjDeckEvents {
   status(status: CDJStatus.State, now: number) {
     const player = status.deviceId;
     const previous = this.decks.get(player);
-    const source = trackSource(status);
+    let source = trackSource(status);
+    // A transient Loading packet for this exact track must not reset its pending lookup.
+    if (status.playState === PlayState.Loading && !sameSource(source, previous?.track.payload.source)) {
+      source = null;
+    }
     const changed = !previous || !(sameSource(source, previous.track.payload.source) || (!source && !previous.track.payload.source));
+    // On the XDJ-XZ the ID can advance before Ended → Loading → Playing and BPM.
+    // Keep the old tempo across an intermediate empty slot, never as new track data.
+    const oldBpm = previous?.previousBpm ?? previous?.status.trackBPM ?? previous?.track.payload.tempo;
     const entry: DeckInput = changed ? { status, receivedAt: now,
-      track: { type: 'track', version: 2, ms: now, payload: { player, source, cues: [], tempo: positive(status.trackBPM) } }
+      previousBpm: oldBpm ?? undefined,
+      track: { type: 'track', version: 2, ms: now, payload: { player, source, cues: [], tempo: null } }
     } : previous;
+    if (entry.previousBpm !== undefined) {
+      const current = positive(status.trackBPM);
+      const transitional = [PlayState.Loading, PlayState.Ended, PlayState.Empty].includes(status.playState);
+      const confirmed = current !== null && (current !== entry.previousBpm || (!changed && !transitional));
+      if (source && confirmed) {
+        entry.previousBpm = undefined;
+        entry.lookupAfter = undefined;
+      } else {
+        // A timeout permits an unhinted lookup, never reuse the old BPM on later packets.
+        entry.lookupAfter ??= now + 1500;
+        status = { ...status, trackBPM: null };
+      }
+    }
+    if (changed && source) entry.track.payload.tempo = positive(status.trackBPM);
     entry.status = status;
     entry.receivedAt = now;
     if (changed) {
       this.decks.set(player, entry);
       this.emit(entry.track);
-      if (source) this.load(player, entry);
     }
+    if (source && (!entry.attempts || now >= (entry.retryAt ?? Infinity))) this.load(player, entry);
     if (status.isMaster || this.master?.payload.player === player) this.updateMaster(status.isMaster ? status : null, now);
     this.updatePosition(entry, now);
     if (entry.pending && now - entry.pending.at <= beatMatchMs && this.matches(entry, entry.pending.packet, now)) {
@@ -180,26 +209,52 @@ export class ProdjDeckEvents {
   }
 
   private load(player: number, entry: DeckInput) {
-    if (this.pendingAssets.has(player)) return;
+    if (this.pendingAssets.has(player) || entry.receivedAt < (entry.lookupAfter ?? 0)) return;
     this.pendingAssets.add(player);
-    void this.lookup(entry.status).then(assets => {
-      if (this.decks.get(player) !== entry || !assets) return;
+    entry.retryAt = undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    const query = async () => {
+      entry.attempts = (entry.attempts ?? 0) + 1;
+      const result = await this.lookup(entry.status);
+      if (!result) throw new Error('Kein passender Datensatz');
+      return result;
+    };
+
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Zeitlimit überschritten')), 20000);
+    });
+    void Promise.race([query(), deadline]).then(assets => {
+      if (this.decks.get(player) !== entry) return;
       const source = entry.track.payload.source;
       if (!source) return;
       const ms = Math.max(Date.now(), entry.receivedAt);
       entry.grid = assets.grid;
       entry.track = { type: 'track', version: 2, ms, payload: { ...assets.metadata, player, source } };
       this.emit(entry.track);
-      if (assets.structure) this.emit(entry.structure = { type: 'structure', version: 2, ms,
-        payload: { ...assets.structure, player, source } });
-      if (assets.waveform) this.emit(entry.waveform = { type: 'waveformData', version: 2, ms,
-        payload: { data: assets.waveform, player, source } });
-      if (assets.jpg) this.emit(entry.artwork = { type: 'art', version: 2, ms,
-        payload: { jpg: assets.jpg, player, source } });
       this.updatePosition(entry, ms);
-    }).catch(() => {
-      // Identity and playback remain available if the media lookup fails.
+      const publishExtras = (assets: TrackExtras) => {
+        if (this.decks.get(player) !== entry) return;
+        const ms = Math.max(Date.now(), entry.receivedAt);
+        if (assets.structure) this.emit(entry.structure = { type: 'structure', version: 2, ms,
+          payload: { ...assets.structure, player, source } });
+        if (assets.waveform) this.emit(entry.waveform = { type: 'waveformData', version: 2, ms,
+          payload: { data: assets.waveform, player, source } });
+        if (assets.jpg) this.emit(entry.artwork = { type: 'art', version: 2, ms,
+          payload: { jpg: assets.jpg, player, source } });
+      };
+      if (assets.extras) void assets.extras().then(publishExtras).catch(() => {
+        console.warn(`[Pro DJ Link] Player ${player} · Track ${source.id} · Zusatzdaten fehlen`);
+      });
+      else publishExtras(assets);
+    }).catch(error => {
+      if (this.decks.get(player) !== entry) return;
+      const attempt = entry.attempts!;
+      const delay = [2000, 5000][attempt - 1];
+      if (delay) entry.retryAt = entry.receivedAt + delay;
+      const reason = error instanceof Error ? error.message : 'unbekannter Fehler';
+      console.warn(`[Pro DJ Link] Player ${player} · Track ${entry.status.trackId} · Metadaten ${attempt}/3 · ${reason} · ${delay ? 'erneut in ' + delay / 1000 + ' s' : 'keine weiteren Versuche'}`);
     }).finally(() => {
+      clearTimeout(timer);
       this.pendingAssets.delete(player);
       const current = this.decks.get(player);
       if (current && current !== entry && current.track.payload.source) this.load(player, current);

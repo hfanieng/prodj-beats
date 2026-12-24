@@ -28,6 +28,54 @@ Quellen: [Ape Labs – DMX-Sender und Gruppenauswahl](https://apelabs.com/de/man
 [Wireless DMX über CONNECT](https://apelabs.com/en/manual/apecoin/control.html),
 [DMX-Patch und Notfallmodus](https://apelabs.com/de/manual/connect/app-control.html)
 
+## Signalweg für Fronttruss und Backtruss
+
+**Stand 13.12.2026 · [Issue #9](https://github.com/hfanieng/prodj-beats/issues/9).**
+Am vorhandenen Aufbau wurde der Gruppenfilter bestätigt. Ein CONNECT sendet
+entweder an die Fronttruss in Gruppe 1 oder an die Backtruss in Gruppe 2.
+Beide Traversen bleiben in der Vorschau sichtbar, weil diese das gesamte
+gesendete Universum vor dem Funkfilter zeigt. Die DMX-Adresse bestimmt
+die Kanäle innerhalb der erreichbaren Gruppe.
+
+Für gleichzeitigen Betrieb bei unveränderten Gruppen planen wir zwei
+CONNECT mit fester Gruppenzuordnung. Ein aktiver DMX-Splitter hinter dem
+vorhandenen Ausgang verteilt dasselbe Universum auf beide Sender.
+
+```mermaid
+flowchart LR
+    app["ProDJ Beats"] -->|Art-Net · Universum 1| net["NET-2 · Port 1"]
+    net -->|DMX512| split["DMX-Splitter"]
+    split -->|DMX 1–512| front["CONNECT · Gruppe 1"]
+    split -->|DMX 1–512| back["CONNECT · Gruppe 2"]
+    front -->|Funk| f["Front links und rechts · DMX 1–64"]
+    back -->|Funk| b["Back Mitte · DMX 65–96"]
+```
+
+Alternativ können zwei DMX-Ausgänge desselben Nodes das Universum spiegeln,
+sofern das verwendete Modell diese Zuordnung unterstützt. In Connections
+bleibt das Paar aus IP-Adresse und Universum ein einziges Ziel. Bei der
+Bestandsaufnahme meldete der NET-2 Port 1 als Ausgang auf Universum 1 und
+Port 2 als Eingang auf Universum 2. Port 2 ist in dieser Konfiguration kein
+zweiter Ausgang. Der Aufbau wurde nicht umkonfiguriert.
+
+### Abnahme mit zwei Sendern
+
+Vor der Freigabe Firmware, Pairing-Netz, Sendergruppen, Ausgang und Universum
+protokollieren. Die folgenden Phasen erst bei reservierter Anlage mit
+8 % Master durchführen. Zwischen den Phasen Blackout setzen und alle
+unbeteiligten Leuchten auf unerwartete Reaktionen prüfen.
+
+| Phase | Front · Gruppe 1 | Back · Gruppe 2 | Hardware |
+| --- | --- | --- | --- |
+| Nur L1 | L1 rot | dunkel | offen |
+| Nur B1 | dunkel | B1 warmweiß | offen |
+| L1 und B1 | L1 rot | B1 warmweiß | offen |
+| Alle zwölf | L1–L4 und R1–R4 rot | B1–B4 warmweiß | offen |
+| Nullwerte und separater Blackout | dunkel | dunkel | offen |
+
+Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
+Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
+
 ## Leuchten einrichten
 
 1. CONNECT in der App-Steuerung starten und die Ape Labs App verbinden.
@@ -62,7 +110,7 @@ Quellen: [ApeCoin – DMX-Kanalbelegung](https://apelabs.com/en/manual/apecoin/d
    den ausgewählten Modus starten** einschalten. **DMX Sender aktivieren**
    wählen. Die Gruppen-LED am CONNECT zeigt die aktive Gruppe an. Ein
    kurzer Tastendruck wechselt die Gruppe.
-3. In ProDJ Beats unter **Connections → Art-Net** den NET-2 und das seinem
+3. In ProDJ Beats unter **Connections → DMX-Ausgabe** den NET-2 und das seinem
    Ausgang zugeordnete Universum wählen. **DMX Control** aktivieren.
 4. Unter **DMX Control → Manuell** bei aufgehobenem Blackout und geöffnetem
    Master zunächst nur L1 mit geringer Helligkeit auf Rot setzen. Danach
@@ -83,11 +131,11 @@ Stand der Handbuchprüfung: 12. Dezember 2026.
 
 ## Gegencheck mit L1 und B1
 
-**Stand 12. Dezember 2026 · offline vorbereitet.** Erreichen die Werte
+**Ein CONNECT · Vergleich der Sendergruppen.** Erreichen die Werte
 eines DMX-Universums beide Leuchten, wenn sich nur die Sendergruppe ändert?
 Der [DMX-Guide des Herstellers, Seite 4](https://apelabs.com/manual-assets/media/shared/dmx-guide.pdf#page=4)
 verlangt eine übereinstimmende Gruppe. Die folgende Tabelle enthält die
-daraus abgeleitete Erwartung. Die tatsächliche Funkwirkung ist offen.
+daraus abgeleitete Erwartung. Die einzelnen Phasen wurden bisher nicht separat protokolliert.
 
 | Ziel | Montageort | Gerätegruppe | Start | Testfarbe | Grob/Fein |
 | --- | --- | ---: | ---: | --- | --- |
@@ -95,8 +143,7 @@ daraus abgeleitete Erwartung. Die tatsächliche Funkwirkung ist offen.
 | B1 | Backtruss Mitte | 2 | 65 | Warmweiß | DMX 71/72 |
 
 Das Profil verwendet acht Kanäle pro Spot. Warmweiß beginnt sechs Kanäle
-nach der Startadresse. Rot und Warmweiß liegen in beiden aktuell verwendeten
-Farbfolgen an denselben Stellen. Bei 100 % Farbwert, 100 % Spot-Helligkeit
+nach der Startadresse. Bei 100 % Farbwert, 100 % Spot-Helligkeit
 und 8 % Master beträgt der 16-Bit-Wert 5243 (hexadezimal `14 7B`).
 Alle anderen Kanäle bleiben null.
 
@@ -105,6 +152,8 @@ Alle anderen Kanäle bleiben null.
 Im Projektverzeichnis ausführen. Der [Regressionstest](../../../src/infrastructure/ape-dmx-patch.test.ts)
 verwendet die echte manuelle DMX-Berechnung und den ArtDmx-Encoder im Speicher.
 Er prüft Universum 1, alle 512 Nutzbytes jeder Phase und Blackout.
+Ein zweiter Test prüft jede der 48 RGBW-Komponenten einzeln sowie beide
+Traversen gemeinsam auf DMX 1–96. Die übrigen Kanäle bleiben null.
 Er öffnet keinen Socket, ändert keine Serverwerte und greift nicht auf BLE zu.
 
 ```sh

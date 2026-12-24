@@ -13,3 +13,17 @@
 .artnet-nodes > li { padding-block: 0.35rem; border-block-start: 1px solid var(--color-border); }
 .artnet-nodes > li > :is(strong, span) { display: block; }
 .artnet-nodes .signal-live { color: var(--color-accent); }
+
+.artnet-overview h3 { font-size: 1rem; margin-block-end: 0.3rem; }
+.usb-output { margin-block-start: 0.7rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--color-border); }
+
+.artnet-overview button {
+  min-block-size: 44px;
+  padding-inline: 0.65rem;
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font: inherit;
+}
+.artnet-overview button:disabled { opacity: 0.55; }
+.artnet-overview button:focus-visible { outline: 2px solid var(--color-accent); }

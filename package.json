@@ -11,6 +11,8 @@
     "preview": "astro preview",
     "check": "astro check",
     "test": "node --test --import tsx src/**/*.test.ts scripts/*.test.mjs",
+    "twinkly": "node --import tsx scripts/twinkly.ts",
+    "rb-dmx1:check": "node --import tsx scripts/check-rb-dmx1.ts",
     "ape:test": "node --import tsx src/scripts/ape-test.ts",
     "fixture:replay": "node --import tsx src/scripts/replay-fixtures.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
@@ -19,6 +21,7 @@
   "dependencies": {
     "@astrojs/preact": "^6.1.6",
     "@stoprocent/noble": "^2.8.0",
+    "node-hid": "^3.4.0",
     "preact": "^10.29.3",
     "zod": "^4.6.7"
   },

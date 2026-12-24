@@ -100,8 +100,6 @@ soweit vom Gerät und vom geladenen Track verfügbar:
 - Optionale Art-Net-Ausgabe mit Senderstatus in der GUI und externem Monitoring
   der DMX-Kanalwerte.
 - Verbundene Geräte und deren vom Netzwerk gemeldete Adressen.
-- Aufklappbare Verbindungsdiagnose: Bridge-Adapter, Playernummer, Statussenden
-  und Empfang von Ankündigungen, Status, Beats und Metadaten.
 
 Live-Daten und Fixture-Replay verwenden denselben Eventvertrag und dieselbe
 Zustandsverarbeitung. Das synthetische Browser-Replay läuft in Echtzeit über
@@ -117,6 +115,45 @@ Cue-Sprünge, Loops, Trackwechsel und Wiederverbindung steht noch aus. Separate
 Mixer-Statusdaten und Masterübergaben bleiben für diesen Empfänger unbekannt.
 Der [Prüfstand in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
 enthält die Messungen und den Beschluss zur Umstellung.
+
+Beim XDJ-XZ zeigen die Logs die physischen Anschlüsse USB 1 und USB 2.
+Intern bleiben die Protokollwerte `SD_SLOT` und `USB_SLOT` erhalten.
+Beide Decks warten pro Verbindung auf dieselbe Anmeldung des virtuellen
+Players. Sobald sie abgeschlossen ist, können beide ihre Tracks abfragen.
+Das Vite-Log zeigt pro Deck Track-ID, USB-Port, Interpret und Titel sowie
+Änderungen von Wiedergabestatus, Master und Tempo aus dem Sitzungszustand.
+Der Empfänger meldet im selben Terminal SQLite-Treffer oder Live-Abfrage
+und misst Anmeldung, Abfrage einschließlich Medienprüfung und Beatgrid sowie
+die Datenbankübertragung ab dem ersten Datenblock.
+
+Deckanzeige und Log verwenden die Live-BPM inklusive Pitch aus dem Status,
+ersatzweise die Beat-BPM und zuletzt das Basistempo des Tracks. Beim Wechsel
+wartet der Empfänger bei identischem Tempo auf eine Bestätigung außerhalb
+des Lade- und Endzustands. Nach 1,5 s mit weiterlaufenden Statuspaketen
+fragt er den Track auch ohne bestätigten BPM-Wert ab.
+
+Der [lokale Track-Cache](data/README.md#track-cache) kann bei bekannten Tracks
+die Übertragung der Exportdatenbank überspringen. Gleichzeitig angeforderte
+identische Tracks teilen sich eine Abfrage. Ein kurzer Ladezustand mit derselben
+Quelle startet keine zweite Abfrage. Bei Fehler oder nach 20 Sekunden Zeitlimit
+sind bei fortlaufendem Status bis zu zwei Wiederholungen möglich.
+
+Der Empfänger verwendet standardmäßig **Player 5** und startet mit
+`fullStartup: false` direkt im Keep-Alive-Modus. Für einen Vergleich mit
+Player 3 starte mit `PRODJ_LINK_PLAYER=3 npm run dev`. Die Bibliothek ändert
+dabei auch die Anmeldepakete. Ein belegter Player ist nicht verfügbar.
+
+Wenn Node die lokale MAC-Adresse maskiert, liest der Empfänger unter macOS
+beim Verbinden einmalig die Adresse des gewählten Ethernet-Adapters mit
+`ifconfig` aus. Die Meldung `player MAC: ifconfig` bestätigt das. Eine explizite
+Angabe über `PRODJ_LINK_MAC` im Format `Interface=MAC` hat Vorrang.
+Bei `placeholder` ist weiterhin eine Ersatzadresse im Einsatz. Ohne Deckstatus
+erscheint nach 15 Sekunden eine Warnung.
+
+Das Vite-Log zeigt für Pro DJ Link und Art-Net zuerst den Gerätenamen,
+dann die MAC-Adresse (wenn bekannt), die IP und die Geräte-IDs bzw. Ports.
+Die XDJ-XZ-MAC stammt aus der Ankündigung von Player 1. Player 2 und Mixer 33 melden eigene logische Adressen.
+Der aktuelle Tempo-Master spielt für diese Zuordnung keine Rolle.
 
 #### Entwicklungsstand · 14. November 2026
 
@@ -161,8 +198,19 @@ enthält die Messungen und den Beschluss zur Umstellung.
 **Grenzen:** Andere Gerätemodelle sind durch die XDJ-XZ-Tests nicht automatisch
 validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
 XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
-keine Audiopegelmessung. Die weitere Nutzung der **RB-DMX1** ist ein
-Untersuchungsthema; eine Integration ist noch nicht umgesetzt.
+keine Audiopegelmessung.
+
+**Connections → DMX-Ausgabe** listet die per ArtPollReply gemeldeten
+Ausgangsuniversen je IP-Adresse in numerischer Reihenfolge. Gespiegelte
+Ausgänge mit identischem Universum erscheinen als ein Ziel. Die Vorauswahl
+lässt die laufende Ausgabe aktiv. Die Paketzeile zeigt je Gerät Uhrzeit,
+Richtung und Typ des letzten beobachteten Pakets. Bei BLE zählt nur der
+Datenverkehr über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel.
+
+Die Ausgabe über den [RB-DMX1](docs/rb-dmx1/README.md) ruht. Connections
+zeigt den USB-Status und den letzten Empfang einer HID-Anfrage an.
+Der automatische Lesetest sendet keine Daten. `npm run rb-dmx1:check` bleibt ein separater
+Test der DMX-Daten im Speicher.
 
 ### Lighting-Vorschau
 
@@ -184,7 +232,7 @@ Bei „Ausgabe deaktiviert“, beim Wechsel des Ziels und beim regulären Beende
 sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
 Netzwerkausfall oder abrupten Prozessabbruch ist der Empfang eines Blackouts
 nicht garantiert. Die GUI meldet den UDP-Sendestatus. Die Art-Net-Gerätesuche
-und die Browser-Vorschau bleiben unabhängig vom physischen Sender.
+bleibt auch bei deaktiviertem Sender verfügbar.
 
 #### DMX Control
 
@@ -235,8 +283,19 @@ und Helligkeit je Backtruss-Spot separat einstellbar.
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
-Die Spotfarben zeigen die Software-Vorschau der gewählten Quelle. Die
-gesendeten Kanalwerte prüfst du mit Protokol oder einer anderen Art-Net-App.
+
+**Art-Net · gesendet** zeigt für alle zwölf ApeCoins den letzten erfolgreich
+per UDP übergebenen Frame (DMX 1–96). Die Live-Ansicht übernimmt die vier
+16-Bit-Werte pro Spot anhand von ID und Startadresse direkt aus `lastFrame`.
+Masterdimmer, manuelle Werte und Blackout sind darin bereits berücksichtigt.
+Auch nach einem Reload startet die Anzeige mit dem aktuellen Senderstand.
+Die Werte bestätigen weder den Empfang am Node noch die Lichtfarbe vor Ort.
+
+Bei einem Verbindungsfehler, einem abweichenden Patch oder einer Sekunde ohne
+neuen Frame erlischt die Vorschau mit einem Statushinweis. Das sendet keinen
+Blackout. Bei deaktivierter Hardware erscheint **Lokale Vorschau**.
+**Replay** verwendet immer die lokale Demo. Track und Song-Energie folgen
+der im Tab gewählten Quelle.
 Der gemeinsame Senderstatus zeigt den Ausgabemodus, die konfigurierte
 Automatikquelle und einen aktiven Blackout.
 
@@ -289,8 +348,8 @@ Bankänderungen werden wie Mood und Phrase erst auf Beat 1 übernommen. Keine Ba
 beschleunigt die Schritte gegenüber dem bestehenden Profil; Schrittlängen bleiben
 auf 1–8 echte Beats begrenzt. Die Energieverschiebung bleibt zusätzlich auf ±8 Grad
 um die jeweilige Bankpalette begrenzt. Es gibt keine zufälligen Farbwechsel,
-zusätzlichen Strobo-Impulse oder Auswertung eines Gerätemikrofons. Die Bank in der
-Player-Card zeigt Wert und Herkunft; ein noch ausstehender Stilwechsel wartet
+zusätzlichen Strobo-Impulse oder Auswertung eines Gerätemikrofons. Der Mixer zeigt Beat, Phrase, Phrasenfortschritt,
+Mood und Bank samt Herkunft für den aktuellen Tempo-Master. Ein noch ausstehender Stilwechsel wartet
 auf Beat 1. Live, Replay, Vorschau und DMX verwenden denselben Stilfluss.
 
 #### Persistente lokale Lightingdaten
@@ -314,7 +373,7 @@ Identische Snapshots werden übersprungen, fehlerhafte Aktualisierungen vollstä
 zurückgerollt. Live und Replay verwenden denselben Anreicherungsfluss: Nur wenn
 Titel, Künstler, exakte Dauer und SHA-256 der vollständigen Phrasen einer einzigen
 bestätigten Bibliotheksidentität entsprechen, übernimmt Lighting deren Cache-Bank.
-Die Player-Card zeigt „SQLite cache“ sowie die ursprüngliche Player-Bank; ohne
+Der Mixer zeigt „SQLite cache“ sowie die ursprüngliche Player-Bank; ohne
 Treffer bleibt „Player / ProDJ Link“ maßgeblich. Änderungen greifen weiterhin auf
 Beat 1. Der Laufzeitzugriff öffnet ausschließlich den Cache lesend; er importiert
 nichts und greift nicht auf Originaldatenbanken zu. Nach erstmaligem Anlegen des
@@ -395,6 +454,47 @@ Das Profil ist eine getestete Datenumrechnung ohne Patch oder Gerätekonfigurati
 DMX-Modus und Adressen werden später manuell eingestellt;
 Standalone-Einstellungen, Presets, Gruppen und Pairing bleiben unberührt.
 
+### Twinkly-Fanning über Pro DJ Link
+
+Für die GUI brauchst du den benachbarten Checkout `twinkly-lights` mit
+`src/live.ts`. Trage die IPv4-Adresse der TWI190GOP (Firmware 2.8.3) in
+`.env.local` ein, zum Beispiel `TWINKLY_IP=192.0.2.1`, und starte den
+Dev-Server neu. Aktiviere **Connections → Twinkly → Beatsynchron steuern**.
+Der Server folgt Pro DJ Link unabhängig vom geöffneten Tab. Der Schalter
+gilt für alle Clients. Beim Ausschalten stellt der Server den vorherigen
+Modus wieder her. Nach dem Serverstart ist die Ausgabe aus.
+Das Vite-Log zeigt den Startzustand, die Client-IP beim Schalten und
+Variantenwechsel. Bei lokalem Zugriff erscheint die Loopback-Adresse.
+Die Wiederherstellung wird erst nach Prüfung am Controller gemeldet.
+
+Alternativ kannst du bei ausgeschaltetem GUI-Schalter im zweiten Terminal
+in `prodj-beats` den Sender mit der tatsächlichen Adresse starten.
+
+```sh
+npm run twinkly -- 192.0.2.1
+```
+
+Die rekordbox-Phrasen des aktiven Decks bestimmen das Fanning.
+
+- **Smooth** für Intro, Bridge, Break, Down und Outro
+- **Classic** für Strophen, Groove, Instrumental, Up, Build-up und Pre-Chorus
+- **Cascade** für Chorus und Drop
+
+Gleiche Effekte laufen über Phrasengrenzen hinweg weiter. Die letzten zwei
+Beats vor einem Wechsel blenden zur nächsten Variante über, bei einem
+einzelnen Beat entsprechend kürzer. Die acht Beats lange Bewegung und der
+Farbverlauf behalten ihre Position auch beim Variantenwechsel.
+Ohne erkannte Phrase gilt der Wechsel alle 32 Beats. Bei bekannter
+Trackposition folgt die Animation auch Sprüngen. Ohne Trackposition
+zählt sie lokal und verwendet keine Phrasenzuordnung.
+Ab dem ersten Live-Beat mit gültigem Tempo überbrückt die Animation einen
+fehlenden Beat im letzten Tempo. Fehlt auch der nächste, blendet sie über
+einen halben Beat aus. Empfangene Trackpositionen haben immer Vorrang. Ohne Tempo-Master darf genau ein Deck aktuelle Beats liefern.
+Das Gerät bleibt bis zum ersten Beat im bisherigen Modus. Danach wird es
+bei Pause, unklarer Quelle, manueller DMX-Steuerung oder Blackout dunkel.
+Der DMX-Master regelt die Helligkeit. Ctrl+C stellt den vorherigen
+Betriebsmodus wieder her. Keine parallele Anmeldung an der Kette starten.
+
 ### Lokales Art-Net-Monitoring mit Protokol
 
 Im bestehenden Astro/Vite-Entwicklungsprozess läuft ein einzelner Monitor-Sender.
@@ -442,8 +542,8 @@ und dann auf 1. Loopback-UDP-Tests verwenden ausschließlich kurzlebige lokale P
 Ein erfolgreicher UDP-Send bestätigt nur die lokale Übergabe; den Empfang in
 Protokol separat prüfen. Standalone-Einstellungen bleiben unberührt.
 
-Die Vorschau steuert **keine Hardware** an. Die Anbindung physischer DMX-/Art-Net-
-Ausgabe an die Anwendung, USB-Ausgabe und RB-DMX1-Integration sind noch offen.
+Die Vorschau steuert **keine Hardware** an. Die physische Art-Net-Ausgabe
+wird in Connections separat aktiviert.
 
 ### Waveform-Empfang
 
@@ -478,8 +578,15 @@ npm run dev
 `npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
 Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
-VS-Code-Terminal. Wähle danach den XDJ-XZ in **Connections**. Für diesen
-Ablauf genügt der Start ohne `.env.local`.
+VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
+Player 1 in der lokalen, von Git ignorierten `.env.local` ein, zum Beispiel
+`PRODJ_LINK_XDJ_MAC=02:AB:CD:00:00:01`. Die Shell hat Vorrang. Sobald die
+XDJ-XZ-IDs 1, 2 und 33 dieselbe IP melden und die MAC von Player 1 passt,
+meldet sich der Empfänger als Player 5 an. Das funktioniert ohne Browser
+und nach einem IP-Wechsel beim nächsten Start. Eine andere Geräteauswahl
+in **Connections** kann diese Vorgabe nicht überschreiben. Ohne Geräte-MAC
+oder vorgegebenen Adapter wählst du den XDJ-XZ in **Connections** manuell.
+Die lokale Adapteradresse `PRODJ_LINK_MAC` ist davon unabhängig.
 
 Die vierte Karte in **Connections** verlinkt auf die
 [Ape-Lights-Testseite](http://localhost:4325/apelights/). Dort kann der
@@ -504,7 +611,7 @@ Lighting allein lösen auch im Replay keine Bluetooth-Abfragen aus. Im DMX-Modus
 deaktiviert sein. Aus einer fehlenden Verbindung lässt sich der Betriebsmodus
 nicht bestimmen.
 
-Der Empfänger am XDJ-XZ nutzt die freie Player-ID 3 und liefert Geräte,
+Der Empfänger am XDJ-XZ nutzt die freie Player-ID 5 und liefert Geräte,
 Mixer-On-Air, Deckstatus, Beats, Tempo-Master und Trackdaten über `/events`.
 Position und Track-Assets hängen von den verfügbaren rekordbox-Analysedaten
 ab. Rekordbox-Abfragen verwenden ein natives SQLite-Modul.
@@ -521,6 +628,29 @@ Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdec
 für Vorschau und Art-Net nutzen.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
+
+Ältere Browser ohne Modulunterstützung oder `structuredClone` wechseln zu
+`http://<LAN-Adresse>:4325/ipad/`. Die ES5-Ansicht für Safari 9 ist als zweiter
+Bildschirm des XDJ-XZ auf dem iPad 2 im Querformat (1024 × 768) ausgelegt.
+Für den Start ohne Safari-Leisten `/ipad-start.html` in Safari öffnen,
+über Teilen zum Home-Bildschirm hinzufügen und das Symbol starten.
+Die statische Startseite lädt erst beim Start über das Symbol die Live-Ansicht.
+Wenn Safari das Symbol nicht speichern kann, bieten die Startseite und die iPad-Ansicht unter **Connections** das
+unsignierte Profil `/prodj.mobileconfig` an. Nur im vertrauten
+LAN installieren und zuvor prüfen, dass genau ein Webclip mit dem Ziel
+`http://192.168.178.55:4325/ipad/` enthalten ist. Das Profil ist unter
+Einstellungen → Allgemein → Profile entfernbar. Bei einem Adresswechsel
+das Ziel in `src/pages/prodj.mobileconfig.ts` und die Hinweise auf der
+Startseite aktualisieren und das Profil erneut installieren.
+Der Server muss dafür erreichbar bleiben.
+Decks zeigt beide Player übereinander, den Master und zwölf Leuchten.
+Je nach verfügbarer Analyse folgt die Waveform der Spielzeit und die
+Phrasenleiste dem Track-Beat. Fehlende Beats erzeugt der Browser nicht.
+Der Server liefert unter `/api/inputs/events?view=ipad` verdichtete Daten
+mit bis zu zehn Updates pro Sekunde. Die weiteren Tabs bieten RGBW-Pegel,
+DMX-Regler und den Twinkly-Schalter. Geräteauswahl, djay und Replay bleiben in der Hauptansicht.
+Das Öffnen sendet keine Steuerbefehle. Die Regler steuern dieselbe Ausgabe
+wie am Mac. Nach Serveränderungen den gemeinsamen Starter neu starten.
 Die Startseite zeigt Teaser zu **Decks**, **Lighting** und **DMX Control**.
 Die Arbeitsansichten öffnest du über den Header. In Decks findest du
 Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeigt
@@ -641,8 +771,6 @@ device and loaded track, the interface shows:
 - Optional Art-Net output with sender status in the GUI and external monitoring
   of DMX channel values.
 - Connected devices and their network-reported addresses.
-- Expandable connection diagnostics: bridge adapter, player number, own status
-  sending and reception of announcements, status, beats and metadata.
 
 Live data and fixture replay share the same event contract and state handling.
 The synthetic browser replay runs 32 beats in real time across three phrase
@@ -701,8 +829,42 @@ documents the measurements and the decision to switch.
 **Limitations:** XDJ-XZ testing does not validate other hardware models.
 Master-level knob position, audio meters and Beat FX settings are currently
 unavailable on the XDJ-XZ. On-air represents reported channel state, not a
-measurement of audio level. Further use of the **RB-DMX1** is under
-investigation; integration has not been implemented.
+measurement of audio level.
+
+**Connections → DMX-Ausgabe** lists output universes reported via
+ArtPollReply in numeric order per IP address. Mirrored outputs sharing a
+universe appear as one target. Selecting a candidate leaves the active
+output unchanged. Each device shows the time, direction and type of the
+last observed packet. BLE traffic is visible only through Ape Lights.
+Sending a packet does not confirm delivery.
+
+Output via the [RB-DMX1](docs/rb-dmx1/README.md) is on hold. Connections
+shows USB status and the latest HID request. The automatic check is read-only. `npm run rb-dmx1:check` remains a
+separate in-memory DMX test.
+
+### XDJ-XZ status diagnostics
+
+XDJ-XZ logs show the physical USB 1 and USB 2 ports while retaining
+`SD_SLOT` and `USB_SLOT` internally. Both decks share one virtual player startup promise per
+connection and can query their tracks as soon as it resolves.
+Deck cards and logs prefer live status BPM including pitch, then beat BPM and
+finally track BPM. On a track change an unchanged BPM needs confirmation.
+After 1.5 seconds of inconclusive status the lookup proceeds without a BPM hint.
+
+Vite reports track IDs, media slots, artists, titles and changes to playback,
+tempo and master from the session state. The receiver logs SQLite hits, live
+queries and timings. Matching tracks share one request. A validated entry in
+`data/prodj-tracks.sqlite` skips the export database transfer for that track.
+Failures and 20-second timeouts allow up to two retries while status continues.
+
+Player 5 starts directly in keep-alive mode with `fullStartup: false` by default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
+When Node masks the local MAC on macOS, the receiver reads the selected
+Ethernet adapter once with `ifconfig` at connection time. An explicit
+`PRODJ_LINK_MAC` value (`interface=MAC`) takes precedence. The receiver
+logs the address source and warns after 15 seconds without deck status.
+Vite lists Pro DJ Link and Art-Net devices by name, MAC (if known), IP and
+device IDs or ports. Player 1 announces the XDJ-XZ MAC.
+Deck 2 and mixer 33 advertise logical addresses.
 
 ### Lighting preview
 
@@ -719,8 +881,7 @@ fixtures use the RGBW 16-bit setup and start addresses documented below.
 Disabling output, switching destinations and orderly shutdown send a zero
 frame to the previous destination. Network failures and abrupt exits can
 prevent the fixture from receiving blackout. The GUI reports UDP send
-status. Discovery and browser previews operate independently of hardware
-output.
+status. Discovery remains available when hardware output is disabled.
 
 #### DMX Control
 
@@ -767,8 +928,17 @@ The Lighting view fills the main content area. Both trusses share the extra
 height between their light previews and fit on one screen at 1920 × 1080.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
-Spot colours show the software preview for the selected source. Use Protokol
-or another Art-Net app to check transmitted channels. The shared sender status
+
+**Art-Net · gesendet** displays the last frame successfully submitted to UDP
+for all twelve ApeCoins (DMX 1–96). Live view uses the four 16-bit values per
+spot from `lastFrame`, matched by ID and start address, including manual levels,
+master dimming and blackout. Reloading starts with the latest sender snapshot.
+These values do not confirm reception or physical colour.
+
+A disconnect, patch mismatch or one second without a fresh frame clears the
+preview with a status message and sends no blackout. Disabled output uses
+the local preview. Replay always uses its own simulation. Track and energy
+follow the source selected in the tab. The shared sender status
 shows the output mode, the configured automatic source and an active blackout.
 
 For Pro DJ Link, the “Song-Energie” meter below the spots follows the tempo master's track
@@ -816,8 +986,8 @@ interpretations, not reproductions of original rekordbox lighting macros:
 Bank changes latch on beat 1, alongside mood and phrase. No bank speeds up the
 existing profile; step lengths stay within 1–8 observed beats. Energy adds no more
 than ±8 degrees around the bank palette. There are no random color changes,
-additional strobe pulses or device-microphone analysis. The player card displays
-the effective bank and its origin while any pending style change waits for beat 1. Live, replay,
+additional strobe pulses or device-microphone analysis. The mixer displays the current tempo master’s
+beat, phrase, phrase progress, mood, bank and bank source. Pending style changes wait for beat 1. Live, replay,
 preview and DMX share the same style calculation.
 
 #### Persistent local lighting data
@@ -839,7 +1009,7 @@ track’s analysis file. Encrypted snapshots require SQLCipher and
 starts no services. Identical snapshots are skipped and failed refreshes roll back atomically. The
 same enrichment path serves live and replay. Lighting uses the cached bank only
 when title, artist, exact duration and the complete phrase SHA-256 match exactly
-one verified library identity. The player card labels “SQLite cache” and retains
+one verified library identity. The mixer labels “SQLite cache” and retains
 the original player bank; unmatched tracks use “Player / ProDJ Link”. Style changes
 still latch on beat 1. Runtime access opens only the cache read-only, without
 importing or accessing original databases. Restart the shared dev process after
@@ -919,6 +1089,31 @@ or device configuration. DMX mode and addresses will
 be configured manually later; standalone settings, presets, groups and pairing
 remain untouched.
 
+### Twinkly fans over Pro DJ Link
+
+Keep a sibling `twinkly-lights` checkout with `src/live.ts`. Set the
+TWI190GOP (firmware 2.8.3) address in `.env.local`, e.g. `TWINKLY_IP=192.0.2.1`.
+Restart the dev server and enable **Connections → Twinkly → Beatsynchron steuern**.
+The server follows Pro DJ Link across tabs. All clients share the switch.
+Disabling it restores the previous mode. Output starts disabled on server startup.
+Vite logs initial state, client IP on switching (loopback for local access),
+variant changes and restoration after controller verification.
+Alternatively, while the switch is off, run `npm run twinkly -- 192.0.2.1`
+in another terminal with the real address. The foreground client waits for live beats.
+The active deck’s rekordbox phrases select Smooth for intro, bridge, break,
+down and outro, Classic for verses, groove, instrumental, up, build-up and
+pre-chorus, and Cascade for chorus and drop. Matching looks continue across
+phrase boundaries. Changes fade over the last two beats or less for a
+single-beat section. Eight-beat motion and color gradients stay continuous.
+Without a recognized phrase the variants rotate every 32 beats. Playback
+follows jumps in track position. A local counter drives only the fallback
+rotation when track position is unavailable.
+From the first live beat with a valid tempo, the animation bridges one
+missing beat at that tempo. If the next pulse is also missing, it fades over half a beat. Without a
+master only a single active deck can drive playback. The client follows
+DMX master gain and goes dark on pause, prolonged beat loss or ambiguous beats, manual
+mode or blackout. Ctrl+C restores the previous mode. Avoid competing logins.
+
 ### Local Art-Net monitoring with Protokol
 
 A single monitor sender runs inside the existing Astro/Vite development process.
@@ -951,8 +1146,8 @@ Loopback UDP tests use short-lived local ports only. Successful sending confirms
 local submission; verify reception separately in Protokol. Standalone settings
 remain untouched.
 
-The preview has **no hardware output**. Connecting physical DMX/Art-Net output to
-the application, USB output and RB-DMX1 integration remain future work.
+The preview has **no hardware output**. Enable physical Art-Net output
+separately in Connections.
 
 ### Waveform reception
 
@@ -986,10 +1181,16 @@ npm run dev
 `npm run dev` runs the web app and TypeScript receiver together in the
 foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
-VS Code terminal. Then select the XDJ-XZ in **Connections**. This workflow
-runs without `.env.local`.
+VS Code terminal. For automatic login, set the device MAC announced by
+player 1 in the ignored local `.env.local` file, for example
+`PRODJ_LINK_XDJ_MAC=02:AB:CD:00:00:01`. The shell takes precedence. Once
+XDJ-XZ IDs 1, 2 and 33 share an IP and player 1 matches the configured MAC,
+the receiver joins as player 5 without a browser, even with a new IP at
+startup. **Connections** cannot override this target. Without a configured
+target or adapter, select the XDJ-XZ manually in **Connections**.
+The local adapter setting `PRODJ_LINK_MAC` is separate.
 
-The XDJ-XZ receiver uses free player ID 3 and publishes devices, mixer On-Air,
+The XDJ-XZ receiver uses free player ID 5 and publishes devices, mixer On-Air,
 deck status, beats, tempo master and track data through `/events`. Position
 and track assets depend on available rekordbox analysis. Rekordbox lookups
 use a native SQLite module.
@@ -1005,6 +1206,19 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
+The ES5 `/ipad/` view for Safari 9 turns an iPad 2 in landscape (1024 × 768)
+into a second XDJ-XZ display with stacked decks, master and twelve lights.
+In Safari, add `/ipad-start.html` to the Home Screen and launch the icon
+to open the live view without browser toolbars. The server must stay online.
+Where analysis is available, waveforms follow playback time and phrase bars
+follow the track beat. The browser never generates missing beats.
+`/api/inputs/events?view=ipad` delivers compact updates at up to 10 Hz.
+If Safari cannot save the shortcut, the start page and iPad **Connections** link to an unsigned,
+removable profile at `/prodj.mobileconfig`. Only install it on a trusted LAN
+after checking that its sole Web Clip points to `http://192.168.178.55:4325/ipad/`.
+Remove it under Settings → General → Profiles.
+Other tabs show RGBW levels, DMX and Twinkly. Device
+selection, djay and replay require the main interface.
 The landing page previews **Decks**, **Lighting** and **DMX Control**.
 Open those workspaces from the header. Decks shows reception and
 available players on the right side of its footer. The Lighting footer shows

@@ -75,7 +75,7 @@ export default function DmxConsole() {
           </div>
         </div>
         {(!control || error) && <div class="dmx-settings">
-          {!control && <p role="status">{status === undefined ? 'Verbinde mit dem Art-Net-Sender …'
+          {!control && <p role="status">{status === undefined ? 'Verbinde mit dem DMX-Sender …'
             : 'DMX-Steuerung nicht verfügbar. Prüfe den lokalen Dev-Server.'}</p>}
           {error && <p class="dmx-error" role="alert">{error}</p>}
         </div>}

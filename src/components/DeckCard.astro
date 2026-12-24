@@ -13,7 +13,7 @@ const phraseTotal = deck.structure?.phrases.reduce((sum, phrase) => sum + phrase
   <header class="deck-card__header">
     <div>
       <p class="eyebrow">Player {deck.player}</p>
-      <h2>{deck.track?.title ?? 'No track loaded'}</h2>
+      <h2>{deck.track?.title ?? (deck.track ? `Track ${deck.track.source.id} · Title unavailable` : 'No track loaded')}</h2>
     </div>
     <span class:list={['status', deck.device?.active ? 'status--active' : '']}>
       {deck.device?.active ? 'online' : 'idle'}

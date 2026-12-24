@@ -30,14 +30,16 @@ export interface ObservedSongSection {
 }
 
 export interface LightingOutputStatus {
+  transport: 'art-net' | 'usb';
   device: string;
   address: string | null;
   universe: number;
   state: 'disabled' | 'ready' | 'sending' | 'error' | 'closed';
   sentFrames: number;
   lastSentMs: number | null;
+  frameStale?: boolean;
   error: string | null;
-  /** Last successful UDP payload, not a device acknowledgement or preview values. */
+  /** Last successful transport payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;
   djayInput?: DjayLightingInput;
   dmx?: {

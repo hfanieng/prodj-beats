@@ -77,6 +77,7 @@ export class ApeLights {
           } else {
             await link.write(packet);
           }
+          if (this.link === link) this.lastPacket = { at: Date.now(), direction: 'tx', kind: 'BLE-DMX' };
         }
         if (this.dmx !== stream) return;
         const rate = meter.complete(performance.now());
@@ -91,7 +92,14 @@ export class ApeLights {
     }
   }
 
+  private lastPacket: import('../application/input-status').PacketActivity | null = null;
+
+  connectionActivity() {
+    return this.status.connected ? { name: this.status.connected, packet: this.lastPacket } : null;
+  }
+
   private release(message: string) {
+    this.lastPacket = null;
     this.stopDmx();
     this.status.rate = null;
     this.draining = undefined;
@@ -123,6 +131,7 @@ export class ApeLights {
           if (this.connection === connection) this.release('Bluetooth-Verbindung verloren.');
         }, data => {
           if (this.connection !== connection) return;
+          if (data.length) this.lastPacket = { at: Date.now(), direction: 'rx', kind: 'BLE' };
           this.status.received += data.length;
           const light = parseApeFixture(data);
           if (light) {
@@ -182,6 +191,7 @@ export class ApeLights {
           if (this.link !== link || this.owner !== session || !this.status.enabled) return 409;
           this.lastWriteAt = performance.now();
           await link.write(frame);
+          if (this.link === link) this.lastPacket = { at: Date.now(), direction: 'tx', kind: 'BLE' };
           if (this.link !== link || this.owner !== session) return 409;
           this.status.lastWrite = apeHex(frame);
         }

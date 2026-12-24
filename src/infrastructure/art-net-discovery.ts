@@ -10,17 +10,19 @@ export function subnetBroadcast(address: string, mask: string) {
 
 /** One scan replaces the previous inventory. Bound ports and repeated LAN replies share an IP. */
 export class ArtNetInventory {
-  private replies = new Map<string, NonNullable<ReturnType<typeof decodeArtPollReply>>>();
+  private replies = new Map<string, NonNullable<ReturnType<typeof decodeArtPollReply>> & { receivedAt: number }>();
 
-  accept(packet: Buffer) {
+  accept(packet: Buffer, receivedAt = Date.now()) {
     const reply = decodeArtPollReply(packet);
-    if (reply) this.replies.set(reply.address + '/' + reply.binding, reply);
+    if (reply) this.replies.set(reply.address + '/' + reply.binding, { ...reply, receivedAt });
   }
 
   nodes(): ArtNetNode[] {
     const nodes = new Map<string, ArtNetNode>();
     for (const reply of [...this.replies.values()].sort((a, b) => a.binding - b.binding)) {
-      const node = nodes.get(reply.address) ?? { address: reply.address, name: reply.name, ports: [] };
+      const node: ArtNetNode = nodes.get(reply.address) ?? { address: reply.address, name: reply.name, receivedAt: reply.receivedAt, ports: [] };
+      if (reply.mac) node.mac ??= reply.mac;
+      node.receivedAt = Math.max(node.receivedAt, reply.receivedAt);
       node.ports.push(...reply.ports);
       nodes.set(reply.address, node);
     }

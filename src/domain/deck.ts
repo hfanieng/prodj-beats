@@ -4,6 +4,7 @@ import type { WaveformDataEvent, BeatEvent, DeviceEvent, StructureEvent, TrackEv
 export type PlayerId = number;
 
 export interface Device {
+  mac?: string;
   address: string | null;
   active: boolean;
   name: string;
@@ -28,6 +29,7 @@ export interface Beat {
 export interface Track {
   source: TrackSource;
   album: string | null;
+  keyName?: string | null;
   artist: string | null;
   duration: number | null;
   player: PlayerId;
@@ -71,6 +73,11 @@ export interface DeckState {
   liveBpm?: number | null;
   playbackKey?: number | null;
   playbackStatus: NonNullable<PositionEvent['payload']['playbackStatus']>;
+}
+
+/** Status includes pitch even between beats and when the deck is stopped. */
+export function deckBpm(deck: DeckState) {
+  return deck.liveBpm ?? deck.beat?.tempo ?? deck.track?.tempo ?? null;
 }
 
 export class Deck {
@@ -151,6 +158,7 @@ export class Deck {
     this.state.track = {
       source,
       album: event.payload.album ?? null,
+      keyName: event.payload.keyName ?? null,
       artist: event.payload.artist ?? null,
       duration: event.payload.duration ?? null,
       player: event.payload.player,

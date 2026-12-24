@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connectedDevices, lightingTempoDeck, masterTempo, ProDjLinkSession } from './session';
+import { connectedDevices, lightingTempoDeck, masterDeck, masterTempo, ProDjLinkSession } from './session';
 import { fixtureEvents } from '../infrastructure/fixtures';
 
 test('reduces ProDJ Link events into deck state', () => {
@@ -213,13 +213,20 @@ test('master reports reject stale events and clear on device loss, disconnect an
       pitchPercent: player ? 5 : null, beatWithinBar: player ? 3 : null, synced: player ? true : null,
       bpmOnlySynced: player ? false : null, handoff }
   });
+  for (const player of [1, 2]) {
+    session.apply({ type: 'device', version: 2, ms: 1, payload: { player, active: true, name: 'XDJ-XZ' } });
+  }
+  assert.equal(masterDeck(session.snapshot()), undefined);
   assert.equal(masterTempo(session.snapshot()), null);
   assert.equal(masterTempo(report(1, 10, 2))?.handoff, 2);
+  assert.equal(masterDeck(session.snapshot())?.player, 1);
   assert.equal(masterTempo(report(2, 20))?.player, 2);
   assert.equal(masterTempo(report(1, 15))?.player, 2);
+  assert.equal(masterDeck(session.snapshot())?.player, 2);
   assert.equal(masterTempo(session.snapshot())?.handoff, null);
   session.apply({ type: 'device', version: 2, ms: 21, payload: { player: 2, active: false, name: 'XDJ-XZ' } });
   assert.equal(masterTempo(session.snapshot()), null);
+  assert.equal(masterDeck(session.snapshot()), undefined);
   assert.equal(masterTempo(report(2, 19)), null);
   report(1, 22);
   assert.equal(masterTempo(session.disconnect()), null);

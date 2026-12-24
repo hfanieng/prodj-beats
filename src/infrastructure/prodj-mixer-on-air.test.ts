@@ -56,3 +56,17 @@ test('accepts mixer reports from the announced device and preserves silence, sna
   state.receive(packet([1, 2]), address, 5011);
   assert.deepEqual(session.snapshot().onAir?.payload.channels, [1, 2]);
 });
+
+test('one latest packet per IP, including repeated announcements but excluding restored snapshots', () => {
+  const state = new ProdjMixerOnAir(() => {});
+  state.device(device, 10);
+  state.device({ ...device, player: 1 }, 20);
+  state.device(device, 30);
+  state.snapshot(40);
+  assert.deepEqual(state.lastPackets(), [{ address, kind: 'Announce', receivedAt: 30 }]);
+  state.received(1, 'Beat', 50);
+  assert.deepEqual(state.lastPackets(), [{ address, kind: 'Beat', receivedAt: 50 }]);
+  state.device({ ...device, active: false, player: 1 }, 60);
+  state.device({ ...device, active: false }, 70);
+  assert.deepEqual(state.lastPackets(), []);
+});

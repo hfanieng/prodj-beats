@@ -41,8 +41,8 @@ export class OscSenders {
     for (const [address, { seenAt }] of this.senders) {
       if (now - seenAt >= presenceMs) this.senders.delete(address);
     }
-    return [...this.senders].map(([address, { djayAt }]) => ({
-      address, djay: djayAt !== null && now - djayAt < presenceMs
+    return [...this.senders].map(([address, { djayAt, seenAt }]) => ({
+      address, seenAt, djay: djayAt !== null && now - djayAt < presenceMs
     }));
   }
 }

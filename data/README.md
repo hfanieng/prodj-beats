@@ -132,3 +132,27 @@ previous per-subscription lookup results, including earlier misses.
 
 Parser reference: [ANLZ song structure](https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/anlz.html#_song_structure_tag).
 Library schema reference: [pyrekordbox master database](https://pyrekordbox.readthedocs.io/en/latest/tutorial/db6.html).
+
+## Track-Cache
+
+Der Empfänger erstellt `data/prodj-tracks.sqlite` mit Node SQLite. Die Datei
+und ihre Journale sind privat, von Git ausgeschlossen und für den Vite-Server
+gesperrt. Der Cache ist unabhängig von `lighting.sqlite`.
+
+Bei rekordbox-Tracks prüft der Empfänger am XDJ-XZ zuerst das Quellmedium.
+Der Schlüssel berücksichtigt Geräteadresse, Quellplayer, Slot, Medienname,
+Erstellungsdatum, Speicherplatz, Track- und Playlistanzahl, Farbe, Einstellungen,
+Tracktyp, ID und Basis-BPM. Fehlende oder unplausible Pflichtangaben führen
+zur Live-Abfrage. Die Medienangaben sind ein Indiz für den Exportstand.
+Zwei Exporte mit identischen Merkmalen lassen sich darüber nicht unterscheiden.
+
+Die Basis-BPM stammen aus dem Trackdatensatz der Exportdatenbank.
+Nur wenn sie mit dem bestätigten Status übereinstimmen, wird der Eintrag
+gespeichert. Pitch und Live-BPM sind kein Bestandteil des Schlüssels.
+
+Gespeichert werden Titel mit Beatgrid sowie verfügbare Songstruktur,
+Waveform und Cover nach erneuter Medienprüfung. Einträge gelten sieben Tage
+und werden beim Start nach Ablauf entfernt. Zum manuellen Leeren bei
+gestopptem Empfänger die Cache-Datei entfernen. Der erste unbekannte Track
+kann die komplette Datenbankübertragung auslösen. Master, Beat, Pitch und
+Wiedergabestatus kommen stets live vom Gerät.

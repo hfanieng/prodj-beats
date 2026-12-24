@@ -62,5 +62,9 @@ export function decodeArtPollReply(packet: Buffer) {
       ports.push({ name: label, direction, universe: base | (packet[(output ? 190 : 186) + i]! & 15), active: !!(flags & 128) });
     }
   }
-  return { address, binding, name: name(44, 64) || short, ports };
+  // ArtPollReply fields 32–37. A node may leave its MAC unset.
+  const bytes = packet.subarray(201, 207);
+  const mac = bytes.some(Boolean) && !(bytes[0]! & 1)
+    ? Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(':').toUpperCase() : undefined;
+  return { address, binding, name: name(44, 64) || short, ports, mac };
 }

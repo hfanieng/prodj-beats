@@ -1,3 +1,5 @@
+import { ipadOverview } from '../application/ipad-monitor';
+import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LightingDatabase } from './lighting-database';
@@ -6,31 +8,40 @@ import { z } from 'zod';
 import { phraseSchema } from '../domain/events';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
-import { assessInput, ObservedInput, type InputOverview } from '../application/input-status';
+import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
 import { OscSenders } from '../application/osc-senders';
+import type { SessionSnapshot } from '../application/session';
 import { LightingMonitor } from '../application/lighting-monitor';
 import { DmxControl } from '../application/dmx-control';
 import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
+import { TwinklyOutput } from './twinkly-output';
 import { LightingOutput } from './lighting-output';
 import { ApeLights } from './ape-lights';
-import { ApeConnectMonitor } from './ape-connect';
+import { ConnectionsProbe } from './connections-probe';
+import { openRbDmx1, probeRbDmx1, type RbAuthorization } from './rb-dmx1-hid';
+import { readRbDmx1 } from './rb-dmx1';
+import { readApeConnect } from './ape-connect';
+import { artNetTargets } from '../domain/art-net-discovery';
 import { ArtNetDiscovery } from './art-net-discovery';
 import { WebSocketEventSource } from './event-sources';
+import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
 /** One development sender; hardware is opt-in. Uses the existing HTTP server. */
-export function protokolMonitor(): Plugin[] {
+export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
+  let twinkly: TwinklyOutput | undefined;
   let monitor: LightingMonitor | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
   const stream = new LightingStatusStream();
   const apeLights = new ApeLights();
   const inputs = new LightingStatusStream<InputOverview>();
+  const tablet = new LightingStatusStream<ReturnType<typeof ipadOverview>>();
   let passive: ObservedInput | undefined;
   let discovery: ArtNetDiscovery | undefined;
   let listening = false;
@@ -87,12 +98,17 @@ export function protokolMonitor(): Plugin[] {
         });
       });
       server.httpServer?.once('close', () => cache?.close());
-      const sink = await LightingOutput.open(env);
+      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined);
       const control = new DmxControl();
-      const lightingStatus = (now = Date.now()) => ({
-        ...sink.status(), dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
-        djayInput: source.lightingInput(now)
-      });
+      const lightingStatus = () => {
+        const output = sink.status();
+        const now = Date.now();
+        return {
+          ...output, frameStale: output.lastSentMs !== null && now - output.lastSentMs >= previewTimeoutMs,
+          dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
+          djayInput: source.lightingInput(now)
+        };
+      };
       server.middlewares.use('/api/lighting-output', (request, response) => {
         const path = request.url?.split('?')[0];
         if (path === '/control') { void handleDmxControl(request, response, control); return; }
@@ -104,14 +120,27 @@ export function protokolMonitor(): Plugin[] {
       });
       const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => cache?.resolveBank(identity) ?? null);
       const sendOsc = input.source === 'djay-osc';
-      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control);
-      passive = new ObservedInput(sendOsc ? bridge : source);
+      const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
+      const logSession = sessionLogger(line => server.config.logger.info(line, { timestamp: true }));
+      const onLink = (snapshot: SessionSnapshot) => {
+        if (!sendOsc) fans.update(snapshot);
+        logSession(snapshot);
+      };
+      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
+      passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
       const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
+      let usbRead: Promise<number | null> | undefined;
+      let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
         void handleJsonCommand(request, response, connectionCommandSchema, async command => {
+          if (command.type === 'twinkly') {
+            const client = request.socket.remoteAddress?.replace(/^::ffff:/i, '') ?? 'unbekannt';
+            if (!command.enabled) { void fans.stop(client); return 204; }
+            return !sendOsc && fans.enable(client) ? 204 : 409;
+          }
           if (command.type === 'prodj-link') {
             try {
               const result = await fetch('http://127.0.0.1:8787/select', {
@@ -128,29 +157,51 @@ export function protokolMonitor(): Plugin[] {
             return 204;
           }
           if (command.type === 'djay-osc-leader') return source.selectLeader(command.player, Date.now()) ? 204 : 404;
-          if (command.type === 'art-net-off') return await sink.select(null) ? 204 : 409;
+          if (command.type === 'rb-dmx1') {
+            if (!authorize || selectingUsb) return 409;
+            selectingUsb = true;
+            try {
+              await usbRead;
+              return await sink.select('rb-dmx1') ? 204 : 409;
+            } finally { selectingUsb = false; }
+          }
+          if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
+          if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
           const scan = discovery?.status(Date.now());
-          const node = scan?.state === 'complete' ? scan.nodes.find(device => device.address === command.address) : undefined;
-          if (!node?.ports.some(port => port.direction === 'output' && port.universe === command.universe)) return 404;
+          if (scan?.state !== 'complete') return 404;
+          const node = artNetTargets(scan.nodes).find(target =>
+            target.address === command.address && target.universe === command.universe);
+          if (!node) return 404;
           const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
           const iface = interfaceForPeer(node.address, candidates);
           if (!iface) return 409;
-          const device = node.name || node.address;
+          const device = node.name;
           if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
-          server.config.logger.info(`[Art-Net] Ausgabe · ${device} · ${node.address} · Universum ${command.universe}`);
+          const discovered = scan.nodes.find(item => item.address === node.address);
+          server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? node)} · Universum ${command.universe}`);
           return 204;
         });
       });
       server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
-      const bluetooth = new ApeConnectMonitor();
+      const bluetooth = new ConnectionsProbe(readApeConnect);
+      const usb = new ConnectionsProbe<{ count: number | 'unavailable'; at: number | null }>(async () => {
+        const count = await readRbDmx1();
+        if (count !== 1 || selectingUsb || sink.status().transport === 'usb') return { count, at: null };
+        usbRead = probeRbDmx1().catch(() => null);
+        try { return { count, at: await usbRead }; }
+        finally { usbRead = undefined; }
+      });
       const overview = (now: number): InputOverview => {
-        const { state, device, address, universe, lastSentMs } = sink.status();
+        const { state, transport, device, address, universe, lastSentMs } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
-          sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
+          twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
-          target: { device, address, universe, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
-          apeConnect: bluetooth.status,
+          usbAuthorizationAvailable: !!authorize,
+          target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
+          apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),
+          rbDmx1: usb.status?.count ?? null, usbPacketAt: usb.status?.at ?? null,
           discovery: discovery?.status(now) ?? null,
           oscSenders: { selected: oscSenders.selected, devices: oscSenders.snapshot(now), endpoints: listening ? oscEndpoints() : [] },
           inputs: {
@@ -161,12 +212,19 @@ export function protokolMonitor(): Plugin[] {
           }
         };
       };
+      const tabletStatus = (now: number) => ipadOverview(linkInput, now, input.source, fans.status(), lightingStatus());
       server.middlewares.use('/api/inputs/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
+        if (new URL(request.url || '/', 'http://localhost').searchParams.get('view') === 'ipad') {
+          tablet.connect(response, tabletStatus(Date.now()));
+          return;
+        }
         bluetooth.observe(request.url, response);
+        usb.observe(request.url, response);
         inputs.connect(response, overview(Date.now()));
       });
       let nextOverview = 0;
+      let nextTablet = 0;
       let loggedDevices: string[] = [];
       let reportedFirstScan = false;
       const reported = new Set<string>();
@@ -176,19 +234,23 @@ export function protokolMonitor(): Plugin[] {
         oscSenders.expireSelection(now);
         resetOscOnSenderChange(previous);
         osc?.expire(now);
+        if (tablet.hasClients && now >= nextTablet) {
+          tablet.publish(tabletStatus(now));
+          nextTablet = now + 100;
+        }
         if (now >= nextOverview) {
           apeLights.expireFixtures(now);
           void bluetooth.refresh(now);
+          void usb.refresh(now);
           oscInterfaces = localIPv4();
           const status = overview(now);
           inputs.publish(status);
           const devices = [
-            ...status.inputs['prodj-link'].devices.map(device =>
-              `[Pro DJ Link] ${device.name} · ${device.address ?? 'IP unbekannt'} · Geräte-IDs ${device.players.map(player => player.number).join(', ')}`),
+            ...status.inputs['prodj-link'].devices.map(linkLogLine),
             ...status.inputs['djay-osc'].decks.map(deck => `[djay Pro OSC] Deck ${deck.player} erkannt`),
             ...status.oscSenders.devices.map(device => `[OSC] ${device.djay ? 'djay Pro' : 'OSC'}-Sender ${device.address} erkannt`),
             ...(status.discovery?.state === 'complete' ? status.discovery.nodes.map(device =>
-              `[Art-Net] ${device.name || 'Gerät'} · ${device.address} · ${device.ports.length} Ports`) : [])
+              `[Art-Net] ${deviceLogLabel(device)} · ${device.ports.length} Ports`) : [])
           ];
           for (const device of devices) if (!loggedDevices.includes(device)) server.config.logger.info(device);
           loggedDevices = devices;
@@ -198,7 +260,6 @@ export function protokolMonitor(): Plugin[] {
           }
           nextOverview = now + 250;
         }
-        stream.publish(lightingStatus(now));
         void monitor?.tick().catch(error => {
           const errors = error instanceof AggregateError ? error.errors : [error];
           for (const failure of errors) {
@@ -207,6 +268,9 @@ export function protokolMonitor(): Plugin[] {
             reported.add(message);
             server.config.logger.error(message);
           }
+        }).finally(() => {
+          // Publish the completed send without waiting for the next 30 Hz tick.
+          if (stream.hasClients) stream.publish(lightingStatus());
         });
       }, 1000 / 30);
       server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');
@@ -225,8 +289,9 @@ export function protokolMonitor(): Plugin[] {
       passive?.close();
       apeLights.close();
       inputs.close();
+      tablet.close();
       stream.close();
-      await monitor?.close();
+      await Promise.all([twinkly?.stop(), monitor?.close()]);
     }
   };
   return [monitorPlugin, djayOscRecorder({

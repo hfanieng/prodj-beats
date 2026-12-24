@@ -1,0 +1,110 @@
+---
+import ts from 'typescript';
+import client from '../scripts/ipad-client.ts?raw';
+import styles from '../styles/ipad.css?raw';
+import { MONITOR_PATCH } from '../domain/lighting-patch';
+import { DMX_GROUPS, DMX_PARAMETERS, dmxTargetIndices } from '../domain/dmx-control';
+
+// A classic script and inline CSS keep this page independent of module loading and Vite HMR.
+const script = ts.transpileModule(client, {
+  compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.ESNext }
+}).outputText;
+const tabs = { decks: 'Decks', lighting: 'Lighting', dmx: 'DMX Control', connections: 'Connections' };
+---
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ProDJ Beats" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <title>ProDJ Beats | iPad 2</title>
+  <style is:inline set:html={styles}></style>
+</head>
+<body>
+  <nav aria-label="Ansichten">
+    {Object.entries(tabs).map(([id, title]) => <a href={'#' + id}>{title}</a>)}
+    <span id="status" role="status">Verbinde …</span>
+  </nav>
+  <main>
+    <section id="decks">
+      <header class="row master-strip">
+        <strong id="master">Master –</strong>
+        <div id="beats" aria-label="Beat im Takt">{[1,2,3,4].map(n => <span>{n}</span>)}</div>
+        <span id="pitch">Pitch –</span><span id="sync">Sync –</span><span id="air">On Air –</span>
+      </header>
+      {[1, 2].map(player => <article class="player" id={'deck' + player}>
+        <header class="row">
+          <strong class="number">{player}</strong>
+          <div class="track"><h2 data-field="title">–</h2><span data-field="artist">–</span></div>
+          <span class="state" data-field="state">–</span>
+          <div class="metric"><small>BPM</small><b data-field="bpm">–</b></div>
+          <div class="metric"><small>Spielzeit</small><b data-field="elapsed">–</b></div>
+          <div class="metric remaining"><small>Restzeit</small><b data-field="remaining">–</b></div>
+        </header>
+        <div class="wave">
+          <canvas width="960" height="80" aria-label={'Waveform Player ' + player}></canvas>
+          <span data-field="missing">Keine Waveform</span>
+          <i class="cursor" hidden></i>
+        </div>
+        <div class="sections" aria-label="Songstruktur"><div class="segments"></div><i class="cursor" hidden></i></div>
+        <div class="details row">
+          <span>Beat <b data-field="beat">–</b></span>
+          <span>Key <b data-field="key">–</b></span>
+          <span>Phrase <b data-field="phrase">–</b></span>
+          <span>Danach <b data-field="next">–</b></span>
+          <span>Energie <b data-field="energy">–</b></span>
+        </div>
+      </article>)}
+      <div class="row lower">
+        <article class="analysis">
+          <div class="row heading"><h2>Master · Analyse</h2><span>Keys <b id="harmony">–</b></span></div>
+          <div class="row"><span>Mood <b id="mood">–</b></span><span>Bank <b id="bank">–</b></span></div>
+          <div class="row"><strong id="transition">–</strong><span id="countdown">–</span></div>
+          <div class="progress"><div id="phrase-progress"></div></div>
+        </article>
+        <article class="rig">
+          <div class="row"><h2>Lighting</h2><span id="preview">–</span></div>
+          <div class="lamps">{MONITOR_PATCH.map(({id}) => <div><i></i>{id}</div>)}</div>
+          <div class="row"><span>Twinkly · Fanning</span><b id="fan">–</b></div>
+        </article>
+      </div>
+    </section>
+    <section id="lighting" hidden>
+      <article><h2>Lichtvorschau · Rot, Grün, Blau, Warmweiß</h2><p id="output">Warte auf DMX-Daten …</p>
+        <div class="spots">{MONITOR_PATCH.map(({id}) => <div><i id={'spot'+id}><b></b><b></b><b></b><b></b></i>{id}</div>)}</div>
+      </article>
+    </section>
+    <section id="dmx" hidden>
+      <article>
+        <h2>DMX Control</h2>
+        <button id="automatic" disabled>Automatik</button>
+        <button id="manual" disabled>Manuell</button>
+        <button id="blackout" disabled>Blackout</button>
+        <label>Master <input type="range" min="0" max="100" id="dimmer" disabled /><span id="level">–</span></label>
+        <label>Ziel <select id="target">
+          {Object.entries(DMX_GROUPS).map(([id,name]) => <option value={id} data-indices={dmxTargetIndices(id).join(",")}>{name}</option>)}
+          {MONITOR_PATCH.map(({id}) => <option value={id} data-indices={dmxTargetIndices(id).join(",")}>{id}</option>)}
+        </select></label>
+        {Object.entries(DMX_PARAMETERS).map(([key,name]) => <label>{name}
+          <input type="range" min="0" max="100" data-parameter={key} disabled /><span>–</span>
+        </label>)}
+      </article>
+    </section>
+    <section id="connections" hidden>
+      <article>
+        <h2>iPad 2</h2>
+        <a class="profile" href="/prodj.mobileconfig">Vollbildprofil laden</a>
+        <p>Vor der Installation prüfen, dass das unsignierte Profil nur einen Webclip für http://192.168.178.55:4325/ipad/ enthält.</p>
+      </article>
+      <article><h2>Pro DJ Link</h2><p id="device">–</p><p id="transport">–</p></article>
+      <article><h2>Twinkly</h2><p id="chain">–</p><button id="twinkly" disabled>Beatsynchron steuern</button></article>
+    </section>
+    <p id="error" role="alert"></p>
+  </main>
+
+  <script is:inline set:html={script}></script>
+</body>
+</html>

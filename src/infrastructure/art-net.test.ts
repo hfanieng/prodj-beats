@@ -1,3 +1,7 @@
+import { DmxControl } from '../application/dmx-control';
+import { outputPreview } from '../application/lighting-preview';
+import { MONITOR_PATCH } from '../domain/lighting-patch';
+import { LightingOutput } from './lighting-output';
 import assert from 'node:assert/strict';
 import { createSocket, type Socket } from 'node:dgram';
 import { once } from 'node:events';
@@ -97,4 +101,38 @@ test('a source-port conflict reports the UDP error and leaves the existing socke
     address: '127.0.0.1', localAddress: '127.0.0.1', localPort: receiver.address().port
   }), { code: 'EADDRINUSE' });
   assert.ok(receiver.address().port > 0);
+});
+
+test('all twelve preview spots match actual ArtDmx bytes after manual control, master and blackout', { timeout: 5000 }, async t => {
+  const receiver = await receiveSocket();
+  t.after(() => receiver.close());
+  // Route the hardware adapter into the isolated UDP receiver, never the configured LAN.
+  const sink = await LightingOutput.open({}, async destination => destination.address === '127.0.0.1'
+    ? { async send() {}, async close() {} }
+    : ArtNetAdapter.open({ address: '127.0.0.1', port: receiver.address().port, localAddress: '127.0.0.1', localPort: 0 }));
+  t.after(() => sink.close());
+  assert.ok(await sink.select({ device: 'Test', address: '192.0.2.1', localAddress: '192.0.2.2', universe: 7 }));
+  const control = new DmxControl();
+  control.apply({ type: 'mode', value: 'manual' });
+  for (const [index, spot] of MONITOR_PATCH.entries()) {
+    for (const [channel, parameter] of (['red', 'green', 'blue', 'white'] as const).entries()) {
+      control.apply({ type: 'level', target: spot.id, parameter, value: 10 + index * 4 + channel });
+    }
+  }
+  control.apply({ type: 'master', value: 43 });
+  for (const value of [false, true, false]) {
+    control.apply({ type: 'blackout', value });
+    const incoming = once(receiver, 'message', { signal: AbortSignal.timeout(1000) });
+    await sink.send(0, control.frame(() => assert.fail('Manual output must not evaluate the track')));
+    const [packet] = await incoming;
+    assert.equal(packet.readUInt16LE(14), 7);
+    const preview = outputPreview(sink.status());
+    assert.equal(preview.source, 'sent');
+    assert.equal(preview.values.size, 12);
+    for (const [index, { id }] of MONITOR_PATCH.entries()) {
+      const expected = Array.from({ length: 4 }, (_, c) => packet.readUInt16BE(18 + index * 8 + c * 2));
+      assert.deepEqual(preview.values.get(id), expected);
+      assert.equal(expected.every(v => v === 0), value);
+    }
+  }
 });

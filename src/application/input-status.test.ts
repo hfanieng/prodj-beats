@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessInput, ObservedInput } from './input-status';
+import { activeLinkDevice, assessInput, deviceLogLabel, linkLogLine, latestOutputPacket, ObservedInput } from './input-status';
 import type { EventObserver } from './event-source';
 import { liveInputConfig, viewSource, viewUrl, workspaceSource } from '../domain/live-input';
 import { DjayOscEventSource } from '../infrastructure/djay-osc-source';
@@ -196,5 +196,64 @@ test('connections groups physical devices by IP, includes the mixer and drops lo
   ]);
   observer.status('offline');
   assert.deepEqual(assessInput(input, 2003).devices, []);
+  input.close();
+});
+
+test('a saved XDJ address remains selectable after restart until live data arrives', () => {
+  const { input, emit } = bridge();
+  const address = '192.0.2.1';
+  const selection = (now: number, choice = address) => activeLinkDevice(assessInput(input, now).devices, choice);
+  for (const player of [1, 2, 33]) emit('device', 1, { player, name: 'XDJ-XZ', address, active: true });
+  emit('beat', 2, beat, true);
+  assert.equal(selection(3), undefined);
+  emit('beat', 10, beat);
+  assert.equal(selection(11)?.address, address);
+  assert.equal(selection(11, '')?.address, address);
+  assert.equal(selection(11, 'replay'), undefined);
+  assert.equal(selection(2010), undefined);
+  input.close();
+});
+
+test('displays the latest actual packet, including replies after a successful send', () => {
+  assert.equal(latestOutputPacket(null, 'HID', null), null);
+  assert.deepEqual(latestOutputPacket(100, 'ArtPollReply', 120), { at: 120, direction: 'tx', kind: 'DMX' });
+  assert.deepEqual(latestOutputPacket(150, 'ArtPollReply', 120), { at: 150, direction: 'rx', kind: 'ArtPollReply' });
+});
+
+test('Vite groups the XDJ-XZ MAC with its IP and logical IDs across announcement order and loss', () => {
+  const { input, emit } = bridge();
+  const common = { name: 'XDJ-XZ', address: '192.0.2.1', active: true };
+  const log = () => assessInput(input, 100).devices.map(linkLogLine);
+  emit('device', 1, { ...common, player: 33 });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · 192.0.2.1 · Geräte-IDs 33']);
+  emit('device', 2, { ...common, player: 2 });
+  emit('device', 3, { ...common, player: 1, mac: '02:AB:CD:00:00:01' });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · MAC 02:AB:CD:00:00:01 · 192.0.2.1 · Geräte-IDs 1, 2, 33']);
+  emit('device', 4, { ...common, player: 1, active: false });
+  assert.deepEqual(log(), ['[Pro DJ Link] XDJ-XZ · 192.0.2.1 · Geräte-IDs 2, 33']);
+  input.close();
+});
+
+test('Art-Net log separates a MAC suffix once, prefers the packet and preserves other parentheses', () => {
+  const node = { name: 'NetWork Node 2(02:ab:cd:00:00:01)', address: '192.0.2.2' };
+  assert.equal(deviceLogLabel(node), 'NetWork Node 2 · MAC 02:AB:CD:00:00:01 · 192.0.2.2');
+  assert.equal(deviceLogLabel({ ...node, mac: '02:AB:CD:00:00:02' }), 'NetWork Node 2 · MAC 02:AB:CD:00:00:02 · 192.0.2.2');
+  assert.equal(deviceLogLabel({ ...node, name: 'Node (Stage)' }), 'Node (Stage) · 192.0.2.2');
+});
+
+test('tablet retains paused display values without implying fresh beats or keeping expired data', () => {
+  const { input, emit } = bridge();
+  emit('track', 1, { player: 1, source, title: 'Test', album: 'Album', duration: 180000, tempo: 120 });
+  emit('master', 2, master);
+  emit('diagnostics', 3, { running: true, address: null, interfaceName: null, interfaceLabel: null,
+    player: 5, sendingStatus: false, interfaces: [], statuses: [{ player: 1, receivedAt: 3 }] });
+  emit('beat', 4, { ...beat, trackBeat: 81 });
+  emit('position', 5, { player: 1, source, positionMs: 40000, playbackStatus: 'paused', liveBpm: 120.6 });
+  const deck = assessInput(input, 3000).decks[0];
+  assert.deepEqual(deck.display, { album: 'Album', bpm: 120.6, playback: 'paused', elapsed: '0:40', remaining: '2:20',
+    trackBeat: 81, barBeat: 1, phrase: null, bank: null });
+  assert.equal(deck.beat, false);
+  assert.equal(deck.trackBeat, null);
+  assert.equal(assessInput(input, 8000).decks[0].display, null);
   input.close();
 });

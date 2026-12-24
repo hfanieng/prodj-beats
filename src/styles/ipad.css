@@ -1,0 +1,118 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #090a0c; color: #f4f6f8; font: 16px/1.35 -apple-system, Helvetica, sans-serif; -webkit-text-size-adjust: 100% }
+[hidden] { display: none !important }
+nav, .row, .spots, label { display: -webkit-flex; display: flex; align-items: center; justify-content: space-between }
+nav { justify-content: flex-start; background: #15181c; border-bottom: 1px solid #3a424c }
+nav a, button, select, #beats span { display: inline-block; padding: 12px 18px; color: #d9dee5; background: #15181c; border: 1px solid #3a424c; text-decoration: none; font: inherit }
+nav a.active, button.active, strong { color: #3ddc97; border-color: #3ddc97 }
+button, select { margin: 6px 6px 6px 0; border-radius: 6px }
+button:disabled, input:disabled { opacity: .45 }
+#blackout.active, #error { color: #ff6b6b; border-color: #ff6b6b }
+
+article { background: #15181c; padding: 18px; border: 1px solid #3a424c; margin-bottom: 10px; word-wrap: break-word }
+.row > article { width: 49.5%; align-self: stretch }
+h2 { font-size: 24px; margin: 14px 0 6px }
+p { margin: 4px 0 }
+.spots { flex-wrap: wrap }
+#beats span { margin-left: 6px; border-radius: 6px }
+#beats .active { background: #3ddc97; color: #090a0c }
+.spots div { width: 25%; text-align: center; padding: 12px }
+.spots i { display: flex; align-items: flex-end; width: 88px; height: 88px; border-radius: 6px; margin: 0 auto 6px; border: 3px solid #3a424c; background: #090a0c }
+label { min-height: 52px; border-top: 1px solid #3a424c }
+input { width: 62%; height: 44px }
+label span { width: 70px; text-align: right }
+@media (max-width: 780px) {
+  nav a, button { padding: 12px 10px }
+  article { padding: 12px }
+}
+
+.spots b { width: 25%; height: 0; background: #ff4545 }
+.spots b:nth-child(2) { background: #38df85 }
+.spots b:nth-child(3) { background: #478aff }
+.spots b:nth-child(4) { background: #ffedd3 }
+
+/* iPad 2: 1024 × 768, also with Safari's address and tab bars visible. */
+body { font-family: -apple-system, Helvetica, sans-serif; font-variant-numeric: tabular-nums }
+nav a { padding: 11px 18px; min-height: 44px }
+#status { margin-left: auto; margin-right: 14px; color: #adb7c4; font-size: 14px }
+main { padding: 0 10px 6px }
+#error:empty { display: none }
+#decks { max-width: 1024px; margin: auto }
+.master-strip { height: 60px; padding: 0 6px; font-size: 16px; font-weight: bold }
+#master { width: 290px }
+#beats span { padding: 5px 16px; font-size: 20px; text-align: center }
+#air.active { color: #ff886e }
+#decks article { padding: 8px 12px; margin-bottom: 8px; border-radius: 6px }
+#decks .player { border-left: 4px solid #3ddc97 }
+#decks #deck2 { border-left-color: #57b1ff }
+.player header { height: 44px; margin-bottom: 6px }
+.number { width: 38px; line-height: 36px; border: 1px solid; text-align: center; border-radius: 5px; font-size: 24px }
+#deck2 .number { color: #57b1ff }
+.track { flex: 1; min-width: 0; padding: 0 14px }
+.track h2, .track span, .details span, .analysis strong, .analysis span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.track h2 { margin: 0; line-height: 1.12; font-size: 22px }
+.track span, .details, .lower, small { color: #adb7c4; font-size: 14px }
+.state { padding: 4px 10px; text-transform: uppercase; font-size: 13px; font-weight: bold; color: #adb7c4 }
+.state[data-state="playing"] { color: #3ddc97 }
+.metric { width: 12%; text-align: right }
+.metric small, .metric b { display: block; line-height: 1.1 }
+.metric b { font-size: 24px; letter-spacing: 0.3px }
+.remaining b, #countdown { color: #ffd177 }
+.wave, .sections { position: relative; overflow: hidden; text-align: center; background: #090d12 }
+.wave { height: 62px }
+.wave canvas { width: 100%; height: 100%; display: block }
+.wave span { position: absolute; top: 50%; left: 0; right: 0; margin-top: -10px; color: #8995a2; font-size: 14px }
+.cursor { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 3px #000 }
+.sections { height: 22px; margin-top: 3px }
+.segments { font-size: 12px; line-height: 22px; color: #9daaba }
+.segments span { position: absolute; top: 0; color: white; border-right: 2px solid #15181c; overflow: hidden; white-space: nowrap; background: #414c66 }
+.segments .verse { background: #156956 }
+.segments .chorus { background: #984522 }
+.segments .edge { background: #255787 }
+.segments .up { background: #634589 }
+.details { margin-top: 6px; line-height: 20px }
+.details span { margin-right: 10px }
+.details span:last-child { margin-right: 0 }
+.details b, .lower b { color: #f4f6f8; margin-left: 4px }
+.lower h2 { margin: 0; font-size: 17px; color: #f4f6f8 }
+.lower .analysis { width: 40% }
+.lower .rig { width: 59% }
+.analysis .row { margin-top: 9px }
+.analysis strong, #countdown { font-size: 18px }
+#countdown { flex: none; padding-left: 6px }
+.progress { height: 6px; margin: 9px 0 2px; background: #36404b }
+#phrase-progress { height: 100%; background: #3ddc97; width: 0 }
+.lamps { display: flex; justify-content: space-between; margin: 6px 0; text-align: center; font-size: 12px }
+.lamps div { width: 7% }
+.lamps div:nth-child(5), .lamps div:nth-child(9) { margin-left: 3% }
+.lamps i { display: block; width: 30px; height: 30px; margin: 0 auto 2px; border: 2px solid #455261; border-radius: 50%; background: #101216 }
+@media (min-height: 680px) {
+  .wave { height: 78px }
+  #decks article { padding-top: 12px; padding-bottom: 12px }
+  .details, .lower, .track span { font-size: 16px }
+}
+@media (min-height: 750px) {
+  .wave { height: 94px }
+  .master-strip { height: 72px }
+  .player header { margin-bottom: 12px }
+  .analysis .row { margin-top: 14px }
+  .lamps { margin: 12px 0 }
+}
+@media (max-width: 860px) {
+  #master { width: auto; font-size: 17px }
+  #beats span { padding: 4px 9px }
+  .lamps i { width: 23px; height: 23px }
+  .metric b { font-size: 19px }
+}
+
+.analysis .heading { margin-top: 0 }
+#harmony { font-size: 14px }
+#decks .state { flex-shrink: 0 }
+#decks .row > .metric { flex-shrink: 0 }
+@media (max-height: 610px) {
+  .master-strip { height: 50px }
+  .wave { height: 45px }
+  #decks article { padding-top: 6px; padding-bottom: 6px }
+}
+
+#connections .profile { display: inline-block; padding: 12px 18px; color: #090a0c; background: #3ddc97; font-weight: bold; text-decoration: none; border-radius: 6px }

@@ -56,13 +56,13 @@ test('repeated replies update one binding and preserve other ports on the same d
   const second = reply(2);
   second[174] = 64;
   second[186] = 2;
-  inventory.accept(second);
-  inventory.accept(reply());
+  inventory.accept(second, 100);
+  inventory.accept(reply(), 90);
   const first = reply();
   first[182] = 128;
-  inventory.accept(first);
-  inventory.accept(second);
-  assert.deepEqual(inventory.nodes(), [{ address: '192.0.2.10', name: 'Test node', ports: [
+  inventory.accept(first, 120);
+  inventory.accept(second, 100);
+  assert.deepEqual(inventory.nodes(), [{ receivedAt: 120, address: '192.0.2.10', name: 'Test node', ports: [
     { name: 'Port 1', direction: 'output', universe: 1, active: true },
     { name: 'Port 2', direction: 'input', universe: 2, active: false }
   ] }]);
@@ -87,4 +87,13 @@ test('missing configuration and unavailable adapter remain distinct from an empt
   const status = (address: string) => new ArtNetDiscovery(address, assert.fail, () => []).status(0);
   assert.equal(status('').state, 'unconfigured');
   assert.equal(status('127.0.0.1').state, 'unavailable');
+});
+
+test('ArtPollReply MAC survives grouping when only one binding supplies it', () => {
+  const inventory = new ArtNetInventory();
+  const packet = reply(2);
+  packet.set([2, 0xab, 0xcd, 0, 0, 1], 201);
+  inventory.accept(reply(1));
+  inventory.accept(packet);
+  assert.equal(inventory.nodes()[0]?.mac, '02:AB:CD:00:00:01');
 });
