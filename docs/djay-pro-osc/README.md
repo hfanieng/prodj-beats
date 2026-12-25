@@ -82,15 +82,14 @@ Wechsel aus.
 Intro, Outro, Verse, Bridge, Chorus und Break behalten ihre bestehenden
 Zuordnungen. Groove und Instrumental verwenden Gruppen, Buildup öffnet die
 Spots paarweise von innen nach außen, und Drop verwendet alle Spots. Trim und
-unbekannte Namen verwenden das Standardprofil. Tonart, Mixregler und Stems
-sind weitere Ausbaustufen.
+unbekannte Namen verwenden das Standardprofil. Stem-Akzente bleiben eine mögliche Erweiterung.
 [OSC-Adapter](../../src/infrastructure/djay-osc-source.ts) · [Lichtlogik](../../src/domain/lighting.ts)
 
 | Funktion im bisherigen Aufbau | Umsetzung mit djay OSC |
 | --- | --- |
 | **Phrase** steuert das Lichtmuster | `segment/type` bestimmt die Szene. Intro/Outro bleiben ruhig, Verse/Groove nutzen Gruppen, Break die flächige Szene. Buildup bekommt ein ansteigendes Muster, Drop einen einzelnen Akzent beim bestätigten Eintritt. `Instrumental` kann zunächst das Gruppenmuster nutzen. Für `Trim` und unbekannte Namen bleibt das Standardprofil. |
 | **Mood** bestimmt das Grundprofil | Ein manuell gewähltes Grundprofil hält den Charakter der Show konstant. Der Abschnitt bestimmt die Bewegung. Der geglättete Live-Pegel moduliert die Helligkeit. Ein lauter Track ist für sich genommen kein Mood-Signal. |
-| **Bank** bestimmt die Farbfamilie | Eine manuelle Lighting-Bank kann die Farbfamilie vorgeben. Im optionalen Tonartmodus wählt `playback/key` die Farbfamilie und der Abschnitt die Akzente. `song/key` ist der Rückfallwert. Bei fehlender Tonart bleibt die Standardpalette. Die bestehende Cache-Bank bleibt an die verifizierte rekordbox-Trackidentität und deren Phrasen gebunden. |
+| **Bank** bestimmt die Farbfamilie | Eine Bank mit eigener Palette hat Vorrang. Sonst bestimmt die Camelot-Tonart die Farbfamilie und der Abschnitt die Akzente. Ohne bekannte Tonart bleibt die Phrasenpalette erhalten. |
 
 Für den **Beat-1-Cue** kündigt `upcomingType` die nächste Szene an. Das
 Signal enthält keinen Startzeitpunkt. Einen einmaligen Übergangsakzent löst erst
@@ -105,7 +104,7 @@ weitere Grenzinformation anhand der OSC-Referenz nicht zuverlässig unterscheide
 
 | OSC-Signal | Einsatz für Harmonic Lighting |
 | --- | --- |
-| `playback/key`, `song/key` | Musikalisch verwandte Tonarten erhalten benachbarte Farbfamilien, etwa über einen festgelegten Quintenzirkel. Einen bestätigten Tonartwechsel auf Beat 1 weich überblenden. Die vollständige numerische Zuordnung und Wechsel im laufenden Track vor der Aktivierung gegen die djay-Anzeige prüfen. Eine statische Tracktonart ist auch über Beat Link als Metadatum abrufbar. Der Zusatznutzen hier ist die aktuelle Wiedergabetonart einschließlich Transposition. |
+| `playback/key`, `song/key` | Die Wiedergabetonart berücksichtigt Transposition und hat Vorrang vor der Tracktonart. Gültig sind ganzzahlige Codes von 0 bis 23. Das Führungsdeck übernimmt Farbwechsel auf der Eins. Beim Crossfade wird die Tonart des Partners beim Einstieg und danach auf der Eins des Führungsdecks übernommen. |
 | `meter`, `lineFader`, `externalLineFader`, `crossfader` | Den Peak des letzten Beats glätten und begrenzt auf die Helligkeit anwenden. Kanal- und Crossfader können den Beitrag des Decks dämpfen, sobald Zuordnung und Kurve im Setup geprüft sind. Der Meter liegt vor Fader und Limiter. Die Faderpositionen ergeben daher allein weder den Ausgangspegel noch einen Wechsel des Führungsdecks. |
 | Neural Mix `audibleVolume` | Drums steuern die Stärke des Beatpulses, Bass die Akzente auf Beat 1, Harmonic den Farbanteil und Vocals einen dezenten Weißanteil. `audibleVolume` bildet laut Referenz die wirksame Stem-Einstellung ab. Es ist kein separat gemessener Audiopegel jedes Stems. Fehlende Werte lassen die Szene unverändert. |
 | `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. |

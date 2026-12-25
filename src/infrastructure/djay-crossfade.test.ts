@@ -164,3 +164,26 @@ test('both decks modulate one shared frame with the truss crossfade weight', t =
     frame.spots.forEach((s, i) => assert.ok(Math.abs(s.intensity - baseline.spots[i].intensity * 0.825) < 1e-8));
   }
 });
+
+test('crossfade latches the partner key on entry and refreshes it at the next lead downbeat', t => {
+  const { session, source, play, fader, tick } = setup(t);
+  const key = (value: number, ms: number) => {
+    tick(ms);
+    source.accept([{ address: '/djay/turntable2/playback/key', args: [value] }], ms);
+  };
+  key(0, 1150);
+  fader(1200, 0.1);
+  fader(1500, 0.43);
+  play(1600, 1, 3);
+  play(1600, 2, 2);
+  const before = session.snapshot().lighting.crossfade!;
+  assert.equal(before.partnerCamelot, '8B');
+  key(4, 1700);
+  assert.deepEqual(session.snapshot().lighting.crossfade?.partnerColors, before.partnerColors);
+  play(2100, 1, 4);
+  play(2100, 2, 3);
+  tick(2150);
+  const after = session.snapshot().lighting.crossfade!;
+  assert.equal(after.partnerCamelot, '10B');
+  assert.notDeepEqual(after.partnerColors, before.partnerColors);
+});

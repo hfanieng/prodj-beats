@@ -1,3 +1,4 @@
+import { djayKeyLabel } from '../domain/djay-key';
 import { spectrumWindow, type Spectrum } from '../domain/frequency';
 import type { OscIdentity } from '../domain/osc-identification';
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
@@ -18,6 +19,7 @@ interface Deck {
   spectrumKey?: string;
   tempo?: number | null;
   key?: number | null;
+  songKey?: string | null;
   bpm?: number | null;
   duration?: number | null;
   artist?: string | null;
@@ -40,7 +42,7 @@ const signalTimeoutMs = 1500;
 const beatTimeoutMs = 2000;
 const readyToTransfer = (mix: DjayMix, leader: number) =>
   leader === mix.from ? mix.progress >= 0.5 : mix.progress <= 0.4;
-const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm))$/;
+const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm|key))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
 
@@ -283,11 +285,16 @@ export class DjayOscEventSource implements EventSource {
 
   private update(player: number, fields: Map<string, unknown>, ms: number, restored?: RestoredTrack) {
     let deck = this.decks.get(player) ?? {};
+    const oldKey = deck.key;
     const loaded = fields.get('song/loaded');
     const changedTitle = fields.has('song/title') && label(fields.get('song/title')) !== deck.title;
     const changedArtist = fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist;
     const newIdentity = deck.restored && (loaded === 1 || changedTitle || changedArtist);
-    if ((deck.title && changedTitle) || (deck.artist && changedArtist)) deck.album = undefined;
+    if ((deck.title && changedTitle) || (deck.artist && changedArtist)) {
+      deck.album = undefined;
+      deck.songKey = undefined;
+      deck.key = undefined;
+    }
     if (loaded === 0 || newIdentity) {
       this.clearTrack(player, deck, ms);
       deck = { loading: loaded === 0 };
@@ -312,7 +319,6 @@ export class DjayOscEventSource implements EventSource {
     const oldPlaying = deck.playing;
     const previousSection = deck.section;
     const oldTempo = deck.tempo;
-    const oldKey = deck.key;
     if (restored && !deck.loading && !newIdentity) {
       deck.restored = true;
       deck.artist = label(restored.artist);
@@ -355,7 +361,8 @@ export class DjayOscEventSource implements EventSource {
       const key = number(fields.get('playback/key'));
       deck.key = key !== null && Number.isInteger(key) && key >= 0 && key <= 23 ? key : null;
     }
-    const metadata = restored || fields.has('song/artist') || fields.has('song/title') || fields.has('song/album') ||
+    if (fields.has('song/key')) deck.songKey = djayKeyLabel(number(fields.get('song/key')));
+    const metadata = restored || fields.has('song/key') || fields.has('song/artist') || fields.has('song/title') || fields.has('song/album') ||
       fields.has('song/duration') || fields.has('song/bpm');
     if (fields.has('song/artist')) deck.artist = label(fields.get('song/artist'));
     if (fields.has('song/title')) deck.title = label(fields.get('song/title'));
@@ -380,7 +387,7 @@ export class DjayOscEventSource implements EventSource {
     if (newTrack || metadata) {
       this.refreshSpectrum(deck);
       this.publish({ type: 'track', version: 2, ms, payload: { player, source: this.source(player, deck), cues: [],
-        artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
+        keyName: deck.songKey ?? null, artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
         duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
     }
     if (sample) deck.last = sample;

@@ -338,6 +338,20 @@ Replay preserves the original event source identity.
   calculation. Offline OSC candidate matching and rolling grid comparisons
   cannot inject library assets or trigger live output.
 
+### Camelot colors
+
+The OSC adapter maps `song/key` to the v2 track field `keyName` while
+`playback/key` remains a separate numeric position field. The latter takes
+priority. Pro DJ Link uses the player or matched library key. The palette
+order is an explicit bank, a recognized key, then the existing phrase colors.
+
+The design maps Camelot number N to (N − 1) × 30° with base saturation
+88% for A and 72% for B. Accents advance 60° for chorus and drop, otherwise
+30°. Existing mood, phrase and energy adjustments still apply. The leader
+samples the key on beat one and uses the existing two-beat color fade.
+A crossfade samples the partner key on entry and subsequent lead downbeats.
+Warm white remains a separate emitter.
+
 ### OSC crossfade
 
 In automatic mode the adapter samples the fader on master beats. The optional

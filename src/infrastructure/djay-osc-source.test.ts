@@ -1,3 +1,4 @@
+import { phrasePalette } from '../domain/lighting-color';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { observeSession } from '../application/event-source';
@@ -398,4 +399,37 @@ test('only direct complete OSC metadata resolves a bounded position window and c
   assert.ok(window());
   send(source, 1, 180, { 'song/loaded': 0 });
   assert.equal(window(), undefined);
+});
+
+test('OSC uses playback key before song key, falls back on invalid codes and replays the same colors', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(1), session = new ProDjLinkSession(), replay = new ProDjLinkSession();
+  t.after(source.subscribe({ status() {}, error: assert.fail, event(e) {
+    session.applyRaw(e);
+    replay.applyRaw(JSON.parse(JSON.stringify(e)));
+  } }));
+  send(source, 1, 0, { 'song/loaded': 1, 'song/title': 'First', 'song/key': 1, 'playback/key': 4,
+    'playback/playing': 1, 'playback/bpm': 120, 'playback/segment/type': 'Chorus' });
+  beat(source, 1, 100, 1, 4, 1.5);
+  const downbeat = (bar: number) => {
+    const ms = (bar - 2) * 2000 + 600;
+    if (bar > 2) beat(source, 1, ms - 500, bar - 1, 4, (bar - 1) * 2 - 0.5);
+    beat(source, 1, ms, bar, 1, (bar - 1) * 2);
+    t.mock.timers.tick(50);
+    const s = session.snapshot();
+    assert.deepEqual(encodeMonitorUniverse(lightingFrame(s.lighting, ms + 1100)),
+      encodeMonitorUniverse(lightingFrame(replay.snapshot().lighting, ms + 1100)));
+    return s.lighting.spots[0].color;
+  };
+  assert.deepEqual(downbeat(2), phrasePalette('chorus', 0.5, null, null, '10B')[0]);
+  assert.equal(session.snapshot().music.leader?.originalCamelot, '8A');
+  send(source, 1, 650, { 'playback/key': 99 });
+  beat(source, 1, 1100, 2, 2, 2.5);
+  assert.deepEqual(downbeat(3), phrasePalette('chorus', 0.5, null, null, '8A')[0]);
+  send(source, 1, 2700, { 'playback/key': 0 });
+  send(source, 1, 2800, { 'song/title': 'Second' });
+  beat(source, 1, 3100, 3, 2, 4.5);
+  assert.equal(session.snapshot().music.leader?.playbackCamelot, null);
+  assert.equal(session.snapshot().music.leader?.originalCamelot, null);
+  assert.deepEqual(downbeat(4), phrasePalette('chorus')[0]);
 });

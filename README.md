@@ -315,7 +315,15 @@ und den Framezähler. Der Browser erhält den Senderstatus über
 bleibt nur der neueste ausstehende Stand erhalten. Bei Verbindungsverlust
 verbindet sich der Browser automatisch neu.
 
-Bei `default` oder unbekannter Bank nutzen die Phrasen die bisherigen Farbpaare:
+**Harmonic Lighting** verwendet bei fehlender, unbekannter oder `default`-Bank
+die Camelot-Tonart. Jede Nummer entspricht einem Schritt von 30° im Farbkreis.
+1 steht für Rot, 5 für Grün und 9 für Blau. Moll (A) ist stärker gesättigt
+als das zugehörige Dur (B). djay Pro liefert bevorzugt die Wiedergabetonart,
+ersatzweise die Tracktonart. Bei Pro DJ Link zählt die Tonart vom Player
+oder aus der zugeordneten Bibliothek. Das Führungsdeck übernimmt Änderungen
+auf Beat 1 und blendet über zwei Beats. Der Crossfade mischt beide Farbwelten.
+
+Ohne passende Bank und Tonart gelten die bisherigen Farbpaare.
 Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
 Strophe beziehungsweise unbekannte Phrase Grün und Blau. Die Phrase bestimmt die räumliche Verteilung.
 Eine separate, über zwei Sekunden geglättete Waveform-Energie steuert Sättigung
@@ -338,7 +346,7 @@ Diese ProDJ-Beats-Zuordnungen bilden keine originalen rekordbox-Makros nach:
 
 | Bank | Ergänzung zu Phrase, Mood und Energie |
 | --- | --- |
-| `default`, unbekannt oder fehlend | Bisheriges Verhalten unverändert |
+| `default`, unbekannt oder fehlend | Camelot-Farben, sonst Phrasenfarben |
 | `cool` / `warm` | Blau/Cyan/Violett beziehungsweise Amber/Orange/Gold, weiche Übergänge und zurückhaltendere Pulse |
 | `natural` | Grün/Mint/Oliv, reduzierte Sättigung, weichere Übergänge und Pulse |
 | `hot` / `vivid` | Rot/Orange/Magenta beziehungsweise Cyan/Violett/Magenta, weiche Übergänge |
@@ -986,7 +994,16 @@ values and frame count. The browser receives sender updates via SSE at
 `/api/lighting-output/events` at up to 30 Hz. Slow clients retain only the
 latest pending snapshot. The browser reconnects automatically after a disconnect.
 
-For `default` or unknown banks, phrases retain the established color pairs:
+**Harmonic Lighting** uses the Camelot key when the bank is missing, unknown
+or `default`. Each number advances 30° around the color wheel, with red at 1,
+green at 5 and blue at 9. Minor (A) has higher saturation than its relative
+major (B). djay Pro uses the playback key first, then the song key.
+Pro DJ Link uses the player key or the matched library key. The lead deck
+adopts changes on beat one and fades over two beats. Crossfades blend both
+decks’ palettes.
+
+Without a recognized bank or key, the established phrase pairs apply.
+The colors are
 blue and green for intro/outro, yellow and red for chorus,
 red and blue for breaks and green and blue for verses or unknown phrases. The phrase
 determines the spatial distribution. A separate waveform energy
@@ -1008,7 +1025,7 @@ interpretations, not reproductions of original rekordbox lighting macros:
 
 | Bank | Contribution alongside phrase, mood and energy |
 | --- | --- |
-| `default`, unknown or missing | Existing behavior unchanged |
+| `default`, unknown or missing | Camelot colors, otherwise phrase colors |
 | `cool` / `warm` | Blue/cyan/violet or amber/orange/gold, softer fades and pulses |
 | `natural` | Green/mint/olive, reduced saturation, softer fades and pulses |
 | `hot` / `vivid` | Red/orange/magenta or cyan/violet/magenta, retaining smooth fades |

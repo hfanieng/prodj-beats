@@ -1,3 +1,4 @@
+import { normalizeMusicalKey } from './djay-key';
 import type { RGBW } from './light-output';
 
 const rgb = (r: number, g: number, b: number): RGBW => [r / 255, g / 255, b / 255, 0];
@@ -21,16 +22,28 @@ export function lightingBankStyle(bank: string | null | undefined): Readonly<Ban
   return Object.hasOwn(BANK_STYLES, name) ? BANK_STYLES[name]! : BANK_STYLES.default!;
 }
 
+// Adjacent Camelot numbers are one twelfth of a colour wheel apart.
+// Relative minor and major share the hue. Minor is more saturated.
+function harmonicPair(camelot: string | null, peak: boolean): readonly [RGBW, RGBW] | null {
+  const key = camelot && normalizeMusicalKey(camelot);
+  if (!key) return null;
+  const hue = (key.number - 1) * 30;
+  const saturation = key.letter === 'A' ? 0.88 : 0.72;
+  return [hsv(hue, saturation, 1), hsv((hue + (peak ? 60 : 30)) % 360, saturation, 1)];
+}
+
 /** Phrase colors; energy can shift each hue by at most eight degrees. */
-export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null, mood: string | null = null): readonly [RGBW, RGBW] {
+export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null, mood: string | null = null,
+  camelot: string | null = null): readonly [RGBW, RGBW] {
   const style = lightingBankStyle(bank);
   const chorus = phrase?.startsWith('chorus');
   const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
   const breakPhrase = phrase?.startsWith('break');
   // The bank owns the color family; phrases select related accents inside it.
-  // Missing banks retain the established phrase palettes.
+  const harmonic = style.palette ? null : harmonicPair(camelot, !!chorus || phrase === 'drop');
   const pair: readonly [RGBW, RGBW] = style.palette
     ? [style.palette[0], style.palette[chorus || breakPhrase ? 2 : 1]]
+    : harmonic ? harmonic
     : phrase?.startsWith('intro') || phrase?.startsWith('outro')
     ? [rgb(0, 30, 255), rgb(0, 230, 30)]
     : phrase?.startsWith('chorus') ? [rgb(255, 220, 20), rgb(255, 0, 0)]
@@ -38,7 +51,7 @@ export function phrasePalette(phrase: string | null, energy = 0.5, bank: string 
     : [rgb(0, 230, 30), rgb(0, 30, 255)];
   const category = mood?.toLowerCase();
   const moodSaturation = category === 'low' ? 0.85 : category === 'high' ? 1.08 : 1;
-  const phraseSaturation = moodSaturation * (style.palette ? (chorus ? 1 : breakPhrase ? 0.7 : calm ? 0.85 : 0.9) : 1);
+  const phraseSaturation = moodSaturation * (style.palette || harmonic ? (chorus ? 1 : breakPhrase ? 0.7 : calm ? 0.85 : 0.9) : 1);
   const level = Number.isFinite(energy) ? Math.max(0, Math.min(1, energy)) : 0.5;
   if (level === 0.5 && style.saturation === 1 && phraseSaturation === 1) return pair;
   return pair.map(color => adaptColor(color, level, style, phraseSaturation)) as unknown as readonly [RGBW, RGBW];
@@ -49,6 +62,10 @@ function adaptColor([r, g, b]: RGBW, energy: number, style: Readonly<BankStyle>,
   let hue = delta === 0 ? 0 : max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
   hue = ((hue * 60 + (energy - 0.5) * 16) % 360 + 360) % 360;
   const saturation = Math.min(1, (max === 0 ? 0 : delta / max) * style.saturation * phraseSaturation * (1 + (energy - 0.5) * 0.4));
+  return hsv(hue, saturation, max);
+}
+
+function hsv(hue: number, saturation: number, max: number): RGBW {
   const chroma = max * saturation, x = chroma * (1 - Math.abs((hue / 60) % 2 - 1)), offset = max - chroma;
   const sector = Math.floor(hue / 60);
   const values = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][sector]!;

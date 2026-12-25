@@ -200,3 +200,49 @@ test('mood softens or strengthens saturation within the same bank', () => {
   assert.ok(spread('high') > spread('mid'));
   assert.equal(spread('unknown'), spread('mid'));
 });
+
+test('Camelot wraps at twelve, shares hues across relative keys and respects explicit banks', () => {
+  const palette = (key: string, energy = 0.5, bank = 'default') => phrasePalette('chorus', energy, bank, null, key);
+  for (let n = 1; n <= 12; n++) {
+    const minor = palette(n + 'A')[0], major = palette(n + 'B')[0];
+    assert.equal(Math.round(hue(minor)), (n - 1) * 30);
+    assert.equal(Math.round(hue(major)), Math.round(hue(minor)));
+    assert.ok(Math.min(...minor.slice(0, 3)) < Math.min(...major.slice(0, 3)));
+    for (const letter of ['A', 'B']) {
+      const key = n + letter;
+      for (const energy of [0, 1]) {
+        palette(key, energy).forEach((color, i) => {
+          assert.ok(color.every(value => value >= 0 && value <= 1));
+          const delta = Math.abs(hue(color) - hue(palette(key)[i]!));
+          assert.ok(Math.min(delta, 360 - delta) <= 8.00001);
+        });
+      }
+    }
+  }
+  assert.deepEqual(palette('13A'), phrasePalette('chorus'));
+  assert.deepEqual(palette('8A', 0.4, 'cool'), phrasePalette('chorus', 0.4, 'cool'));
+  assert.deepEqual(palette('8A', 0.5, 'unknown'), palette('8A'));
+  assert.deepEqual(palette('Am'), palette('8A'));
+});
+
+test('Pro DJ Link takes the library key on one and fades to a corrected player key over two beats', () => {
+  const session = new ProDjLinkSession(), source = { id: 1, player: 1, slot: 'USB_SLOT' };
+  const emit = (type: string, ms: number, payload: object) =>
+    session.applyRaw({ type, version: 2, ms, payload: { player: 1, ...payload } }).lighting;
+  const beat = (n: number) => emit('beat', 500 * n, { beatWithinBar: (n - 1) % 4 + 1, trackBeat: n, tempo: 120 });
+  emit('track', 0, { source });
+  emit('master', 1, { tempo: 120, bpm: 120, pitchPercent: 0, synced: false, bpmOnlySynced: false, beatWithinBar: 1, handoff: null });
+  emit('structure', 2, { source, bank: 'default', mood: 'mid', library: { keyName: 'Am' },
+    phrases: [{ startBeat: 1, beats: 12, kind: 'chorus' }] });
+  const first = beat(1).spots[0].color;
+  assert.deepEqual(first, phrasePalette('chorus', 0.5, null, null, '8A')[0]);
+  emit('track', 600, { source, keyName: 'D' });
+  assert.deepEqual(beat(2).spots[0].color, first);
+  const scene = beat(5);
+  const next = phrasePalette('chorus', 0.5, null, null, '10B')[0];
+  assert.deepEqual(lightingFrame(scene, 2500).spots[0].color, first);
+  assert.notDeepEqual(lightingFrame(scene, 3000).spots[0].color, first);
+  assert.deepEqual(lightingFrame(scene, 3500).spots[0].color, next);
+  emit('track', 3600, { source: { ...source, id: 2 } });
+  assert.deepEqual(beat(9).spots[0].color, phrasePalette(null)[0]);
+});

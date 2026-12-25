@@ -30,7 +30,7 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 export interface LightingSnapshot {
   dynamics?: MusicalDeck['dynamics'];
   spectrum?: PlayingSpectrum;
-  crossfade?: { partnerSpectrum?: PlayingSpectrum; from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
+  crossfade?: { partnerCamelot?: string | null; partnerSpectrum?: PlayingSpectrum; from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
   beatBrightness?: number;
   sectionCue?: boolean;
   whitePair?: number | null;
@@ -235,7 +235,7 @@ export class LightingPreview {
           }
           this.profile = lightingProfile(music.mood, this.activePhrase, music.bank);
           const palette = phrasePalette(this.activePhrase, energy,
-            music.bank, music.mood);
+            music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot);
           const colors = rigColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
@@ -250,10 +250,15 @@ export class LightingPreview {
         // Only the lead beat samples the partner. Never borrow its transient cue,
         // pulse or white accent. Unknown sections have no invented palette.
         const partner = mix?.partner;
+        // Latch the partner on entry and then only on the leader's downbeat.
+        const partnerCamelot = beat !== 1 && this.crossfade
+          ? this.crossfade.partnerCamelot : partner?.playbackCamelot ?? partner?.originalCamelot;
         this.crossfade = mix && mix.progress >= 0.1 && music.current?.role && partner?.current?.role &&
           partner.beatWithinBar != null && partner.beatAt != null && Math.abs(event.ms - partner.beatAt) < 2000
           ? { from: mix.from, to: mix.from === 1 ? 2 : 1, progress: mix.progress,
-              partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey, musicalEnergy(partner, event.ms).energy ?? 0.5)),
+              partnerCamelot,
+              partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey,
+                musicalEnergy(partner, event.ms).energy ?? 0.5, partner.bank, partner.mood, partnerCamelot)),
               partnerGains: trussTarget(partner.patternKey, null, FRONT_TRUSS) }
           : undefined;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);
