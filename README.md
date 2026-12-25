@@ -636,6 +636,8 @@ bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-os
 Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
 mit Beatgrids und Phrasen der lokalen Bibliothek. Für den privaten Detailbericht
 verwende `npm run --silent osc:compare -- --json`.
+Mit `npm run osc:compare -- --transitions` untersuchst du Überlappungen
+und Crossfades der beiden Automix-Decks.
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdeck
 für Vorschau und Art-Net nutzen.
@@ -1228,6 +1230,8 @@ See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 Run `npm run osc:compare` to compare completed playback intervals with local
 beatgrids and phrases offline. Use `npm run --silent osc:compare -- --json`
 for the private detailed report.
+Use `npm run osc:compare -- --transitions` to inspect overlaps and crossfades
+between the two Automix decks.
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net with automatic tempo source selection or a manual
 deck override.

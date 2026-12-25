@@ -190,6 +190,11 @@ npm run dev
   Versatz und Drift wird nur rechnerisch getestet. Sie verändert weder die
   Aufnahme noch die Lichtsteuerung.
   [Messverfahren und Grenzen](../../src/infrastructure/recordings/README.md#offline-comparison)
+- **Automix:** `npm run osc:compare -- --transitions` untersucht Deck 1 und 2
+  offline. Der Bericht trennt parallele Wiedergabe, Faderbewegung und Pausen.
+  Die Mitte bezeichnet die Reglerstellung 50 %. Sie belegt weder gleiche
+  Lautstärke noch einen Wechsel des Führungsdecks.
+  [Messpunkte und Auswertungsgrenzen](../../src/infrastructure/recordings/README.md#automix-transitions)
 - **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
   `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
   Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben

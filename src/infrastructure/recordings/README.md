@@ -133,6 +133,39 @@ candidate metadata differences, per-passage results and individual transitions.
   indicate later OSC changes. Lead times use receiver time between a matching
   upcoming label during playback and its announcement as current.
 
+### Automix transitions
+
+```sh
+npm run osc:compare -- --transitions
+npm run --silent osc:compare -- --transitions --json
+```
+
+This offline mode reads the private history and streams indexed NDJSON sessions
+up to a fixed file size. It uses no library match, network or lighting output.
+Keep results local. Sessions are independent. Rerun to include later packets.
+
+- A play event on deck 1 or 2 starts an overlap if the other deck is playing.
+  When the initial play event is missing, recent forward position movement
+  within 100 ms is accepted and flagged. Stop or unload on the outgoing deck
+  ends overlap. A 250 ms tail captures late fader updates. Open and interrupted
+  transitions are separate. A stop followed by a start on the opposite deck
+  without an observed overlap is reported as a gap between events.
+- Times use the receiver's monotonic clock in milliseconds. Progress assumes
+  deck 1 on the left and deck 2 on the right. Marks are the first observed
+  crossings of 10, 25, 50, 75 and 90 percent towards the incoming deck.
+  The observed sample span includes any fader tail. The core duration measures
+  10–90 percent only for continuous sweeps. These require endpoints within
+  5 percent of each side, gaps at most 250 ms, steps at most 10 percentage
+  points and at most 2 percentage points of total reverse motion.
+- JSON includes track history IDs where known, track positions, beats, phase,
+  BPM, section labels, channel meters and line faders when available. Position
+  and meter samples expire after 100 ms. Midpoint phase difference is incoming
+  minus outgoing wrapped to half a beat for simultaneous samples. Beat deltas
+  use four beats per bar. Missing observations stay unknown.
+- These are candidate transitions. Manual mixing can produce the same events.
+  A fader position and pre-fader meter cannot establish output loudness,
+  the audible handover or the tempo master.
+
 ### Observed OSC addresses
 
 A separate 12-second capture at rest contained 587 UDP datagrams. Each was an
