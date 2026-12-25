@@ -25,7 +25,7 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
   const style = lightingBankStyle(bank);
   return { stepBeats: Math.max(1, Math.min(8, base * multiplier * style.stepMultiplier)),
     fadeFraction: Math.max(style.minFade, breakPhrase || calm ? 0.85 : verse ? 0.7 : 0.45),
-    pulseStrength: (breakPhrase ? 0.2 : calm ? 0.35 : verse ? 0.55 : 1) * style.pulse };
+    pulseStrength: (breakPhrase ? 0.08 : calm ? 0.25 : verse ? 0.55 : 1) * style.pulse };
 }
 export interface LightingSnapshot {
   dynamics?: MusicalDeck['dynamics'];
@@ -62,6 +62,8 @@ const BACKTRUSS: TrussGains = [0.2, 1];
 const BOTH_TRUSSES: TrussGains = [1, 1];
 
 function trussTarget(phrase: string | null, relativeEnergy: number | null, current: TrussGains): TrussGains {
+  // A drop brings both trusses in together even after an energy-based solo.
+  if (phrase === 'drop') return BOTH_TRUSSES;
   // Retain the last solo inside a dead band to avoid toggling on small fluctuations.
   if (relativeEnergy !== null) {
     if (relativeEnergy <= -0.05) return BACK_ONLY;
@@ -70,7 +72,7 @@ function trussTarget(phrase: string | null, relativeEnergy: number | null, curre
     return relativeEnergy < 0 ? BACK_ONLY : FRONT_TRUSS;
   }
   const kind = phrase?.toLowerCase().replace(/[-_\s]+/g, '');
-  if (kind?.startsWith('chorus') || kind === 'drop') return BOTH_TRUSSES;
+  if (kind?.startsWith('chorus')) return BOTH_TRUSSES;
   if (kind?.startsWith('break') || kind?.startsWith('prechorus') || kind === 'buildup') return BACKTRUSS;
   return FRONT_TRUSS;
 }
@@ -94,12 +96,13 @@ function selectPattern(phrase: string | null, step: number, beat: number): Light
   return (['fan', 'groups', 'all'] as const)[Math.floor(step / 16) % 3]!;
 }
 
-function frontIntensity(pattern: LightingPattern, side: 'left' | 'right', index: number, step: number): number {
+function frontIntensity(pattern: LightingPattern, phrase: string | null, side: 'left' | 'right', index: number, step: number): number {
   if (pattern === 'all') return 1;
   if (pattern === 'wash') return 0.55;
   if (pattern === 'buildup') {
     const distanceFromCenter = side === 'left' ? 3 - index : index;
-    return distanceFromCenter <= step % 4 ? 1 : 0;
+    // Open once, then keep the fan open while the rear chase doubles.
+    return distanceFromCenter <= step ? 0.4 + 0.6 * Math.min(step / 7, 1) : 0;
   }
   if (pattern === 'groups') {
     // Alternate whole banks, then inner/outer pairs in the following bar.
@@ -109,12 +112,26 @@ function frontIntensity(pattern: LightingPattern, side: 'left' | 'right', index:
     return active ? 1 : 0;
   }
   const fan = [0, 1, 2, 3, 2, 1][step % 6]!;
-  return index === (side === 'left' ? fan : 3 - fan) ? 1 : 0;
+  const outro = phrase?.startsWith('outro');
+  const position = outro ? 3 - fan : fan;
+  if (index !== (side === 'left' ? position : 3 - position)) return 0;
+  return outro ? 0.45 : phrase?.startsWith('intro') ? 0.6 : 1;
 }
 
-function backtrussIntensity(pattern: LightingPattern, index: number, step: number): number {
+function backtrussIntensity(pattern: LightingPattern, phrase: string | null, index: number, step: number): number {
   if (pattern === 'wash') return 0.3;
-  return pattern === 'all' || index === step % BACKTRUSS_SPOT_IDS.length ? 0.65 : 0;
+  const inner = index === 1 || index === 2;
+  if (phrase === 'drop') return step % 4 === 0 ? 1 : 0.75;
+  if (phrase?.startsWith('chorus') && pattern === 'groups') {
+    // Answer the front accents with alternating centre and outside pairs.
+    return inner === (step % 4 === 1) ? 0.85 : 0.2;
+  }
+  const chase = step % BACKTRUSS_SPOT_IDS.length;
+  if (pattern === 'buildup' && step >= 4) {
+    return index === chase || index === BACKTRUSS_SPOT_IDS.length - 1 - chase ? 0.85 : 0;
+  }
+  const level = phrase?.startsWith('outro') ? 0.35 : phrase?.startsWith('intro') ? 0.45 : 0.65;
+  return pattern === 'all' || index === chase ? level : 0;
 }
 
 function rigColors(phrase: string | null, palette: readonly [RGBW, RGBW], energy?: number): RGBW[] {
@@ -195,6 +212,7 @@ export class LightingPreview {
       const key = `${beat}:${music.trackBeat}`;
       if (beat === null) {
         this.beat = null;
+        this.effectStep = -1;
         this.crossfade = undefined;
         this.beatKey = null;
         this.beatAt = event.ms;
@@ -262,7 +280,7 @@ export class LightingPreview {
               partnerGains: trussTarget(partner.patternKey, null, FRONT_TRUSS) }
           : undefined;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);
-        if (profileChanged) this.profileOrigin = this.step;
+        if (profileChanged || (this.effectStep < 0 && this.activePhrase !== null)) this.profileOrigin = this.step;
         const effectStep = Math.max(0, Math.floor((this.step - this.profileOrigin) / this.profile.stepBeats));
         if (effectStep !== this.effectStep || profileChanged) {
           this.from = this.effectStep < 0 ? [] : this.state.spots.map(spot => spot.intensity);
@@ -301,7 +319,7 @@ export class LightingPreview {
     const front: ParSpot[] = (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => ({
       id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side,
       color: this.colors[(side === 'left' ? 0 : 4) + index]!,
-      intensity: synced ? frontIntensity(this.pattern, side, index, step) : 0
+      intensity: synced ? frontIntensity(this.pattern, this.activePhrase, side, index, step) : 0
     })));
     return {
       ...(music?.spectrum ? { spectrum: music.spectrum } : {}),
@@ -321,7 +339,7 @@ export class LightingPreview {
       animation: { from: this.from, colorFade: this.colorFade, trussFade: this.trussFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
       spots: [...front, ...BACKTRUSS_SPOT_IDS.map((id, index): ParSpot => ({
         id, side: 'back', color: this.colors[front.length + index]!,
-        intensity: synced ? backtrussIntensity(this.pattern, index, step) : 0
+        intensity: synced ? backtrussIntensity(this.pattern, this.activePhrase, index, step) : 0
       }))]
     };
   }
@@ -370,7 +388,8 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const bands = playingBands(state.spectrum, now);
   const partnerBands = playingBands(state.crossfade?.partnerSpectrum, now);
   const accent = barAccent(state.phrase, state.beatWithinBar);
-  const cueStrength = state.sectionCue ? Math.max(0, 1 - phase * 2) : 0;
+  // Keep the quiet wash and the opening build clear of full-rig flashes.
+  const cueStrength = state.sectionCue && state.pattern !== 'wash' && state.pattern !== 'buildup' ? Math.max(0, 1 - phase * 2) : 0;
   const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
   return { ...state, spots: state.spots.map((target, index) => {
     let intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;

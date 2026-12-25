@@ -20,8 +20,9 @@ function musicalDeck(deck: DeckState, master: MasterEvent | null) {
   const upcoming = phrase ? (next ? describePhrase('rekordbox', next.kind) : null)
     : beat?.upcomingSection ? describePhrase('djay', beat.upcomingSection) : null;
   // Preserve the more specific lighting palette and pattern keys, including numbered verses.
-  const patternKey = current?.source === 'rekordbox' ? current.raw
-    : current?.kind === 'prechorus' || current?.kind === 'buildup' ? current.kind : current?.raw?.toLowerCase() ?? null;
+  const patternKey = current?.role === 'build' ? (current.kind === 'prechorus' ? 'prechorus' : 'buildup')
+    : current?.role === 'release' ? 'break'
+    : current?.source === 'rekordbox' ? current.raw : current?.raw?.toLowerCase() ?? null;
   const waveform = deck.waveform ?? null;
   const liveBpm = deck.liveBpm ?? beat?.tempo ?? null;
   const rate = leader?.tempo && leader.bpm ? leader.tempo / leader.bpm

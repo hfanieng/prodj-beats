@@ -696,18 +696,14 @@ h2 {
 }
 .lighting-projection::before {
   inset: 0;
-  /* The 160° sector is centred on 180° (downward), with feathered edges. */
-  background: conic-gradient(from 100deg at 50% 12%, transparent, var(--spot-color) 20deg 140deg, transparent 160deg);
+  /* Both trusses use a 10° cone centred vertically below the lens. */
+  background: conic-gradient(from 175deg at 50% 12%, transparent, var(--spot-color) 2deg 8deg, transparent 10deg);
   mask-image: radial-gradient(ellipse at 50% 12%, black 12%, rgb(0 0 0 / 65%) 44%, transparent 76%);
 }
 .lighting-projection::after {
-  inset: 66% 8% 4%;
+  inset: 66% 38% 4%;
   background: radial-gradient(ellipse at center, var(--spot-color), transparent 68%);
 }
-.lighting-backtruss .lighting-projection::before {
-  background: conic-gradient(from 175deg at 50% 12%, transparent, var(--spot-color) 2deg 8deg, transparent 10deg);
-}
-.lighting-backtruss .lighting-projection::after { inset-inline: 38%; }
 .lighting-lens {
   display: grid;
   place-items: center;

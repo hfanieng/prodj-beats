@@ -269,14 +269,15 @@ proportional zum 16-Bit-Wert seines Kanals. Feine Striche markieren Zehntel
 des Umfangs. Der übrige Teil bleibt dunkelgrau. Hinter der
 DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle aus,
 bleibt die Mitte schwarz.
-Unter jeder Kennung L1–L4 oder R1–R4 zeigen eine weiche 160°-Lichtfläche
+Unter jeder Kennung L1–L4 oder R1–R4 zeigen ein schmaler 10°-Lichtkegel
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
 Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
 mittig angeordnete 10°-Spots an den DMX-Startadressen 65, 73, 81 und 89.
 In der Automatik entscheidet Beat 1 jedes Takts anhand der über zwei Sekunden
 geglätteten Waveform-Energie. Ab fünf Prozentpunkten über dem Songmittel
 spielt nur die Front Truss, ab fünf Punkten darunter nur die Backtruss.
-Dazwischen bleibt die bisherige Solo-Traverse aktiv. Der Wechsel dauert einen Beat.
+Dazwischen bleibt die bisherige Solo-Traverse aktiv. Im Drop spielen unabhängig
+von dieser Auswahl beide Traversen. Der Wechsel dauert einen Beat.
 Ohne gültige Waveform oder Position führt die Front. Im Break, Pre-Chorus
 und Build-up übernimmt dann die Backtruss mit 20 % Restlicht vorne,
 im Chorus und Drop spielen beide. B1–B4 nutzen ein eigenes Lauflicht mit Grund- und Akzentfarbe
@@ -405,12 +406,12 @@ Geschwindigkeit und Sättigung, die verfügbare Energie auch Farbe und Helligkei
 
 | Phrase | Farbverteilung und Bewegung |
 | --- | --- |
-| Intro / Outro | Gespiegeltes Lauflicht in der Grundfarbe. L2 und R3 leuchten beim Durchlauf sanft warmweiß (35 % vor dem Dimmen). |
+| Intro / Outro | Der gedimmte Fächer startet im Intro außen und im Outro innen. L2 und R3 leuchten beim Durchlauf sanft warmweiß. |
 | Verse | Gespiegelter Farbverlauf mit Gruppenwechseln. L3 und R2 übernehmen Warmweiß abhängig von der Song-Energie (20–50 % vor dem Dimmen). |
 | Bridge | Verlauf von L1 bis R4 mit denselben Warmweiß-Akzenten wie in der Strophe. |
-| Break | Gedimmtes Warmweiß auf allen acht Spots. |
-| Chorus / Drop | Auf Beat 1 und 3 wandert ein kräftiger Warmweiß-Akzent paarweise von innen nach außen. Die Reihenfolge ist L4/R1, L3/R2, L2/R3, L1/R4. Im Chorus wechseln alle Spots und Gruppen, im Drop leuchten alle zusammen. |
-| Buildup | Gespiegelter Verlauf, der sich von der Mitte nach außen aufbaut. |
+| Break | Ruhiges Warmweiß mit schwachem Puls auf beiden Traversen. Auch bei bestätigtem Wechsel entfällt der helle Vollflächenakzent. |
+| Chorus / Drop | Auf Beat 1 und 3 wandert ein Warmweiß-Akzent über L4/R1, L3/R2, L2/R3 und L1/R4. Im Chorus antwortet die aktive Backtruss bei Gruppenwechseln abwechselnd mit dem inneren und äußeren Paar. Im Drop spielen alle zwölf Spots gemeinsam. |
+| Buildup | Die Front öffnet sich in vier Bewegungsschritten von innen nach außen und wird bis Schritt acht heller. Ab Schritt fünf läuft hinten ein zweiter Spot spiegelbildlich mit. Dies gilt auch für Pre-Chorus und Up. |
 | Andere oder fehlende Phrase | Gespiegelter Verlauf. Das Bewegungsmuster wechselt alle vier Takte zwischen Lauflicht, Gruppen und allen Spots. |
 
 Pro Spot sind RGB und Warmweiß gegenseitig ausgeschlossen. Beim Wechsel
@@ -952,14 +953,15 @@ the outside in. Each coloured arc starts at twelve o’clock and grows clockwise
 in proportion to its channel’s 16-bit level. Fine ticks mark tenths of a turn.
 The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
-are off. Below each spot label (L1–L4 or R1–R4), a soft 160° wash and a pool
+are off. Below each spot label (L1–L4 or R1–R4), a narrow 10° cone and a pool
 of light on the floor show the ApeCoin's combined colour and brightness.
 These eight spots form the Front Truss. Below it, the Backtruss shows four
 centred 10° spots at DMX start addresses 65, 73, 81 and 89. In automatic mode,
 beat 1 of each bar compares the two-second smoothed waveform energy with
 the track average. Five percentage points above it selects the Front Truss
 alone, five points below it selects the Backtruss alone. Between thresholds
-the current solo remains active. Crossfades last one beat. Without a valid
+the current solo remains active. A drop overrides the solo and brings both
+trusses in together. Crossfades last one beat. Without a valid
 waveform or position, the front leads by default. Breaks, pre-choruses and
 build-ups then use the back with 20% front light, and choruses and drops
 use both trusses. B1–B4 run their own chase in the
@@ -1082,12 +1084,12 @@ affects colour and brightness.
 
 | Phrase | Colour distribution and movement |
 | --- | --- |
-| Intro / outro | Mirrored chase in the base colour. L2 and R3 use soft warm white (35% before dimming) as the chase passes. |
+| Intro / outro | A dimmed fan starts at the outer edges for intros and in the centre for outros. L2 and R3 use soft warm white as the chase passes. |
 | Verse | Mirrored gradient with group exchanges. L3 and R2 use warm white scaled by song energy (20–50% before dimming). |
 | Bridge | Gradient from L1 to R4 with the same warm white accents as the verse. |
-| Break | Dimmed warm white across all eight spots. |
-| Chorus / drop | Strong warm white accents move outwards on beats one and three, cycling through L4/R1, L3/R2, L2/R3 and L1/R4. The chorus alternates groups and the full rig. The drop lights all spots together. |
-| Buildup | Mirrored gradient spreading from the centre outwards. |
+| Break | Quiet warm white with a gentle pulse and no full-rig cue on entry. |
+| Chorus / drop | Warm white accents move outwards on beats one and three through L4/R1, L3/R2, L2/R3 and L1/R4. During chorus group changes the active rear truss alternates inner and outer pairs. Drops bring all twelve spots together. |
+| Buildup | The front opens from the centre over four movement steps and brightens through step eight. From step five a second spot mirrors the rear chase. Pre-chorus and Up use the same movement. |
 | Other or missing phrase | Mirrored gradient. Movement cycles through chase, groups and the full rig every four bars. |
 
 Each spot uses either RGB or warm white and fades briefly through black

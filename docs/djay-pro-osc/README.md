@@ -79,9 +79,12 @@ Die Front Truss führt standardmäßig. Im Break, Pre-Chorus und Build-up führt
 die Backtruss, und im Chorus und Drop spielen beide Traversen. Die Helligkeit
 beider Traversen wechselt über einen Beat. `upcomingType` allein löst keinen
 Wechsel aus.
-Intro, Outro, Verse, Bridge, Chorus und Break behalten ihre bestehenden
-Zuordnungen. Groove und Instrumental verwenden Gruppen, Buildup öffnet die
-Spots paarweise von innen nach außen, und Drop verwendet alle Spots. Trim und
+Der gedimmte Fächer beginnt im Intro außen, im Outro innen. Im Chorus
+wechseln sich die inneren und äußeren Paare der Backtruss bei den
+Gruppenschritten ab. Groove und Instrumental verwenden Gruppen. Im Buildup
+und Pre-Chorus öffnet sich die Front in vier Schritten und wird über acht
+Schritte heller. Ab dem fünften Schritt läuft hinten ein zweiter Spot
+spiegelbildlich mit. Der Drop nutzt alle zwölf Spots. Trim und
 unbekannte Namen verwenden das Standardprofil. Stem-Akzente bleiben eine mögliche Erweiterung.
 [OSC-Adapter](../../src/infrastructure/djay-osc-source.ts) · [Lichtlogik](../../src/domain/lighting.ts)
 
@@ -94,7 +97,9 @@ unbekannte Namen verwenden das Standardprofil. Stem-Akzente bleiben eine möglic
 Für den **Beat-1-Cue** kündigt `upcomingType` die nächste Szene an. Das
 Signal enthält keinen Startzeitpunkt. Einen einmaligen Übergangsakzent löst erst
 ein Wechsel von `type` innerhalb des vorhandenen ±40-ms-Fensters um Beat 1 aus.
-Der Akzent klingt über einen halben Beat ab. Das Fenster bezieht sich auf
+Der Akzent klingt über einen halben Beat ab. Im Break, Buildup und
+Pre-Chorus bleibt der Vollflächenakzent aus, damit der ruhige Verlauf
+oder der Aufbau erhalten bleibt. Das Fenster bezieht sich auf
 empfangene OSC-Zeitpunkte. Bei einer Bestätigung
 außerhalb des Fensters kann die reguläre Szene am nächsten Taktbeginn folgen.
 Pause, Seek, Trackwechsel und Signalverlust verwerfen eine vorbereitete Szene.

@@ -488,3 +488,63 @@ test('every patched spot keeps RGB and white exclusive through phrase changes an
     if (kind === 'verse-1' || kind === 'bridge') assert.deepEqual([...litWhite].sort(), ['L3', 'R2']);
   }
 });
+
+test('intro and outro start at opposite ends with reduced intensity and the break keeps a quiet wash', () => {
+  for (const kind of ['intro', 'outro', 'down']) {
+    const { session, emit, beat } = setup();
+    structure(emit, kind);
+    beat(1);
+    const state = session.snapshot().lighting;
+    if (kind === 'down') {
+      assert.equal(session.snapshot().music.leader?.current?.raw, 'down');
+      assert.equal(state.pattern, 'wash');
+      assert.ok(state.profile.pulseStrength < 0.1);
+      assert.ok(state.spots.every(spot => spot.color[3] === 1));
+      const at = state.animation.at + 80;
+      assert.deepEqual(lightingFrame({ ...state, sectionCue: true }, at).spots, lightingFrame(state, at).spots);
+    } else {
+      assert.deepEqual(litFront(session), kind === 'intro' ? ['L1', 'R4'] : ['L4', 'R1']);
+      assert.ok(state.spots.every(s => s.intensity <= (kind === 'intro' ? 0.6 : 0.45)));
+    }
+  }
+});
+
+test('the build opens once, grows over eight movement steps and resets after a seek', () => {
+  for (const kind of ['up', 'buildup', 'pre-chorus']) {
+    const { session, emit, beat } = setup();
+    structure(emit, kind);
+    let previous = 0;
+    for (let n = 1; n <= 9; n++) {
+      const scene = beat((n - 1) % 4 + 1, n).lighting;
+      assert.equal(scene.pattern, 'buildup');
+      assert.equal(litFront(session).length, Math.min(8, n * 2));
+      const rear = scene.spots.slice(8).map(s => s.intensity);
+      assert.equal(rear.filter(Boolean).length, n <= 4 ? 1 : 2);
+      if (n > 4) assert.deepEqual(rear, [...rear].reverse());
+      const level = scene.spots[3].intensity;
+      assert.ok(n <= 8 ? level > previous : level === 1);
+      previous = level;
+    }
+    beat(null, null);
+    beat(1, 21);
+    assert.deepEqual(litFront(session), ['L4', 'R1']);
+  }
+});
+
+test('chorus answers front accents with rear pairs and the drop overrides an energy solo', () => {
+  const { emit, beat } = setup();
+  structure(emit, 'chorus');
+  const rear = (n: number) => beat(n).lighting.spots.slice(8).map(s => s.intensity);
+  assert.deepEqual(rear(1), [0.65, 0.65, 0.65, 0.65]);
+  assert.deepEqual(rear(2), [0.2, 0.85, 0.85, 0.2]);
+  rear(3);
+  assert.deepEqual(rear(4), [0.85, 0.2, 0.2, 0.85]);
+  emit('waveformData', { player: 1, source, data: { sampleMs: 50, heights: [...Array(200).fill(31), ...Array(200).fill(0)] } });
+  assert.deepEqual(beat(1, 5).lighting.animation.trussFade?.to, [1, 0]);
+  structure(emit, 'drop');
+  const drop = beat(1, 9).lighting;
+  assert.deepEqual(drop.animation.trussFade?.to, [1, 1]);
+  assert.ok(drop.spots.every(s => s.intensity === 1));
+  assert.ok(decodeMonitorUniverse(encodeMonitorUniverse(lightingFrame(drop, drop.animation.at + 250)))
+    .every(spot => spot.values.some(Boolean)));
+});
