@@ -60,6 +60,37 @@ values under `/song/` are redacted in the file. `Ctrl+C` stops the recorder
 with the dev server. Vite logs a startup error if DigiShow or Protokol already
 holds OSC port `10000`. Protokol can receive Art-Net on port `6454` in parallel.
 
+### Private track history
+
+The existing recorder creates `.local/djay-osc-analysis.sqlite` on startup.
+Restart the shared dev process after installing the recorder change. No second
+listener is required. The database is **unencrypted** and restricted to the
+owner (0600). Keep the entire directory private. The NDJSON continues to redact
+song strings. Its timestamps and byte offsets connect it to the history.
+
+- `sessions` groups observations by continuous sender. A sender change or a
+  recorder restart separates sessions.
+- `tracks` records each observed load, the deck, artist, title, album, duration
+  in milliseconds, latest valid song/playback BPM and key codes. Missing data
+  stays NULL. A cache restoration has `origin='cache'` and no inferred load time.
+- `playback` contains separate intervals for play, stop and resume. Decks can
+  overlap. Times ending in `_ms` use Unix milliseconds except positions,
+  duration and the recorder-relative `first_elapsed_ms`. Byte offsets are
+  zero-based in the original append-only NDJSON. The end offset points to the
+  closing event or end of the observed range. Preserve the file alongside the DB.
+  A recorder close, sender change or partial snapshot (`snapshot-end`) bounds
+  observations without asserting a real player stop. A crash can leave open rows.
+- `library_track_id` refers only to the local library used at capture time.
+  The recorder opens `.local/library.sqlite` or `PRODJ_LIBRARY_PATH` read-only.
+  A candidate needs matching artist and title and a duration within one second.
+  Album and song BPM (within 0.1 BPM) are checked when present on both sides.
+  Incomplete, unavailable, unmatched, conflicting and ambiguous results have
+  no ID. Candidate IDs do not trigger lighting or prove timing alignment.
+
+The recorder saves metadata changes as they arrive. Keep the NDJSON for
+sample-level analysis. A history write failure disables history for that run
+and logs a warning while ordinary OSC recording continues.
+
 ### Observed OSC addresses
 
 A separate 12-second capture at rest contained 587 UDP datagrams. Each was an

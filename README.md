@@ -629,7 +629,9 @@ demselben Mac und die in **Connections** angezeigte LAN-Adresse für Geräte
 im selben Subnetz. Eingehende OSC-Absender erscheinen mit ihrer IP im
 Terminal und in **Connections**. Für Decks und Lighting wird jeweils ein
 djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
-`.local/djay-osc.ndjson` enthält dessen redigierte Daten. Details stehen
+`.local/djay-osc.ndjson` enthält dessen redigierte Daten. Die private
+`.local/djay-osc-analysis.sqlite` speichert Tracknamen, Metadaten und
+Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdeck
@@ -1217,7 +1219,9 @@ on the same Mac, or the LAN address shown in **Connections** for devices on
 the same subnet. Incoming senders appear by IP in the terminal and in
 **Connections**. Decks and Lighting process one selected djay Pro sender.
 Its beats appear in the terminal and redacted data is appended to
-`.local/djay-osc.ndjson`. See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
+`.local/djay-osc.ndjson`. The private `.local/djay-osc-analysis.sqlite` holds
+plain-text track metadata and playback intervals per deck. Keep both local.
+See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net with automatic tempo source selection or a manual
 deck override.

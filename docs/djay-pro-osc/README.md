@@ -181,7 +181,10 @@ npm run dev
   Nach einem Neustart gleicht er die Position mit dem
   lokalen Cache ab. Bei passender Position erscheinen Artist, Titel und
   vorhandene Zusatzwerte wieder. Fehlende Werte bleiben offen, bis djay
-  sie sendet. [Cache und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
+  sie sendet. Zusätzlich führt der Recorder unter `.local/djay-osc-analysis.sqlite`
+  eine private Trackhistorie mit einzelnen Wiedergabeabschnitten je Deck.
+  Die Referenzen auf `library.sqlite` sind vorläufige Kandidaten ohne Einfluss
+  auf die Lichtsteuerung. [Cache, Historie und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
 - **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
   `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
   Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben

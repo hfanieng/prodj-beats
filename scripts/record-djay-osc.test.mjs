@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { openHistory } from './djay-osc-history.mjs';
 import { createSocket } from 'node:dgram';
 import { EventEmitter, once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -317,6 +319,19 @@ test('restores a stopped deck after recorder restart without putting track text 
     .some(message => message.address.endsWith('/song/album') && message.args[0] === '[redacted]'));
   assert.match(rawLog, /\[redacted\]/);
   await second.close();
+  const path = join(root, '.local/djay-osc-analysis.sqlite');
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const history = new DatabaseSync(path, { readOnly: true });
+  try {
+    const rows = history.prepare('SELECT * FROM tracks ORDER BY id').all();
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map(t => t.origin), ['osc', 'cache']);
+    assert.ok(rows.every(t => t.title === 'Saved title' && t.album === 'Saved album' && t.duration_ms === 200000));
+    assert.equal(rows[1].loaded_ms, null);
+    assert.equal(rows[0].end_byte, rows[1].first_byte);
+    assert.equal(rows[1].end_byte, Buffer.byteLength(rawLog));
+    assert.equal(history.prepare('SELECT count(*) n FROM playback').get().n, 0);
+  } finally { history.close(); }
 });
 
 test('waits for the replacement Vite HTTP listener before rebinding OSC', { timeout: 2000 }, async (t) => {
@@ -425,4 +440,55 @@ test('shows track position and estimated tempo on cold start until djay reports 
     '[djay OSC] D1 · Trackdaten — · 23.2 · 70.60 s · ≈100 BPM · Abschnitt Verse · Danach Chorus',
     '[djay OSC] D1 · Trackdaten — · 23.3 · 71.20 s · 99.95 BPM · Abschnitt Verse · Danach Chorus'
   ]);
+});
+
+test('private history separates overlapping decks, pauses, reloads and sender changes', t => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-history-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const db = new DatabaseSync(join(root, 'library.sqlite'));
+  db.exec(`CREATE TABLE v_library_tracks(id,title,artist,album,duration_ms,bpm_x100);
+    INSERT INTO v_library_tracks VALUES (1,'One','Artist','First',123000,12000),
+      (2,'One','Artist','Other',123000,12000),(3,'Two','Artist',NULL,100000,12000)`);
+  db.close();
+  const history = openHistory(root);
+  const check = new DatabaseSync(join(root, 'djay-osc-analysis.sqlite'), { readOnly: true });
+  t.after(() => check.close());
+  let n = 0;
+  function send(player, fields, sender = 'a') {
+    n++;
+    history.observe(player, fields, undefined, sender, 1000 + n, n, 100 * n);
+  }
+  const last = () => check.prepare('SELECT * FROM tracks ORDER BY id DESC LIMIT 1').get();
+  send(1, { 'song/duration': 123.867 });
+  send(1, { 'song/loaded': 1 });
+  send(1, { 'song/title': 'One' });
+  assert.equal(last().match_status, 'incomplete');
+  send(1, { 'song/artist': 'Artist' });
+  assert.equal(last().match_status, 'ambiguous');
+  send(1, { 'song/album': 'First', 'song/bpm': 120.09, 'song/key': 0, key: 4, bpm: 124, time: 0, playing: 1 });
+  assert.equal(last().library_track_id, 1);
+  assert.equal(last().song_key, 0);
+  assert.equal(last().playback_key, 4);
+  send(2, { 'song/title': 'Two', 'song/artist': 'Artist', 'song/duration': 100, 'song/loaded': 1, playing: 1 });
+  assert.equal(last().library_track_id, 3);
+  send(1, { time: 5, playing: 1 });
+  send(1, { playing: 0 });
+  send(1, { playing: 1 });
+  send(1, { 'song/bpm': 0, 'song/duration': 0 });
+  send(1, { 'song/loaded': 0 });
+  send(1, { 'song/loaded': 1, 'song/title': 'One', 'song/artist': 'Artist', 'song/duration': 123 });
+  assert.equal(last().album, null);
+  assert.equal(last().base_bpm, null);
+  send(1, { 'song/album': 'Different' });
+  assert.equal(last().match_status, 'conflict');
+  assert.equal(last().library_track_id, null);
+  send(1, { 'song/title': 'New', 'song/loaded': 1 }, 'b');
+  assert.equal(last().artist, null);
+  history.close(1020, 2000);
+  assert.deepEqual(check.prepare('SELECT end_reason FROM tracks ORDER BY id').all().map(t => t.end_reason),
+    ['unload', 'sender-change', 'sender-change', 'recorder-close']);
+  assert.deepEqual(check.prepare('SELECT track_id,start_byte,end_byte,end_reason FROM playback ORDER BY id')
+    .all().map(row => Object.values(row)), [[1,500,800,'stop'], [2,600,1400,'sender-change'], [1,900,1100,'unload']]);
+  assert.equal(check.prepare('SELECT duration_ms FROM tracks WHERE id=1').get().duration_ms, 123867);
+  assert.equal(check.prepare('PRAGMA foreign_key_check').get(), undefined);
 });
