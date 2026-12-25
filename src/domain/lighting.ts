@@ -2,7 +2,7 @@ import { frequencyGain, playingBands, type PlayingSpectrum } from './frequency';
 import { waveformBrightness, waveformEnergy } from './waveform';
 import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switchesWhite, WARM_WHITE } from './lighting-color';
 import { musicalEnergy, type MusicalDeck, type MusicalMix } from './lighting-music';
-import type { ProDjLinkEvent } from './events';
+import type { DjayMix, ProDjLinkEvent } from './events';
 
 import { BACKTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
 export interface ParSpot extends LightOutput {
@@ -30,7 +30,11 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 export interface LightingSnapshot {
   dynamics?: MusicalDeck['dynamics'];
   spectrum?: PlayingSpectrum;
-  crossfade?: { partnerCamelot?: string | null; partnerSpectrum?: PlayingSpectrum; from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
+  channels?: Pick<DjayMix, 'from' | 'progress' | 'leftFader' | 'rightFader'>;
+  crossfade?: {
+    partnerCamelot?: string | null; partnerSpectrum?: PlayingSpectrum; from: number; to: number;
+    progress: number; partnerColors: RGBW[]; partnerGains: TrussGains;
+  };
   beatBrightness?: number;
   sectionCue?: boolean;
   whitePair?: number | null;
@@ -166,6 +170,7 @@ export class LightingPreview {
   private trussFade: TrussFade | undefined;
   private beatBrightness: number | undefined;
   private sectionCue = false;
+  private channels: LightingSnapshot['channels'];
   private crossfade: LightingSnapshot['crossfade'];
   private state: LightingSnapshot = this.render(null);
 
@@ -176,7 +181,10 @@ export class LightingPreview {
     // Keep the outgoing frame until that beat instead of emitting a dark frame.
     const handoff = mix && this.player === mix.partner.player && this.source === JSON.stringify(mix.partner.source);
     if (handoff && !(event.type === 'beat' && event.payload.player === player)) return;
-    if (!mix) this.crossfade = undefined;
+    if (!mix) {
+      this.channels = undefined;
+      this.crossfade = undefined;
+    }
     if (player !== this.player || source !== this.source) {
       this.player = player;
       this.source = source;
@@ -185,6 +193,7 @@ export class LightingPreview {
       this.beatKey = null;
       this.beat = null;
       this.from = [];
+      this.channels = undefined;
       this.crossfade = undefined;
       this.step = 0;
       this.pattern = 'fan';
@@ -213,6 +222,7 @@ export class LightingPreview {
       if (beat === null) {
         this.beat = null;
         this.effectStep = -1;
+        this.channels = undefined;
         this.crossfade = undefined;
         this.beatKey = null;
         this.beatAt = event.ms;
@@ -267,6 +277,10 @@ export class LightingPreview {
         }
         // Only the lead beat samples the partner. Never borrow its transient cue,
         // pulse or white accent. Unknown sections have no invented palette.
+        // Level information remains useful even when one phrase is unknown.
+        this.channels = mix && (mix.leftFader != null || mix.rightFader != null)
+          ? { from: mix.from, progress: mix.progress, leftFader: mix.leftFader, rightFader: mix.rightFader }
+          : undefined;
         const partner = mix?.partner;
         // Latch the partner on entry and then only on the leader's downbeat.
         const partnerCamelot = beat !== 1 && this.crossfade
@@ -323,6 +337,7 @@ export class LightingPreview {
     })));
     return {
       ...(music?.spectrum ? { spectrum: music.spectrum } : {}),
+      ...(this.channels ? { channels: this.channels } : {}),
       ...(this.crossfade ? { crossfade: this.crossfade } : {}),
       dynamics: music?.dynamics ? { ...music.dynamics } : null,
       beatBrightness: this.beatBrightness,
@@ -362,6 +377,15 @@ function fade(elapsed: number, duration: number): number {
   return t * t * (3 - 2 * t);
 }
 
+// Scale both contributions before normalizing the visual blend. Retain the
+// sum as a dimmer so lowering both channels cannot brighten the scene.
+function channelBlend(amount: number, from: number, to: number) {
+  if (from === to) return { amount, level: from };
+  const incoming = amount * to;
+  const level = (1 - amount) * from + incoming;
+  return { amount: level > 0 ? incoming / level : amount, level };
+}
+
 export function lightingPosition(state: LightingSnapshot, timeMs: number): number | null {
   const track = state.dynamics;
   if (!track) return null;
@@ -386,7 +410,13 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
     ? waveformBrightness(dynamics.waveform, position) * (0.8 + 0.2 * waveformEnergy(dynamics.waveform, position))
     : 1);
   const bands = playingBands(state.spectrum, now);
-  const partnerBands = playingBands(state.crossfade?.partnerSpectrum, now);
+  const mix = state.crossfade;
+  const partnerBands = playingBands(mix?.partnerSpectrum, now);
+  const channels = state.channels;
+  const fromLevel = (channels?.from === 1 ? channels.leftFader : channels?.rightFader) ?? 1;
+  const toLevel = (channels?.from === 1 ? channels.rightFader : channels?.leftFader) ?? 1;
+  const progress = channels?.progress ?? mix?.progress ?? 0;
+  const blend = channelBlend(fade(progress - 0.25, 0.65), fromLevel, toLevel);
   const accent = barAccent(state.phrase, state.beatWithinBar);
   // Keep the quiet wash and the opening build clear of full-rig flashes.
   const cueStrength = state.sectionCue && state.pattern !== 'wash' && state.pattern !== 'buildup' ? Math.max(0, 1 - phase * 2) : 0;
@@ -407,17 +437,17 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
     }
     let gain = back ? backGain : frontGain;
     let spectral = frequencyGain(bands, back, pair, phase);
-    const mix = state.crossfade;
     if (mix) {
       // Interpolate in sweep order even after the clock changes hands. Stagger
       // white/RGB switches so all emitters never cross black at the same time.
       const other = mix.partnerColors[index]!;
       const outgoing = state.player === mix.from;
       const stagger = switchesWhite(color, other) ? pair * 0.04 : 0;
-      const amount = fade(mix.progress - 0.25 - stagger, 0.65 - stagger);
+      const amount = stagger && fromLevel > 0 && toLevel > 0
+        ? channelBlend(fade(mix.progress - 0.25 - stagger, 0.65 - stagger), fromLevel, toLevel).amount
+        : blend.amount;
       color = outgoing ? fadeSpotColor(color, other, amount) : fadeSpotColor(other, color, amount);
-      const blend = fade(mix.progress - 0.25, 0.65);
-      const weight = outgoing ? blend : 1 - blend;
+      const weight = outgoing ? blend.amount : 1 - blend.amount;
       spectral += (frequencyGain(partnerBands, back, pair, phase) - spectral) * weight;
       gain += (mix.partnerGains[back ? 1 : 0] - gain) * weight;
     }
@@ -425,6 +455,6 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }
-    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain * spectral };
+    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain * spectral * blend.level };
   }) };
 }

@@ -660,6 +660,9 @@ Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdec
 für Vorschau und Art-Net nutzen. In der Automatik können Deck 1 und 2
 bei einem erkannten Crossfade Farben und Traversen überblenden und die
 Taktführung auf Beat 1 des eingehenden Decks übergeben.
+Während dieser Übergänge gewichten gemeldete Kanal-Fader die Lichtanteile
+beider Decks. Auch bei unbekannter Phrase lässt sich so die Helligkeit
+dämpfen. Ohne Kanal-Fader-Daten bleibt der bisherige Crossfade erhalten.
 
 Bei eindeutiger Bibliothekszuordnung steuert die Dreibandanalyse aus rekordbox
 die Helligkeit. Bass betont die inneren Frontspots zum Beat, Mitten die
@@ -1276,7 +1279,9 @@ The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed b
 the preview and Art-Net with automatic tempo source selection or a manual
 deck override. In automatic mode a detected sweep between decks 1 and 2
 can blend colors and truss gains and transfer the clock on the incoming
-deck’s first beat of a bar.
+deck’s first beat of a bar. During these transitions, reported channel
+faders weight each deck’s contribution. They can attenuate brightness even
+when a phrase is unknown. Missing values preserve the existing crossfade.
 
 For unique library matches, the rekordbox three-band analysis shapes brightness.
 Bass accents the inner front spots on the beat, mids shape the front wash

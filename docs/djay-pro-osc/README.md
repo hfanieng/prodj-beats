@@ -110,7 +110,7 @@ weitere Grenzinformation anhand der OSC-Referenz nicht zuverlässig unterscheide
 | OSC-Signal | Einsatz für Harmonic Lighting |
 | --- | --- |
 | `playback/key`, `song/key` | Die Wiedergabetonart berücksichtigt Transposition und hat Vorrang vor der Tracktonart. Gültig sind ganzzahlige Codes von 0 bis 23. Das Führungsdeck übernimmt Farbwechsel auf der Eins. Beim Crossfade wird die Tonart des Partners beim Einstieg und danach auf der Eins des Führungsdecks übernommen. |
-| `meter`, `lineFader`, `externalLineFader`, `crossfader` | Den Peak des letzten Beats glätten und begrenzt auf die Helligkeit anwenden. Kanal- und Crossfader können den Beitrag des Decks dämpfen, sobald Zuordnung und Kurve im Setup geprüft sind. Der Meter liegt vor Fader und Limiter. Die Faderpositionen ergeben daher allein weder den Ausgangspegel noch einen Wechsel des Führungsdecks. |
+| `meter`, `lineFader`, `externalLineFader`, `crossfader` | Den Peak des letzten Beats glätten und begrenzt auf die Helligkeit anwenden. Bei automatischen Übergängen gewichten die internen Kanal-Fader die Lichtanteile beider Decks. Externe Fader bleiben unberücksichtigt. Der Meter liegt vor Fader und Limiter. Die Faderpositionen ergeben daher allein weder den Ausgangspegel noch einen Wechsel des Führungsdecks. |
 | Neural Mix `audibleVolume` | Drums steuern die Stärke des Beatpulses, Bass die Akzente auf Beat 1, Harmonic den Farbanteil und Vocals einen dezenten Weißanteil. `audibleVolume` bildet laut Referenz die wirksame Stem-Einstellung ab. Es ist kein separat gemessener Audiopegel jedes Stems. Fehlende Werte lassen die Szene unverändert. |
 | `filter`, EQ, Loop, FX | Als spätere Akzente geeignet, etwa ein engeres Laufmuster während eines aktiven Loops. Effektstatus und Reglerwerte liefern Kontext für DJ-Eingriffe. |
 
@@ -176,6 +176,26 @@ reicht nicht aus. Weitere aktive Beatquellen auf Deck 3 oder 4 sperren die
   einer Pause oder fehlenden aktuellen Daten verfällt der Übergang.
   Die normale Taktwahl bleibt verfügbar. Die Prozentwerte beschreiben
   eine Lichtgestaltung und erlauben keine Aussage über den Ausgangspegel.
+
+**Kanal-Fader im Automix**
+
+Während eines erkannten Crossfades senkt `lineFader` den Lichtanteil des
+jeweiligen Decks proportional zur gemeldeten Stellung. Die Engine übernimmt
+Werte von 0 bis 1 auf dem Führungsbeat. Beim Einstieg berücksichtigt sie
+Meldungen der letzten 1,5 Sekunden. Danach gilt die letzte gültige Stellung
+pro Kanal bis zur nächsten Änderung oder zum Ende des Übergangs. Ohne
+gültigen Wert bleibt der jeweilige Beitrag ungedämpft.
+
+Bei gleichen Crossfade-Anteilen und Kanalstellungen von 25 % und 75 % ergibt
+sich eine Gesamthelligkeit von 50 % der ungedämpften Mischung. Das zweite
+Deck bestimmt dann 75 % der Farbüberblendung. Sind beide Fader geschlossen,
+bleibt die automatische Szene während des Übergangs dunkel. Bei unbekannter
+Phrase wirkt nur die Dämpfung. Bei bekannten Phrasen folgen auch Farben,
+Traversen und Frequenzen der Gewichtung.
+
+Die Taktübergabe richtet sich weiterhin nach Crossfader und Beat. Einzelne
+Kanalbewegungen starten keinen Übergang. Manuelle Deckwahl, Pro DJ Link
+und die manuelle DMX-Steuerung bleiben unverändert.
 
 **Frequenzen und Energie**
 

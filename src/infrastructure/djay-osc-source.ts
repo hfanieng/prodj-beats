@@ -8,7 +8,7 @@ import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
 type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
-type Sample = { bar: number; beat: number; seconds: number; ms: number };
+type Sample = { bar: number; beat: number; seconds: number; ms: number; mix?: DjayMix };
 type Downbeat = { sample: Sample; section: string | null; next: string | null; peak?: number; cueOffset?: number; timer: ReturnType<typeof setTimeout> };
 interface Deck {
   id?: number;
@@ -52,7 +52,7 @@ export class DjayOscEventSource implements EventSource {
   private readonly observers = new Set<EventObserver>();
   private readonly retained = new Map<string, Event>();
   private readonly levels = new Map<number, { db: number; ms: number }>();
-  private readonly lineFaders = new Map<number, number>();
+  private readonly lineFaders = new Map<number, { value: number; ms: number }>();
   private crossfader: number | null = null;
   private mix?: DjayMix;
   private faderAt = -Infinity;
@@ -155,7 +155,6 @@ export class DjayOscEventSource implements EventSource {
     if (!updates.size && crossfader === undefined && !lineFaders.size) return;
     this.expireDecks(ms);
     if (crossfader !== undefined) this.crossfader = crossfader;
-    for (const [player, value] of lineFaders) this.lineFaders.set(player, value);
     this.lastPacket = ms;
     this.setStatus('live');
     const pendingBeats: (() => void)[] = [];
@@ -169,6 +168,7 @@ export class DjayOscEventSource implements EventSource {
         if (player <= 2 && player !== this.autoLeader && this.decks.get(player)?.last?.beat === 1) incomingOne = player;
       }
     }
+    for (const [player, value] of lineFaders) this.lineFaders.set(player, { value, ms });
     // Evaluate the whole bundle before assigning a tempo source to a beat.
     this.updateLeader(ms);
     this.updateMix(ms, crossfader, incomingOne);
@@ -193,15 +193,22 @@ export class DjayOscEventSource implements EventSource {
       this.faderAt = ms;
       const from = this.mix?.from ?? leader;
       const progress = from === 1 ? value : 1 - value;
-      if (this.mix || progress <= 0.25) this.mix = { from, progress, leftId: left.id, rightId: right.id };
+      if (this.mix || progress <= 0.25) this.mix = { ...this.mix, from, progress, leftId: left.id, rightId: right.id };
     }
-    if (!this.mix || !this.hasFreshBeat(1, ms) || !this.hasFreshBeat(2, ms)) return;
+    if (!this.mix) return;
+    // djay sends changes in bursts. Keep each side for this sweep only.
+    const leftFader = this.lineFaders.get(1), rightFader = this.lineFaders.get(2);
+    if (leftFader && ms - leftFader.ms < signalTimeoutMs && leftFader.value !== this.mix.leftFader)
+      this.mix = { ...this.mix, leftFader: leftFader.value };
+    if (rightFader && ms - rightFader.ms < signalTimeoutMs && rightFader.value !== this.mix.rightFader)
+      this.mix = { ...this.mix, rightFader: rightFader.value };
+    if (!this.hasFreshBeat(1, ms) || !this.hasFreshBeat(2, ms)) return;
     // Commit at the observed boundary, before either deck publishes a beat.
     const target = leader === 1 ? 2 : 1;
     const incoming = target === 1 ? left : right;
     if (readyToTransfer(this.mix, leader) && incomingOne === target) {
       this.autoLeader = target;
-      this.publishMaster(target, incoming, ms, 1);
+      this.publishMaster(target, incoming, ms, 1, this.mix);
       // The former leader may have arrived just before the incoming beat.
       // Its event can now update its deck without advancing the lighting clock.
       this.flushPulse?.();
@@ -221,7 +228,7 @@ export class DjayOscEventSource implements EventSource {
       const position = transport?.last;
       const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
       return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,
-        nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player) ?? null,
+        nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player)?.value ?? null,
         ...(transport?.observedSections ? { observedSections: transport.observedSections.map(section => ({ ...section })) } : {}) };
     });
     return {
@@ -291,6 +298,8 @@ export class DjayOscEventSource implements EventSource {
     const changedArtist = fields.has('song/artist') && label(fields.get('song/artist')) !== deck.artist;
     const newIdentity = deck.restored && (loaded === 1 || changedTitle || changedArtist);
     if ((deck.title && changedTitle) || (deck.artist && changedArtist)) {
+      this.lineFaders.delete(player);
+      if (player <= 2) this.mix = undefined;
       deck.album = undefined;
       deck.songKey = undefined;
       deck.key = undefined;
@@ -309,7 +318,7 @@ export class DjayOscEventSource implements EventSource {
     const bar = number(fields.get('playback/bar'));
     const beat = number(fields.get('playback/beat'));
     const seconds = number(fields.get('playback/time'));
-    const sample = bar !== null && Number.isInteger(bar) && bar >= 1 && beat !== null && Number.isInteger(beat) &&
+    const sample: Sample | undefined = bar !== null && Number.isInteger(bar) && bar >= 1 && beat !== null && Number.isInteger(beat) &&
       beat >= 1 && beat <= 4 && seconds !== null && seconds >= 0 ? { bar, beat, seconds, ms } : undefined;
     const before = deck.last;
     const oldPosition = deck.positionSeconds;
@@ -337,6 +346,7 @@ export class DjayOscEventSource implements EventSource {
       deck.section = deck.next = undefined;
     }
     if (seek || deck.playing === false) {
+      if (seek || oldPlaying === true) this.lineFaders.delete(player);
       if (player <= 2) { this.mix = undefined; this.cancelPulse(); }
       this.cancelDownbeat(deck);
       deck.sectionChangedAt = deck.peak = undefined;
@@ -410,6 +420,8 @@ export class DjayOscEventSource implements EventSource {
 
     return () => {
       this.finishDownbeat(player, deck);
+      // Freeze the mix before the section confirmation or handoff delay.
+      sample.mix = this.mix;
       if (sample.beat !== 1) {
         this.beat(player, deck, sample, deck.section ?? null, deck.next ?? null, previousBeatPeakDb);
         return;
@@ -424,6 +436,7 @@ export class DjayOscEventSource implements EventSource {
 
   private clearTrack(player: number, deck: Deck, ms: number) {
     this.cancelDownbeat(deck);
+    this.lineFaders.delete(player);
     if (player <= 2) { this.mix = undefined; this.cancelPulse(); }
     if (!deck.id) return;
     for (const type of ['track', 'position', 'beat']) this.retained.delete(`${type}:${player}`);
@@ -466,9 +479,10 @@ export class DjayOscEventSource implements EventSource {
     return Math.abs(offset) <= cueWindowMs ? offset : undefined;
   }
 
-  private publishMaster(player: number, deck: Deck, ms: number, beat: number) {
+  private publishMaster(player: number, deck: Deck, ms: number, beat: number, mix: DjayMix | undefined) {
     this.publish({ type: 'master', version: 2, ms, payload: { player, beatWithinBar: beat,
-      ...(this.mix && this.hasFreshBeat(1, ms) && this.hasFreshBeat(2, ms) ? { djayMix: this.mix } : {}),
+      ...(mix && this.mix && mix.leftId === this.mix.leftId && mix.rightId === this.mix.rightId &&
+        this.hasFreshBeat(1, ms) && this.hasFreshBeat(2, ms) ? { djayMix: mix } : {}),
       tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
   }
 
@@ -479,7 +493,7 @@ export class DjayOscEventSource implements EventSource {
       this.position(player, deck, ms, sample.seconds);
       const master = this.retained.get('master:0');
       if (player === this.leader && !(master?.type === 'master' && master.ms === ms && master.payload.player === player)) {
-        this.publishMaster(player, deck, ms, sample.beat);
+        this.publishMaster(player, deck, ms, sample.beat, sample.mix);
       }
       this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: sample.beat, trackBeat: null,
         tempo: deck.tempo ?? null, section, upcomingSection,

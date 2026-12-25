@@ -187,3 +187,121 @@ test('crossfade latches the partner key on entry and refreshes it at the next le
   assert.equal(after.partnerCamelot, '10B');
   assert.notDeepEqual(after.partnerColors, before.partnerColors);
 });
+
+function channel(source: DjayOscEventSource, player: number, value: number, ms: number) {
+  source.accept([{ address: '/djay/mixer/turntable' + player + '/lineFader', args: [value] }], ms);
+}
+
+test('line faders weight the two decks in either direction without changing the clock or replay', t => {
+  for (const from of [1, 2]) {
+    const { source, to, session, events, play, fader, tick, pulses } = setup(t, from);
+    const count = pulses.length;
+    fader(1200, 0.1);
+    fader(1400, 0.575);
+    channel(source, from, 0.25, 1410);
+    channel(source, to, 0.75, 1420);
+    assert.equal(pulses.length, count);
+    play(1600, from, 3);
+    play(1600, to, 2);
+    const scene = session.snapshot().lighting;
+    assert.equal(scene.player, from);
+    assert.ok(scene.crossfade);
+    assert.equal(scene.crossfade.progress, 0.575);
+    const weighted = lightingFrame(scene, 1750);
+    const neutral = lightingFrame({ ...scene, channels: undefined }, 1750);
+    // Outer RGB spot, no emitter staggering. At the midpoint the two
+    // contributions are 0.125 and 0.375, so the partner owns 75% of the hue.
+    const a = scene.spots[0].color, b = scene.crossfade.partnerColors[0];
+    assert.notDeepEqual(a, b);
+    weighted.spots[0].color.forEach((v, i) => assert.ok(Math.abs(v - (a[i] * 0.25 + b[i] * 0.75)) < 1e-8));
+    assert.ok(neutral.spots.some(s => s.intensity > 0));
+    weighted.spots.slice(0, 8).forEach((s, i) => assert.ok(Math.abs(s.intensity - neutral.spots[i].intensity / 2) < 1e-8));
+    channel(source, from, 0, 1800);
+    channel(source, to, 0, 1810);
+    assert.deepEqual(session.snapshot().lighting, scene);
+    play(2100, from, 4);
+    play(2100, to, 3);
+    tick(2150);
+    assert.ok(encodeMonitorUniverse(lightingFrame(session.snapshot().lighting, 2250)).every(v => v === 0));
+    channel(source, to, 1, 2300);
+    fader(2450, 0.65);
+    play(2600, to, 4);
+    tick(2660);
+    const after = session.snapshot().lighting;
+    assert.equal(after.player, to);
+    assert.ok(after.crossfade);
+    const frame = lightingFrame(after, 2780);
+    assert.deepEqual(frame.spots[0].color, after.spots[0].color);
+    const replay = new ProDjLinkSession();
+    for (const event of JSON.parse(JSON.stringify(events))) replay.applyRaw(event);
+    assert.deepEqual(encodeMonitorUniverse(lightingFrame(replay.snapshot().lighting, 2780)), encodeMonitorUniverse(frame));
+    t.mock.timers.reset();
+  }
+});
+
+test('sparse fader changes are sampled on the boundary and held only for the active sweep', t => {
+  const { source, session, play, fader, tick } = setup(t);
+  fader(1200, 0.1);
+  channel(source, 1, 0.6, 1250);
+  channel(source, 2, NaN, 1260);
+  channel(source, 2, -1, 1270);
+  channel(source, 2, 1.5, 1280);
+  fader(1350, 0.4);
+  play(1600, 1, 3);
+  play(1600, 2, 2);
+  const mix = () => session.snapshot().lighting.channels;
+  assert.equal(mix()?.leftFader, 0.6);
+  assert.equal(mix()?.rightFader, undefined);
+  play(2100, 1, 4);
+  play(2100, 2, 3);
+  channel(source, 2, 0.3, 2120);
+  tick(2150);
+  assert.equal(mix()?.rightFader, undefined);
+  fader(2400, 0.45);
+  for (let n = 5; n <= 7; n++) {
+    play(100 + n * 500, 1, n);
+    play(100 + n * 500, 2, n - 1);
+  }
+  assert.equal(mix()?.leftFader, 0.6);
+  assert.equal(mix()?.rightFader, 0.3);
+  fader(4000, 0.1);
+  play(4100, 1, 8);
+  play(4100, 2, 7);
+  tick(4150);
+  assert.ok(session.snapshot().lighting.crossfade);
+  assert.equal(mix(), undefined);
+});
+
+test('line faders alone do not enable a crossfade or override manual selection', t => {
+  for (const manual of [true, false]) {
+    const { source, session, play } = setup(t, 1, manual);
+    channel(source, 1, 0, 1200);
+    channel(source, 2, 1, 1210);
+    play(1600, 1, 3);
+    assert.equal(session.snapshot().lighting.crossfade, undefined);
+    assert.equal(source.leader, 1);
+    assert.ok(encodeMonitorUniverse(lightingFrame(session.snapshot().lighting, 1750)).some(Boolean));
+    t.mock.timers.reset();
+  }
+});
+
+test('missing partner phrase permits attenuation without inventing a palette or a second pulse', t => {
+  const { source, session, fader, play } = setup(t);
+  fader(1200, 0.1);
+  channel(source, 1, 0, 1250);
+  fader(1300, 0.575);
+  source.accept(Object.entries({ 'segment/type': 'Unknown', bar: 1, beat: 3, time: 1 })
+    .map(([field, value]) => ({ address: '/djay/turntable2/playback/' + field, args: [value] })), 1550);
+  play(1600, 1, 3);
+  const scene = session.snapshot().lighting;
+  assert.equal(scene.crossfade, undefined);
+  assert.equal(scene.channels?.leftFader, 0);
+  const neutral = lightingFrame({ ...scene, channels: undefined }, 1750);
+  assert.ok(neutral.spots.some(s => s.intensity > 0));
+  lightingFrame(scene, 1750).spots.forEach((s, i) => {
+    assert.deepEqual(s.color, neutral.spots[i].color);
+    assert.ok(Math.abs(s.intensity - neutral.spots[i].intensity / 2) < 1e-8);
+  });
+  source.accept([{ address: '/djay/turntable2/song/loaded', args: [0] }], 1800);
+  assert.equal(session.snapshot().lighting.channels, undefined);
+});

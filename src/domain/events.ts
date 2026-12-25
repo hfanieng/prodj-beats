@@ -65,10 +65,13 @@ export const mixerEventSchema = payloadEnvelopeSchema.extend({
 export type MixerEvent = z.infer<typeof mixerEventSchema>;
 
 // Optional beat-sampled OSC context. The IDs belong to the two adapter tracks.
+const faderLevel = z.number().min(0).max(1);
 const djayMixSchema = z.object({
   from: z.union([z.literal(1), z.literal(2)]),
   leftId: z.number().int().positive(), rightId: z.number().int().positive(),
-  progress: z.number().min(0).max(1)
+  progress: faderLevel,
+  leftFader: faderLevel.optional(),
+  rightFader: faderLevel.optional()
 });
 export type DjayMix = z.infer<typeof djayMixSchema>;
 

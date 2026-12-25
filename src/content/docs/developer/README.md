@@ -361,6 +361,18 @@ the mix when the two playing OSC sources no longer match. The existing
 `lightingFrame` blends palettes and truss gains, staggering RGB/white changes.
 The partner contributes no independent clock or cue.
 
+Optional `djayMix.leftFader` and `rightFader` values describe decks 1 and 2
+regardless of sweep direction. A new sweep accepts observations younger than
+1.5 seconds and retains each value across sparse updates. The adapter captures
+the mix at the beat boundary before the section confirmation delay. Replay
+uses that snapshot. Missing channels default to unity gain.
+
+For the smooth crossfade fraction t, multiply (1 − t) and t by the outgoing
+and incoming channel levels respectively. Their sum attenuates brightness
+even without phrase information. For a known pair of phrases, the normalized
+incoming share also weights the palette, truss gains and frequency response.
+A zero sum leaves the output dark. Channel levels never elect a leader.
+
 The incoming downbeat takes over at or beyond halfway. The return threshold
 is 40%. A nearby outgoing pulse can wait up to the section confirmation window
 to avoid advancing twice. The old frame remains available between the master
