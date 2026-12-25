@@ -146,3 +146,21 @@ test('returning the fader hands back only on a fresh one and unload clears both 
   assert.equal(session.snapshot().music.mix, null);
   assert.equal(session.snapshot().lighting.crossfade, undefined);
 });
+
+test('both decks modulate one shared frame with the truss crossfade weight', t => {
+  const { session, play, fader } = setup(t);
+  fader(1200, 0.1);
+  fader(1500, 0.575);
+  play(1600, 1, 3);
+  play(1600, 2, 2);
+  const scene = session.snapshot().lighting;
+  assert.ok(scene.crossfade);
+  const quiet = { positionMs: 0, startMs: 0, at: 1600, rate: 1, playing: true, levels: Array(10).fill(0) };
+  const full = { ...quiet, levels: Array(10).fill(0xffffff) };
+  const baseline = lightingFrame(scene, 1750);
+  assert.ok(baseline.spots.some(s => s.intensity > 0));
+  for (const [spectrum, partnerSpectrum] of [[quiet, full], [full, quiet]]) {
+    const frame = lightingFrame({ ...scene, spectrum, crossfade: { ...scene.crossfade, partnerSpectrum } }, 1750);
+    frame.spots.forEach((s, i) => assert.ok(Math.abs(s.intensity - baseline.spots[i].intensity * 0.825) < 1e-8));
+  }
+});

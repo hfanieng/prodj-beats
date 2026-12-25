@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { compareBeats, compareSections, type BeatPoint } from '../domain/osc-comparison';
-import { identifyTrack, type LibraryOption, type RecordedTrack } from '../domain/osc-identification';
+import { libraryOptions } from './library/playback';
+import { identifyTrack, type RecordedTrack } from '../domain/osc-identification';
 import { readPassages, type Interval } from './osc-passages';
 
 type Track = RecordedTrack & { track: number; session_id: number; player: number };
@@ -21,8 +22,7 @@ function snapshot(directory: string) {
 }
 
 function assess(db: DatabaseSync, s: Track) {
-  const rows = s.artist && s.title ? db.prepare(`SELECT id,album,bpm_x100,duration_ms,musical_key FROM v_library_tracks
-    WHERE title=? AND artist=? ORDER BY id`).all(s.title, s.artist) as unknown as LibraryOption[] : [];
+  const rows = s.artist && s.title ? libraryOptions(db, s.title, s.artist) : [];
   return { track: s.track, session: s.session_id, deck: s.player, origin: s.origin, match: s.match_status,
     ...identifyTrack(s, rows) };
 }

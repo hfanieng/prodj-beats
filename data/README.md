@@ -344,6 +344,12 @@ erhalten. Ohne vollständigen Fingerabdruck gibt es keine Zuordnung. Beatnummern
 Position und Phrasen stammen weiterhin aus dem Ereignisstrom. Angereicherte
 Aufzeichnungen können private Daten enthalten und gehören nicht in Git.
 
+Das optionale Feld `structure.payload.library.spectrum` enthält die aus PWV7
+abgeleiteten Bandpegel für Pro DJ Link und Replay. Sie ergänzen auch eine
+vorhandene Player-Waveform. Für djay Pro liefert eine separate, nur lesende
+[OSC-Zuordnung](../docs/djay-pro-osc/README.md) ausschließlich kurze Ausschnitte
+der Bandpegel. Sie übernimmt weder Bank noch Phrasen aus der Bibliothek.
+
 **English.** Live and replay share read-only access to the linked
 `.local/library.sqlite` or the file specified by `PRODJ_LIBRARY_PATH`.
 Restart the shared dev process after replacing it. Only a unique active match

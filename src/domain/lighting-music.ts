@@ -1,3 +1,4 @@
+import { bandEnergy, playingBands } from './frequency';
 import { djayKeyLabel, normalizeMusicalKey } from './djay-key';
 import type { LiveSource } from './live-input';
 import type { DeckState } from './deck';
@@ -42,6 +43,9 @@ function musicalDeck(deck: DeckState, master: MasterEvent | null) {
     current, upcoming, patternKey,
     remainingBeats: phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats,
     mood: structure?.mood ?? null, bank: structure?.bank ?? null, bankOrigin: structure?.bankOrigin ?? null,
+    spectrum: deck.spectrumWindow && positionMs != null ? {
+      ...deck.spectrumWindow, positionMs, at: deck.positionUpdatedAt ?? 0, rate, playing: playbackStatus === 'playing'
+    } : undefined,
     waveformOrigin: deck.waveformOrigin ?? null,
     dynamics: waveform && positionMs != null ? {
       waveform, positionMs, at: deck.positionUpdatedAt ?? 0, rate, playing: playbackStatus === 'playing'
@@ -70,7 +74,10 @@ export function lightingMusic(decks: DeckState[], master: MasterEvent | null, on
 
 export function musicalEnergy(deck: MusicalDeck, at: number) {
   const d = deck.dynamics;
-  if (!d) return { energy: null, relative: null };
+  if (!d) {
+    const bands = playingBands(deck.spectrum, at);
+    return { energy: bands ? bandEnergy(bands) : null, relative: null };
+  }
   const position = d.positionMs + (d.playing ? Math.max(0, at - d.at) * d.rate : 0);
   const relative = relativeSongEnergy(d.waveform, position);
   return { energy: relative == null ? null : waveformEnergy(d.waveform, position), relative };

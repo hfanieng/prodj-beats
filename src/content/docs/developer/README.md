@@ -354,6 +354,23 @@ event and the confirmed beat. Fader freshness uses the transport timeout
 (1.5 s). Manual overrides disable automatic blending. Older recordings without
 mix context and Pro DJ Link keep the existing single-leader behavior.
 
+### Frequency and energy
+
+For matched tracks the library reduces PWV7 (mid, high, bass at 150 Hz)
+to 50 ms RMS bins. Each band follows rises by 60% and falls by 20% per bin.
+The nominal reference is 127. Values saturate at 255 after scaling to bytes.
+The optional v2 field `structure.payload.library.spectrum` stores packed
+`0xBBMMHH` values. OSC sends only a window of up to 30 bins in
+`position.payload.spectrumWindow`. The current position and playback rate
+select a bin. Missing or expired windows give unity gain.
+
+The common frame applies 65% base gain, up to 15% for three-band RMS energy
+and up to 20% for the local band. Bass gives way to mids over the first half
+of each beat on the inner front pairs. The outer pairs follow mids and the
+back truss follows highs. The truss fade also blends the two spectral gains.
+Where broadband waveform data is unavailable, band energy can inform palette
+selection. These relative levels do not measure mixer output.
+
 ## Live and replay sources
 
 `EventSource.subscribe(observer)` returns an unsubscribe function. Both

@@ -61,7 +61,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
     configResolved(config) { env = { ...loadEnv(config.mode, config.envDir, ''), ...process.env }; },
     async configureServer(server) {
       const input = liveInputConfig(env);
-      const source = osc = new DjayOscEventSource(input.leader);
+      let library: ReturnType<typeof openPlaybackLibrary> | undefined;
+      const source = osc = new DjayOscEventSource(input.leader, identity => library?.resolveOsc(identity));
       server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
@@ -77,7 +78,6 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
-      let library: ReturnType<typeof openPlaybackLibrary> | undefined;
       let cache: LightingDatabase | undefined;
       try {
         if (existsSync(libraryPath)) library = openPlaybackLibrary(libraryPath);

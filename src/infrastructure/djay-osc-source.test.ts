@@ -368,3 +368,34 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   stop();
   await monitor.close();
 });
+
+test('only direct complete OSC metadata resolves a bounded position window and corrections clear it', t => {
+  let calls = 0;
+  const source = new DjayOscEventSource(1, identity => {
+    calls++;
+    if (identity.album === 'Release') return { sampleMs: 50, levels: Array(500).fill(0xff0000) };
+  });
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  const window = () => session.snapshot().decks[0]?.spectrumWindow;
+  source.accept([{ address: '/djay/turntable1/playback/time', args: [1] }], 10,
+    [{ player: 1, artist: 'Artist', title: 'Title', album: 'Release', duration: 25, baseBpm: 120 }]);
+  assert.equal(calls, 0);
+  send(source, 1, 100, { 'song/loaded': 1, 'song/title': 'Title', 'song/artist': 'Artist',
+    'song/duration': 25, 'song/bpm': 120, 'playback/time': 1, 'playback/playing': 1 });
+  assert.equal(calls, 0);
+  send(source, 1, 110, { 'song/album': 'Release' });
+  assert.equal(window()?.levels.length, 30);
+  assert.equal(window()?.startMs, 1000);
+  send(source, 1, 120, { 'song/album': 'Release' });
+  assert.equal(calls, 1);
+  beat(source, 1, 130, 1, 2, 1);
+  beat(source, 1, 150, 6, 2, 11);
+  assert.equal(window()?.startMs, 11000);
+  send(source, 1, 160, { 'song/album': 'Different' });
+  assert.equal(window(), undefined);
+  send(source, 1, 170, { 'song/album': 'Release' });
+  assert.ok(window());
+  send(source, 1, 180, { 'song/loaded': 0 });
+  assert.equal(window(), undefined);
+});

@@ -5,6 +5,7 @@ export type RecordedTrack = {
   artist: string | null; title: string | null; album: string | null; duration_ms: number | null;
   base_bpm: number | null; song_key: number | null;
 };
+export type OscIdentity = { title: string; artist: string; album: string; duration_ms: number; base_bpm: number };
 export type LibraryOption = {
   id: number; album: string | null; bpm_x100: number | null; duration_ms: number | null; musical_key: string | null;
 };
@@ -16,8 +17,8 @@ const positive = (n: number | null): n is number => n != null && Number.isFinite
 const present = (v: string | null) => !!v?.trim() && v !== '[redacted]';
 
 // Rows must already match the complete title and artist. Never strip version qualifiers.
-export function identifyTrack(s: RecordedTrack, rows: LibraryOption[]) {
-  const oscKey = djayKeyLabel(s.song_key);
+export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOption[]) {
+  const oscKey = djayKeyLabel('song_key' in s ? s.song_key : null);
   const candidates = rows.map(r => {
     const key = normalizeMusicalKey(r.musical_key ?? '');
     const sameKey = key && oscKey ? oscKey === key.number + key.letter : null;
@@ -42,15 +43,20 @@ export function identifyTrack(s: RecordedTrack, rows: LibraryOption[]) {
     return { grade, reasons, selectedId, candidates };
   }
   if (!present(s.title) || !present(s.artist) || !positive(s.duration_ms)) return result('incomplete', ['metadata']);
-  const stored = s.library_track_id;
+  const live = !('match_status' in s);
+  const stored = live ? null : s.library_track_id;
   if (stored != null && !candidates.some(c => c.id === stored)) return result('stale', ['stored-id']);
   if (!candidates.length) return result('unmatched', ['artist-title']);
 
   // A wider exclusion zone protects against near-duplicate edits. It never grants a match.
   const near = candidates.filter(c => c.durationDeltaMs == null || Math.abs(c.durationDeltaMs) <= collisionWindowMs);
-  if (near.length > 1 || s.match_status === 'ambiguous') return result('ambiguous', ['multiple-versions']);
+  if (near.length > 1 || (!live && s.match_status === 'ambiguous')) return result('ambiguous', ['multiple-versions']);
   if (!near.length) return result(stored == null ? 'unmatched' : 'stale', ['duration']);
   const c = near[0];
+  // Live OSC has no historical association. Require both the release and the
+  // original tempo explicitly and never promote a provisional offline match.
+  if (live) return c.eligible && c.sameAlbum === true && c.bpmDelta != null
+    ? result('strict', c.issues, c.id) : result('review', c.issues);
   if (stored != null && stored !== c.id) return result('stale', ['stored-id']);
   if (c.eligible && stored === c.id && s.match_status === 'candidate') return result('strict', c.issues, c.id);
   if (stored != null || s.match_status === 'candidate') return result('stale', ['stored-match', ...c.issues]);

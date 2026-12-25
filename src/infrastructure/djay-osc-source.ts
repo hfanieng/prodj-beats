@@ -1,3 +1,5 @@
+import { spectrumWindow, type Spectrum } from '../domain/frequency';
+import type { OscIdentity } from '../domain/osc-identification';
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { DjayMix, BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
 import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
@@ -12,6 +14,8 @@ interface Deck {
   loading?: boolean;
   playing?: boolean;
   restored?: boolean;
+  spectrum?: Spectrum;
+  spectrumKey?: string;
   tempo?: number | null;
   key?: number | null;
   bpm?: number | null;
@@ -59,7 +63,8 @@ export class DjayOscEventSource implements EventSource {
 
   private autoLeader: number | null = null;
 
-  constructor(private manualLeader: number | null) {}
+  constructor(private manualLeader: number | null,
+    private readonly resolveSpectrum?: (identity: OscIdentity) => Spectrum | undefined) {}
 
   get leader() { return this.manualLeader ?? this.autoLeader; }
   get leaderOverride() { return this.manualLeader; }
@@ -261,6 +266,21 @@ export class DjayOscEventSource implements EventSource {
     this.setStatus('offline');
   }
 
+  private refreshSpectrum(deck: Deck) {
+    if (!this.resolveSpectrum) return;
+    const { artist, title, album, duration, bpm } = deck;
+    const identity = !deck.restored && artist && title && album && duration && bpm
+      ? { artist, title, album, duration_ms: duration, base_bpm: bpm } : undefined;
+    const key = JSON.stringify(identity);
+    if (deck.spectrumKey === key) return;
+    deck.spectrumKey = key;
+    deck.spectrum = undefined;
+    if (identity) {
+      try { deck.spectrum = this.resolveSpectrum(identity); }
+      catch { /* Missing library data must not interrupt OSC reception. */ }
+    }
+  }
+
   private update(player: number, fields: Map<string, unknown>, ms: number, restored?: RestoredTrack) {
     let deck = this.decks.get(player) ?? {};
     const loaded = fields.get('song/loaded');
@@ -356,13 +376,15 @@ export class DjayOscEventSource implements EventSource {
       deck.id = ++this.nextId;
       this.publish({ type: 'device', version: 2, ms, payload: { player, name: 'djay Pro', active: true } });
     }
+    const previousSpectrum = deck.spectrum;
     if (newTrack || metadata) {
+      this.refreshSpectrum(deck);
       this.publish({ type: 'track', version: 2, ms, payload: { player, source: this.source(player, deck), cues: [],
         artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
         duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
     }
     if (sample) deck.last = sample;
-    if (newTrack || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
+    if (newTrack || deck.spectrum !== previousSpectrum || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
         (!sample && deck.positionSeconds !== undefined && Math.floor(deck.positionSeconds) !== Math.floor(oldPosition ?? -1))) {
       this.position(player, deck, ms, deck.positionSeconds);
     }
@@ -403,8 +425,10 @@ export class DjayOscEventSource implements EventSource {
   }
 
   private position(player: number, deck: Deck, ms: number, seconds?: number) {
+    const positionMs = seconds === undefined ? null : Math.round(seconds * 1000);
+    const bands = spectrumWindow(deck.spectrum, positionMs);
     this.publish({ type: 'position', version: 2, ms, payload: { player, source: this.source(player, deck),
-      positionMs: seconds === undefined ? null : Math.round(seconds * 1000),
+      positionMs, ...(bands ? { spectrumWindow: bands } : {}),
       playbackStatus: deck.playing === true ? 'playing' : deck.playing === false ? 'paused' : 'unknown',
       ...(deck.tempo === undefined ? {} : { liveBpm: deck.tempo }),
       ...(deck.key === undefined ? {} : { playbackKey: deck.key }) } });

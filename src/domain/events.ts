@@ -133,12 +133,14 @@ export const trackEventSchema = payloadEnvelopeSchema.extend({
   })
 });
 
+const packedBands = z.number().int().min(0).max(0xffffff);
 export const positionEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('position'),
   payload: z.object({
     player: z.number().int().positive(),
     source: sourceSchema,
     positionMs: z.number().int().nonnegative().nullable(),
+    spectrumWindow: z.object({ startMs: z.number().int().nonnegative().multipleOf(50), levels: z.array(packedBands).min(1).max(30) }).optional(),
     liveBpm: z.number().positive().nullable().optional(),
     playbackKey: z.number().int().min(0).max(23).nullable().optional(),
     playbackStatus: z.enum(['playing', 'paused', 'cued', 'ended', 'stopped', 'unknown']).optional()
@@ -156,6 +158,7 @@ export const libraryAssetsSchema = trackEventSchema.shape.payload.pick({
   album: true, keyName: true, year: true, tempo: true
 }).extend({
   jpg: z.string().max(4 * 1024 * 1024).optional(),
+  spectrum: z.object({ sampleMs: z.literal(50), levels: z.array(packedBands).min(1).max(144000) }).optional(),
   waveform: waveformSchema.optional()
 });
 

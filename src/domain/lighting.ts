@@ -1,3 +1,4 @@
+import { frequencyGain, playingBands, type PlayingSpectrum } from './frequency';
 import { waveformBrightness, waveformEnergy } from './waveform';
 import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switchesWhite, WARM_WHITE } from './lighting-color';
 import { musicalEnergy, type MusicalDeck, type MusicalMix } from './lighting-music';
@@ -28,7 +29,8 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
 }
 export interface LightingSnapshot {
   dynamics?: MusicalDeck['dynamics'];
-  crossfade?: { from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
+  spectrum?: PlayingSpectrum;
+  crossfade?: { partnerSpectrum?: PlayingSpectrum; from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
   beatBrightness?: number;
   sectionCue?: boolean;
   whitePair?: number | null;
@@ -251,7 +253,7 @@ export class LightingPreview {
         this.crossfade = mix && mix.progress >= 0.1 && music.current?.role && partner?.current?.role &&
           partner.beatWithinBar != null && partner.beatAt != null && Math.abs(event.ms - partner.beatAt) < 2000
           ? { from: mix.from, to: mix.from === 1 ? 2 : 1, progress: mix.progress,
-              partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey)),
+              partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey, musicalEnergy(partner, event.ms).energy ?? 0.5)),
               partnerGains: trussTarget(partner.patternKey, null, FRONT_TRUSS) }
           : undefined;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);
@@ -271,6 +273,7 @@ export class LightingPreview {
         this.beatAt = event.ms;
       }
     }
+    if (this.crossfade) this.crossfade.partnerSpectrum = mix?.partner.spectrum;
     this.state = this.render(music);
   }
 
@@ -296,6 +299,7 @@ export class LightingPreview {
       intensity: synced ? frontIntensity(this.pattern, side, index, step) : 0
     })));
     return {
+      ...(music?.spectrum ? { spectrum: music.spectrum } : {}),
       ...(this.crossfade ? { crossfade: this.crossfade } : {}),
       dynamics: music?.dynamics ? { ...music.dynamics } : null,
       beatBrightness: this.beatBrightness,
@@ -358,6 +362,8 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   const dynamicsLevel = state.beatBrightness ?? (dynamics && position !== null
     ? waveformBrightness(dynamics.waveform, position) * (0.8 + 0.2 * waveformEnergy(dynamics.waveform, position))
     : 1);
+  const bands = playingBands(state.spectrum, now);
+  const partnerBands = playingBands(state.crossfade?.partnerSpectrum, now);
   const accent = barAccent(state.phrase, state.beatWithinBar);
   const cueStrength = state.sectionCue ? Math.max(0, 1 - phase * 2) : 0;
   const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
@@ -376,6 +382,7 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
       color = fadeSpotColor(previous, color, blend);
     }
     let gain = back ? backGain : frontGain;
+    let spectral = frequencyGain(bands, back, pair, phase);
     const mix = state.crossfade;
     if (mix) {
       // Interpolate in sweep order even after the clock changes hands. Stagger
@@ -387,12 +394,13 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
       color = outgoing ? fadeSpotColor(color, other, amount) : fadeSpotColor(other, color, amount);
       const blend = fade(mix.progress - 0.25, 0.65);
       const weight = outgoing ? blend : 1 - blend;
+      spectral += (frequencyGain(partnerBands, back, pair, phase) - spectral) * weight;
       gain += (mix.partnerGains[back ? 1 : 0] - gain) * weight;
     }
     if (!back && white && pair === state.whitePair) {
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }
-    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain };
+    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain * spectral };
   }) };
 }

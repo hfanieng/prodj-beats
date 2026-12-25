@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
+import { spectrumFromPwv7 } from '../../domain/frequency';
+import { identifyTrack, type LibraryOption, type OscIdentity } from '../../domain/osc-identification';
 import { samplePeaks } from '../../domain/waveform';
+
+export function libraryOptions(db: DatabaseSync, title: string, artist: string) {
+  return db.prepare(`SELECT id,album,bpm_x100,duration_ms,musical_key FROM v_library_tracks
+    WHERE title=? AND artist=? ORDER BY id`).all(title, artist) as unknown as LibraryOption[];
+}
 
 /** A player/export ID is never a library key. Resolve uniqueness before fetching any blobs. */
 export function openPlaybackLibrary(path: string) {
@@ -22,6 +29,23 @@ export function openPlaybackLibrary(path: string) {
     const wave = db.prepare(`SELECT data FROM waveforms WHERE track_id=? AND type='PWV5'
       AND samples_per_second=150 AND bytes_per_sample=2 AND sample_count BETWEEN 1 AND 1080000`);
 
+    const threeBand = db.prepare(`SELECT data FROM waveforms WHERE track_id=? AND type='PWV7'
+      AND samples_per_second=150 AND bytes_per_sample=3 AND sample_count BETWEEN 1 AND 1080000
+      AND length(data)=sample_count*3`);
+    function spectrum(id: number) {
+      const raw = threeBand.get(id)?.data;
+      return raw instanceof Uint8Array ? spectrumFromPwv7(raw) : undefined;
+    }
+
+    function resolveOsc({ title, artist, album, duration_ms, base_bpm }: OscIdentity) {
+      const identity = { title, artist, album, duration_ms, base_bpm };
+      db.exec('BEGIN');
+      try {
+        const match = identifyTrack(identity, libraryOptions(db, identity.title, identity.artist));
+        return match.grade === 'strict' && match.selectedId != null ? spectrum(match.selectedId) : undefined;
+      } finally { db.exec('ROLLBACK'); }
+    }
+
     function resolve(identity: LightingLookup): LibraryMatch | null {
       if (!identity.title || !identity.artist || !identity.durationMs || !identity.phrases.length) return null;
       const hash = createHash('sha256').update(JSON.stringify(identity.phrases)).digest('hex');
@@ -37,7 +61,7 @@ export function openPlaybackLibrary(path: string) {
         const waveform = raw instanceof Uint8Array
           ? samplePeaks(raw.length / 2, i => (raw[2 * i + 1] >> 2) & 31) : undefined;
         const library = libraryAssetsSchema.parse({
-          album: t.album, keyName: t.musical_key, year: t.release_year,
+          spectrum: spectrum(Number(t.id)), album: t.album, keyName: t.musical_key, year: t.release_year,
           tempo: t.bpm_x100 == null ? null : Number(t.bpm_x100) / 100,
           jpg: image instanceof Uint8Array ? Buffer.from(image).toString('base64') : undefined, waveform
         });
@@ -48,6 +72,6 @@ export function openPlaybackLibrary(path: string) {
         return { library, cachedBank };
       } finally { db.exec('ROLLBACK'); }
     }
-    return { resolve, close: () => db.close() };
+    return { resolve, resolveOsc, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

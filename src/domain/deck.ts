@@ -1,3 +1,4 @@
+import { spectrumWindow, type SpectrumWindow } from './frequency';
 import { prepareWaveform, type WaveformEnvelope } from './waveform';
 import type { WaveformDataEvent, BeatEvent, DeviceEvent, StructureEvent, TrackEvent, ArtEvent, PositionEvent, TrackSource } from './events';
 
@@ -70,6 +71,7 @@ export interface DeckState {
   structure: Structure | null;
   artworkDataUri: string | null;
   waveform?: WaveformEnvelope | null;
+  spectrumWindow?: SpectrumWindow;
   waveformOrigin?: 'player' | 'sqlite';
   positionUpdatedAt?: number;
   positionMs: number | null;
@@ -116,6 +118,8 @@ export class Deck {
       snapshot.track.year ??= this.library.year ?? null;
       if (this.library.jpg) snapshot.artworkDataUri ??= `data:image/jpeg;base64,${this.library.jpg}`;
     }
+    const bands = spectrumWindow(this.library?.spectrum, snapshot.positionMs);
+    if (bands) snapshot.spectrumWindow = bands;
     if (waveform) snapshot.waveformOrigin = 'player';
     else if (this.libraryWaveform) snapshot.waveformOrigin = 'sqlite';
     return { ...snapshot, waveform: waveform ?? this.libraryWaveform ?? null };
@@ -166,10 +170,13 @@ export class Deck {
     if (!source) return;
     const previous = this.state.track;
     const structure = this.state.structure;
+    if (source.slot === 'djay-osc' && (previous?.album !== (event.payload.album ?? null) ||
+        previous?.tempo !== (event.payload.tempo ?? null))) delete this.state.spectrumWindow;
     // Metadata corrections invalidate a cache match even if the export ID is unchanged.
     if (previous?.title !== (event.payload.title ?? null) ||
         previous?.artist !== (event.payload.artist ?? null) || previous?.duration !== (event.payload.duration ?? null)) {
       this.setLibrary();
+      delete this.state.spectrumWindow;
       if (structure?.bankOrigin === 'sqlite') {
         structure.bank = structure.playerBank ?? 'unknown';
         structure.bankOrigin = 'player';
@@ -208,6 +215,9 @@ export class Deck {
 
   updatePosition(event: PositionEvent): void {
     if (!this.accept(event)) return;
+    if (event.payload.spectrumWindow && event.payload.positionMs != null && event.payload.source.slot === 'djay-osc') {
+      this.state.spectrumWindow = event.payload.spectrumWindow;
+    } else delete this.state.spectrumWindow;
     this.state.positionMs = event.payload.positionMs;
     this.state.positionUpdatedAt = event.ms;
     this.state.playbackStatus = event.payload.playbackStatus ?? 'unknown';
@@ -252,6 +262,7 @@ export class Deck {
 
   private clearTrack(): void {
     this.setLibrary();
+    delete this.state.spectrumWindow;
     this.state.waveform = null;
     this.state.positionUpdatedAt = 0;
     this.state.positionMs = null;

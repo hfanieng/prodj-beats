@@ -652,6 +652,11 @@ für Vorschau und Art-Net nutzen. In der Automatik können Deck 1 und 2
 bei einem erkannten Crossfade Farben und Traversen überblenden und die
 Taktführung auf Beat 1 des eingehenden Decks übergeben.
 
+Bei eindeutiger Bibliothekszuordnung steuert die Dreibandanalyse aus rekordbox
+die Helligkeit. Bass betont die inneren Frontspots zum Beat, Mitten die
+Front und Höhen die hintere Traverse. Beim Crossfade fließen die Bänder
+beider Decks ein. Ohne passende Analyse bleibt die bisherige Steuerung aktiv.
+
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
 Für mDNS muss der lokale Hostname in `server.allowedHosts` in `astro.config.mjs`
 freigegeben sein. Die Adresse lautet dann `http://<Hostname>.local:4325/`.
@@ -1253,6 +1258,11 @@ the preview and Art-Net with automatic tempo source selection or a manual
 deck override. In automatic mode a detected sweep between decks 1 and 2
 can blend colors and truss gains and transfer the clock on the incoming
 deck’s first beat of a bar.
+
+For unique library matches, the rekordbox three-band analysis shapes brightness.
+Bass accents the inner front spots on the beat, mids shape the front wash
+and highs shape the back truss. Crossfades blend both decks’ contributions.
+Without a matching analysis the existing lighting behavior stays active.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
 For mDNS, allow the local hostname in `server.allowedHosts` in `astro.config.mjs`

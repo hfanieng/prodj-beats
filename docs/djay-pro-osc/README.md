@@ -173,6 +173,21 @@ reicht nicht aus. Weitere aktive Beatquellen auf Deck 3 oder 4 sperren die
   Die normale Taktwahl bleibt verfügbar. Die Prozentwerte beschreiben
   eine Lichtgestaltung und erlauben keine Aussage über den Ausgangspegel.
 
+**Frequenzen und Energie**
+
+Die Frequenzwerte stammen aus der PWV7-Analyse in der lokalen Bibliothek.
+Der Adapter verlangt direkt empfangene Angaben zu Titel, Künstler und Album
+mit exakter Übereinstimmung. Die Dauer darf höchstens eine Sekunde, das
+Originaltempo höchstens 0,1 BPM abweichen. Eine weitere Version desselben
+Titels und Künstlers mit unbekannter Dauer oder innerhalb von zwei Sekunden
+sperrt die Zuordnung. Wiederhergestellte Metadaten allein reichen nicht aus.
+
+Jede Position kann bis zu 1,5 Sekunden Banddaten enthalten. Bei einem Sprung
+ersetzt die neue Position den Ausschnitt. Die Engine überblendet die Beiträge
+mit derselben Gewichtung wie die Traversen. Fehlende Daten lassen den Beitrag
+des jeweiligen Decks unverändert. Der live gemeldete Peak des letzten Beats
+bleibt für die Pegelsteuerung erhalten.
+
 Entwickler können die serverseitige Art-Net-Automatikquelle und den
 Startwert des Führungsdecks in `.env.local` vorgeben. Die folgenden Werte
 sind ein optionales Profil für den OSC-Pilotbetrieb.
