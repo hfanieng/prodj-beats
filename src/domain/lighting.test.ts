@@ -655,3 +655,25 @@ test('pause freezes a timed tint and a corrected boundary cancels it even for th
   assert.equal(corrected.preparation, undefined);
   assert.equal(corrected.phraseLevel, 1);
 });
+
+test('missing BPM uses consistent real intervals only for the light envelope', () => {
+  const { session, emit } = setup();
+  emit('master', { ...master(), tempo: null, bpm: null });
+  const pulse = (ms: number, trackBeat: number, tempo: number | null = null) =>
+    session.applyRaw({ type: 'beat', version: 2, ms, payload: {
+      player: 1, tempo, beatWithinBar: (trackBeat - 1) % 4 + 1, trackBeat
+    } }).lighting;
+  assert.equal(pulse(100, 3).animation.duration, 500);
+  assert.equal(pulse(890, 4).animation.duration, 500);
+  const scene = pulse(1660, 5);
+  assert.equal(scene.animation.duration, 780);
+  assert.equal(scene.tempo, null);
+  assert.ok(encodeMonitorUniverse(lightingFrame(scene, 2300)).some(Boolean));
+  assert.ok(encodeMonitorUniverse(lightingFrame(scene, 3300)).every(value => value === 0));
+  assert.equal(pulse(3400, 6).animation.duration, 500);
+  assert.equal(pulse(4180, 7).animation.duration, 500);
+  assert.equal(pulse(4960, 12).animation.duration, 500);
+  assert.equal(pulse(5740, 13).animation.duration, 500);
+  assert.equal(pulse(6520, 14, 150).animation.duration, 400);
+  assert.equal(pulse(7300, 15).animation.duration, 500);
+});

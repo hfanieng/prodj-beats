@@ -182,6 +182,7 @@ export class LightingPreview {
   private beat: number | null = null;
   private from: number[] = [];
   private duration = 500;
+  private previousInterval: number | null = null;
   private frozenAt: number | null = null;
   private step = 0;
   private profile = lightingProfile(null, null);
@@ -276,6 +277,19 @@ export class LightingPreview {
         const level = peak === null ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
         this.beatBrightness = level === undefined || this.beatBrightness === undefined ? level : (this.beatBrightness + level) / 2;
         this.sectionCue = false;
+        // Without BPM, use two consistent, consecutive intervals for animation only.
+        // Never advance the sequence or publish an inferred tempo.
+        const tempo = music.beatTempo;
+        const interval = event.ms - this.beatAt;
+        const consecutive = this.beat !== null && beat === this.beat % 4 + 1 &&
+          (music.trackBeat === null || music.trackBeat === this.step + 2);
+        const measured = !tempo && !music.restored && this.frozenAt === null && consecutive &&
+          interval >= 250 && interval <= 1000 ? interval : null;
+        const previous = this.previousInterval;
+        this.previousInterval = measured;
+        this.duration = tempo != null && tempo > 0 ? 60000 / tempo
+          : measured !== null && previous !== null && Math.abs(measured - previous) <= previous * 0.1
+            ? (measured + previous) / 2 : 500;
         this.step = music.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : music.trackBeat - 1;
         const prepared = this.frozenAt === null ? this.preparation : undefined;
         const confirmed = prepared && prepared.target === music.patternKey && !music.restored &&
@@ -284,8 +298,6 @@ export class LightingPreview {
             : music.current?.source === 'rekordbox' && prepared.startBeat === music.trackBeat && prepared.remaining === 1);
         const oldProfile = this.profile;
         const oldPhrase = this.activePhrase;
-        const tempo = music.beatTempo;
-        this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
         let trussChanged = false;
         let energy = 0.5;
         if (beat === 1) {
