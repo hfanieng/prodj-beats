@@ -89,7 +89,6 @@ test('the LAN socket switches from an idle remote djay sender to local deck data
 
 test('one recorder feeds the OSC monitor copy and the Art-Net lighting output', { timeout: 3000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-pilot-'));
-  t.after(() => rmSync(root, { force: true, recursive: true }));
   const mirror = createSocket('udp4');
   const artnet = createSocket('udp4');
   const sender = createSocket('udp4');
@@ -109,6 +108,7 @@ test('one recorder feeds the OSC monitor copy and the Art-Net lighting output', 
   const recorder = await startOscRecorder({ root, port: 0, mirrorPort: mirror.address().port,
     logger: { info() {}, warn: assert.fail, error: assert.fail }, onPacket: (messages) => source.accept(messages, eventTime += 500) });
   t.after(() => recorder.close());
+  t.after(() => rmSync(root, { force: true, recursive: true }));
 
   const deck = '/djay/turntable2/playback';
   for (const [beat, seconds] of [[1, 0], [2, 0.5]]) {
@@ -625,4 +625,81 @@ test('OSC forwarding and redacted recording continue during a private history lo
   const lines = data.split('\n');
   assert.deepEqual(Object.values(playback), [Buffer.byteLength(lines[0]) + 1,
     Buffer.byteLength(lines[0] + lines[1]) + 2, 'stop']);
+});
+
+function movingSample(i) {
+  const ordinal = 3 + Math.floor(i / 5);
+  return { time: 31 + i / 10, bar: Math.floor(ordinal / 4) + 1, beat: ordinal % 4 + 1 };
+}
+
+test('restart during overlap restores both decks from observed motion with and without a cache', async t => {
+  const { db, history } = lockedHistory(t);
+  const cached = { title: 'Cached', artist: 'Example', duration: 200 };
+  for (let i = 0; i <= 10; i++) {
+    history.observe(1, movingSample(i), undefined, 'a', 1000 + i * 100, i * 100, 100 + i * 10);
+    history.observe(2, movingSample(i), i === 0 ? cached : undefined, 'a',
+      1001 + i * 100, 1 + i * 100, 101 + i * 10);
+    if (i === 9) assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 0);
+  }
+  assert.deepEqual(Object.values(db.prepare('SELECT started_ms,first_byte FROM sessions').get()), [1000, 100]);
+  const tracks = () => db.prepare('SELECT player,origin,title,loaded_ms,first_byte FROM tracks ORDER BY player').all().map(Object.values);
+  assert.deepEqual(tracks(), [[1,'osc',null,null,100],[2,'cache','Cached',null,101]]);
+  history.observe(1, { 'song/title': 'Late', playing: 1 }, undefined, 'a', 2100, 1100, 210);
+  history.observe(2, { playing: 0 }, undefined, 'a', 2200, 1200, 220);
+  history.observe(2, { playing: 1 }, undefined, 'a', 2300, 1300, 230);
+  history.observe(1, { 'song/loaded': 0 }, undefined, 'a', 2400, 1400, 240);
+  await history.close(2500, 250);
+  assert.deepEqual(tracks()[0], [1,'osc','Late',null,100]);
+  assert.deepEqual(db.prepare(`SELECT t.player,p.start_origin,p.started_ms,p.start_byte,p.start_position_ms,p.end_reason
+    FROM playback p JOIN tracks t ON p.track_id=t.id ORDER BY p.start_byte`).all().map(Object.values),
+    [[1,'motion',1000,100,31000,'unload'],[2,'motion',1001,101,31000,'stop'],[2,'osc',2300,230,32000,'recorder-close']]);
+});
+
+test('restart ignores stationary cues, seeks, broken beats, stops, gaps and motion outside startup', async t => {
+  const { db, history } = lockedHistory(t);
+  for (const kind of ['cue','seek','reverse','beat','paused','gap','late','static beat','unload']) {
+    for (let i = 0; i <= 12; i++) {
+      const sample = movingSample(i);
+      if (kind === 'cue') sample.time = 31;
+      if (kind === 'seek' && i >= 4) sample.time += 20;
+      if (kind === 'reverse' && i === 4) sample.time -= 1;
+      if (kind === 'beat' && i === 5) sample.bar += 2;
+      if (kind === 'paused' && !i) sample.playing = 0;
+      if (kind === 'static beat') Object.assign(sample, { bar: 2, beat: 1 });
+      if (kind === 'unload' && i === 6) sample['song/loaded'] = 0;
+      const elapsed = i * 100 + (kind === 'late' ? 5100 : kind === 'gap' && i >= 5 ? 500 : 0);
+      history.observe(1, sample, undefined, kind, elapsed, elapsed, i);
+    }
+    assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 0, kind);
+  }
+  await history.close(8000, 100);
+});
+
+test('explicit start without metadata survives a locked commit and late title without duplication', async t => {
+  const { db, history } = lockedHistory(t);
+  db.exec('BEGIN; SELECT * FROM playback');
+  history.observe(1, { playing: 1, time: 4 }, undefined, 'a', 1000, 100, 10);
+  history.observe(1, { 'song/title': 'Late' }, undefined, 'a', 1050, 150, 20);
+  db.exec('COMMIT');
+  t.mock.timers.tick(50);
+  await history.close(1200, 30);
+  assert.deepEqual(db.prepare(`SELECT t.title,p.start_origin,p.start_byte,p.start_position_ms,t.loaded_ms
+    FROM tracks t JOIN playback p ON p.track_id=t.id`).all().map(Object.values), [['Late','osc',10,4000,null]]);
+});
+
+test('upgrading a v1 history preserves old rows and never assigns a retrospectively inferred start', async t => {
+  const { root, db, history } = lockedHistory(t);
+  await history.close(0, 0);
+  db.exec(`ALTER TABLE playback DROP COLUMN start_origin;
+    PRAGMA user_version=1;
+    INSERT INTO sessions(id,sender,started_ms,first_byte) VALUES(1,'a',100,1);
+    INSERT INTO tracks(id,session_id,player,origin,observed_ms,first_byte,first_elapsed_ms,match_status)
+    VALUES(1,1,1,'osc',100,1,0,'incomplete');
+    INSERT INTO playback(track_id,started_ms,start_byte) VALUES(1,200,2)`);
+  const next = openHistory(root);
+  await next.close(300, 3);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.deepEqual(Object.values(db.prepare('SELECT started_ms,start_byte,start_origin,ended_ms FROM playback').get()),
+    [200,2,'legacy',null]);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
 });

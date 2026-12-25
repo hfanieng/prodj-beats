@@ -38,9 +38,15 @@ function openPrivate(directory) {
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (!version && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
       db.exec('BEGIN;' + schema + 'COMMIT');
-    } else if (version !== 1 || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
+    } else if (![1, 2].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
       throw new Error('Unknown history database');
     }
+    // Keep legacy intervals intact. Their start signal cannot be verified retrospectively.
+    if (version < 2) db.exec(`BEGIN;
+      ALTER TABLE playback ADD COLUMN start_origin TEXT NOT NULL DEFAULT 'legacy'
+        CHECK(start_origin IN ('legacy','osc','motion','continuation'));
+      PRAGMA user_version=2;
+      COMMIT;`);
     return db;
   } catch (error) { db.close(); throw error; }
 }
@@ -64,6 +70,39 @@ function candidate(library, track) {
     if (!rows.length) return [null, 'conflict'];
     return rows.length === 1 ? [rows[0].id, 'candidate'] : [null, 'ambiguous'];
   } catch { return [null, 'unavailable']; }
+}
+
+// djay may omit playing=1 for decks already running when the recorder joins.
+// Keep immutable samples so a failed SQLite batch can retry the same evidence.
+function startupMotion(t, u, ms, elapsed, offset) {
+  if (t.span || t.playing !== undefined || elapsed > 5000 || t.motion === null) return;
+  if (!Object.hasOwn(u, 'time')) return;
+  if (!Number.isFinite(u.time) || u.time < 0 || !Number.isInteger(u.bar) || u.bar < 1 ||
+      !Number.isInteger(u.beat) || u.beat < 1 || u.beat > 4) {
+    t.motion = undefined;
+    return;
+  }
+  const sample = { ms, elapsed, offset, position: t.position, index: (u.bar - 1) * 4 + u.beat };
+  const motion = t.motion;
+  if (!motion) {
+    t.motion = { first: sample, last: sample, steps: 0 };
+    return;
+  }
+  const { first, last, steps } = motion;
+  const dt = elapsed - last.elapsed;
+  const advance = sample.position - last.position;
+  const beatStep = sample.index - last.index;
+  if (dt <= 0 || dt > 250 || advance <= 0 || advance > Math.max(100, 2 * dt) ||
+      beatStep < 0 || beatStep > 1) {
+    // A stationary cue, backwards movement or a seek cannot establish a restart.
+    t.motion = null;
+    return;
+  }
+  t.motion = { first, last: sample, steps: steps + 1 };
+  const duration = elapsed - first.elapsed;
+  const distance = sample.position - first.position;
+  if (steps + 1 >= 5 && duration >= 400 && sample.index - first.index >= 2 &&
+      distance >= duration * 0.5 && distance <= duration * 2) return first;
 }
 
 /** One continuous sender per session. Offsets point into the existing redacted NDJSON. */
@@ -129,13 +168,22 @@ function connectHistory(directory, libraryPath) {
     if (key(u['song/key']) !== null) t.songKey = u['song/key'];
     if (key(u.key) !== null) t.playbackKey = u.key;
     if (positive(u.bpm)) t.live = u.bpm;
-    if (!t.id && loaded !== 1 && !restored && !title && !artist) return;
+    // Never carry motion evidence across a newly observed load or identity.
+    if (!t.id && (loaded === 1 || restored || title || artist)) t.motion = undefined;
+    const moving = startupMotion(t, u, ms, elapsed, offset);
+    if (!t.id && loaded !== 1 && !restored && !title && !artist && !moving && t.playing !== 1) return;
     const fresh = !t.id;
     if (fresh) {
-      session ??= db.prepare('INSERT INTO sessions(sender,started_ms,first_byte) VALUES(?,?,?)')
-        .run(address, ms, offset).lastInsertRowid;
+      const first = moving ?? { ms, elapsed, offset };
+      if (!session) {
+        session = db.prepare('INSERT INTO sessions(sender,started_ms,first_byte) VALUES(?,?,?)')
+          .run(address, first.ms, first.offset).lastInsertRowid;
+      } else if (moving) {
+        db.prepare('UPDATE sessions SET started_ms=?,first_byte=? WHERE id=? AND first_byte>?')
+          .run(first.ms, first.offset, session, first.offset);
+      }
       t.id = db.prepare(`INSERT INTO tracks(session_id,player,origin,observed_ms,first_byte,first_elapsed_ms,match_status)
-        VALUES(?,?,?,?,?,?,'incomplete')`).run(session, player, restored ? 'cache' : 'osc', ms, offset, elapsed).lastInsertRowid;
+        VALUES(?,?,?,?,?,?,'incomplete')`).run(session, player, restored ? 'cache' : 'osc', first.ms, first.offset, first.elapsed).lastInsertRowid;
     }
     const firstLoad = loaded === 1 && !t.loaded;
     if (firstLoad) t.loaded = ms;
@@ -146,9 +194,12 @@ function connectHistory(directory, libraryPath) {
         playback_key=?,live_bpm=?,loaded_ms=?,library_track_id=?,match_status=? WHERE id=?`)
         .run(...values.map(v => v ?? null), t.loaded ?? null, ...t.match, t.id);
     }
-    if (t.playing === 1 && !t.span) {
-      t.span = db.prepare('INSERT INTO playback(track_id,started_ms,start_byte,start_position_ms) VALUES(?,?,?,?)')
-        .run(t.id, ms, offset, t.position ?? null).lastInsertRowid;
+    if ((t.playing === 1 || moving) && !t.span) {
+      const start = moving ?? { ms, offset, position: t.position };
+      const origin = moving ? 'motion' : playing ? 'osc' : 'continuation';
+      t.span = db.prepare(`INSERT INTO playback(track_id,started_ms,start_byte,start_position_ms,start_origin)
+        VALUES(?,?,?,?,?)`).run(t.id, start.ms, start.offset, start.position ?? null, origin).lastInsertRowid;
+      t.motion = null;
     } else if (t.playing === 0) stop(t, ms, offset, 'stop');
   }
 

@@ -87,6 +87,21 @@ song strings. Its timestamps and byte offsets connect it to the history.
   Incomplete, unavailable, unmatched, conflicting and ambiguous results have
   no ID. Candidate IDs do not trigger lighting or prove timing alignment.
 
+On first open, schema v2 adds `playback.start_origin` without rewriting prior
+timestamps or offsets. `started_ms`, `start_byte` and `start_position_ms` describe
+the start of the **observed interval**. Only `osc` records an explicit play event.
+For `motion` (already moving at startup), `continuation` (playing across a track
+replacement) and `legacy` (older rows), the actual play trigger is unknown.
+
+During the first five seconds, a deck without a play/stop signal needs at
+least five forward position steps, 400 ms of observations and two consecutive
+beat changes. A stationary cue, seek, backwards movement or gap over 250 ms
+breaks the evidence. The first sample of the confirmed sequence anchors the
+interval. The recorder never extrapolates across a restart. A play event or
+confirmed movement can open a track without metadata. Later OSC fields fill in
+that deck's row until unload or replacement. A cached identity alone never
+starts playback. This recovery only affects private history.
+
 The recorder saves metadata changes as they arrive. Keep the NDJSON for
 sample-level analysis. If opening or writing the history fails, OSC forwarding
 and NDJSON recording continue. The recorder retries automatically after 50 ms,

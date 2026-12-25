@@ -651,6 +651,9 @@ djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
 `.local/djay-osc.ndjson` enthält dessen redigierte Daten. Die private
 `.local/djay-osc-analysis.sqlite` speichert Tracknamen, Metadaten und
 Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten.
+Nach einem Neustart erkennt der Recorder eine bereits laufende Wiedergabe
+an fortlaufender Position und passenden Beatwechseln. Er kennzeichnet den
+beobachteten Beginn und lässt fehlende Trackdaten offen.
 Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
 und versucht automatisch erneut zu schreiben. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
@@ -1285,6 +1288,9 @@ the same subnet. Incoming senders appear by IP in the terminal and in
 Its beats appear in the terminal and redacted data is appended to
 `.local/djay-osc.ndjson`. The private `.local/djay-osc-analysis.sqlite` holds
 plain-text track metadata and playback intervals per deck. Keep both local.
+After a restart, the recorder can recognize ongoing playback from advancing
+positions and consecutive beats. It marks the observed start and leaves
+unknown track details empty.
 During SQLite locks the recorder buffers up to 8,192 deck updates and retries
 automatically.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
