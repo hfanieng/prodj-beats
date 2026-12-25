@@ -650,7 +650,9 @@ Terminal und in **Connections**. Für Decks und Lighting wird jeweils ein
 djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
 `.local/djay-osc.ndjson` enthält dessen redigierte Daten. Die private
 `.local/djay-osc-analysis.sqlite` speichert Tracknamen, Metadaten und
-Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten. Details stehen
+Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten.
+Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
+und versucht automatisch erneut zu schreiben. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
 mit Beatgrids und Phrasen der lokalen Bibliothek. Der Bericht vergleicht die
@@ -1283,6 +1285,8 @@ the same subnet. Incoming senders appear by IP in the terminal and in
 Its beats appear in the terminal and redacted data is appended to
 `.local/djay-osc.ndjson`. The private `.local/djay-osc-analysis.sqlite` holds
 plain-text track metadata and playback intervals per deck. Keep both local.
+During SQLite locks the recorder buffers up to 8,192 deck updates and retries
+automatically.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 Run `npm run osc:compare` to compare completed playback intervals with local
 beatgrids and phrases offline. The report compares fixed and rolling drift

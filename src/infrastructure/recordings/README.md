@@ -88,8 +88,18 @@ song strings. Its timestamps and byte offsets connect it to the history.
   no ID. Candidate IDs do not trigger lighting or prove timing alignment.
 
 The recorder saves metadata changes as they arrive. Keep the NDJSON for
-sample-level analysis. A history write failure disables history for that run
-and logs a warning while ordinary OSC recording continues.
+sample-level analysis. If opening or writing the history fails, OSC forwarding
+and NDJSON recording continue. The recorder retries automatically after 50 ms,
+doubling the delay up to 2 seconds. It keeps up to 8,192 pending deck updates
+in memory and replays them in order in transactions of up to 128 updates,
+preserving original timestamps and byte offsets. No extra listener is needed.
+
+An overflow discards the backlog and marks the first missing observation as
+`history-gap` when writing resumes. A later load or metadata event can start
+a new track. On shutdown the recorder makes up to five additional attempts
+50 ms apart. Pending data can be lost on persistent failure or process exit.
+History diagnostics report the operation, a sanitized error code and retry
+delay. Raw error text, paths, sender addresses and track data are excluded.
 
 ### Offline comparison
 

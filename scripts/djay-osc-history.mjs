@@ -34,7 +34,7 @@ function openPrivate(directory) {
   if (!file.isFile() || file.nlink !== 1 || (file.mode & 0o077)) throw new Error('Unsafe history file');
   const db = new DatabaseSync(path);
   try {
-    db.exec('PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
+    db.exec('PRAGMA busy_timeout=0; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF');
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (!version && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
       db.exec('BEGIN;' + schema + 'COMMIT');
@@ -67,12 +67,12 @@ function candidate(library, track) {
 }
 
 /** One continuous sender per session. Offsets point into the existing redacted NDJSON. */
-export function openHistory(directory, libraryPath = join(directory, 'library.sqlite')) {
+function connectHistory(directory, libraryPath) {
   const db = openPrivate(directory);
   let library, session, sender;
   try { if (existsSync(libraryPath)) library = new DatabaseSync(libraryPath, { readOnly: true }); }
   catch { /* The recorder also works without a library. */ }
-  const decks = new Map();
+  let decks = new Map();
 
   function stop(t, ms, offset, reason) {
     if (!t.span) return;
@@ -153,9 +153,104 @@ export function openHistory(directory, libraryPath = join(directory, 'library.sq
   }
 
   return {
-    observe,
-    close(ms, offset, reason = 'recorder-close') {
-      try { finish(ms, offset, reason); } finally { library?.close(); db.close(); }
+    apply(batch) {
+      // SQLite rollback alone cannot restore generated IDs or the last deck state.
+      const before = new Map([...decks].map(([player, track]) => [player, { ...track }]));
+      const previousSession = session, previousSender = sender;
+      db.exec('BEGIN');
+      try {
+        for (const event of batch) {
+          if (event.reason) finish(event.ms, event.offset, event.reason);
+          else observe(event.player, event.update, event.restored, event.address, event.ms, event.elapsed, event.offset);
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        decks = before;
+        session = previousSession;
+        sender = previousSender;
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    close() {
+      try { library?.close(); } finally { db.close(); }
+    }
+  };
+}
+
+// Never log exception text, SQL, file paths, sender addresses or OSC payloads.
+function diagnostic(error) {
+  const code = error?.errcode;
+  if (Number.isSafeInteger(code)) {
+    const name = ({ 5: 'SQLITE_BUSY', 6: 'SQLITE_LOCKED', 8: 'SQLITE_READONLY',
+      10: 'SQLITE_IOERR', 11: 'SQLITE_CORRUPT', 13: 'SQLITE_FULL', 14: 'SQLITE_CANTOPEN',
+      19: 'SQLITE_CONSTRAINT' })[code & 255] ?? 'SQLITE_ERROR';
+    return name + ' (' + code + ')';
+  }
+  return ['EACCES', 'ENOENT', 'ENOSPC', 'EPERM', 'EROFS'].includes(error?.code) ? error.code : 'HISTORY_ERROR';
+}
+
+const maxPending = 8192;
+const batchSize = 128;
+
+export function openHistory(directory, libraryPath = join(directory, 'library.sqlite'), logger = console) {
+  let connection, timer, failures = 0, closed = false;
+  const pending = [];
+
+  function flush() {
+    timer = undefined;
+    const batch = pending.slice(0, batchSize);
+    try {
+      connection ??= connectHistory(directory, libraryPath);
+      if (batch.length) connection.apply(batch);
+    } catch (error) {
+      const delay = Math.min(2000, 50 * 2 ** Math.min(failures, 6));
+      if (!failures || failures % 30 === 0) {
+        const stage = connection ? 'write' : 'open';
+        logger.warn(`[djay OSC] History ${stage} failed: ${diagnostic(error)}. Retry in ${delay} ms.`);
+      }
+      failures++;
+      if (!closed) timer = setTimeout(flush, delay);
+      return false;
+    }
+    pending.splice(0, batch.length);
+    if (failures) logger.info('[djay OSC] History resumed');
+    failures = 0;
+    if (pending.length && !closed) timer = setTimeout(flush, 0);
+    return true;
+  }
+
+  flush();
+  return {
+    observe(player, update, restored, address, ms, elapsed, offset) {
+      if (closed) return;
+      if (pending.length >= maxPending) {
+        // Never join playback across events that could no longer be retained.
+        const first = pending[0];
+        pending.length = 0;
+        pending.push({ reason: 'history-gap', ms: first.ms, offset: first.offset });
+        logger.warn('[djay OSC] History buffer full. Pending observations lost.');
+      }
+      pending.push({ player, update, restored, address, ms, elapsed, offset });
+      if (!timer) flush();
+    },
+    async close(ms, offset, reason = 'recorder-close') {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      pending.push({ reason, ms, offset });
+      let retries = 0;
+      while (pending.length) {
+        if (flush()) continue;
+        if (++retries > 5) {
+          logger.warn('[djay OSC] History closed with unsaved observations.');
+          pending.length = 0;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      try { connection?.close(); }
+      catch (error) { logger.warn('[djay OSC] History close failed: ' + diagnostic(error)); }
     }
   };
 }

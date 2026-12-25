@@ -492,3 +492,137 @@ test('private history separates overlapping decks, pauses, reloads and sender ch
   assert.equal(check.prepare('SELECT duration_ms FROM tracks WHERE id=1').get().duration_ms, 123867);
   assert.equal(check.prepare('PRAGMA foreign_key_check').get(), undefined);
 });
+
+function lockedHistory(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const root = mkdtempSync(join(tmpdir(), 'prodj-private-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const logs = [];
+  const logger = { warn: line => logs.push(line), info: line => logs.push(line) };
+  const history = openHistory(root, undefined, logger);
+  const db = new DatabaseSync(join(root, 'djay-osc-analysis.sqlite'));
+  t.after(() => db.close());
+  return { root, db, history, logs, logger };
+}
+
+test('reader blocking commit rolls back deck IDs and replays overlapping decks once in byte order', async t => {
+  const { db, history, logs, root } = lockedHistory(t);
+  db.exec('BEGIN; SELECT * FROM tracks');
+  const send = (player, n, update) => history.observe(player, update, undefined, 'private-sender', n, n, n * 100);
+  send(1, 1, { 'song/title': 'private-title', playing: 1, time: 0 });
+  send(2, 2, { 'song/title': 'second', playing: 1 });
+  send(1, 3, { bpm: 128, time: 2 });
+  send(1, 4, { playing: 0 });
+  t.mock.timers.tick(50);
+  assert.equal(db.prepare('SELECT count(*) n FROM tracks').get().n, 0);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /write failed: SQLITE_BUSY/);
+  db.exec('COMMIT');
+  t.mock.timers.tick(100);
+  assert.match(logs[1], /resumed/);
+  assert.ok(logs.every(line => !line.includes(root) && !line.includes('private-')));
+  assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n, 1);
+  assert.deepEqual(db.prepare('SELECT player,first_byte,live_bpm FROM tracks ORDER BY id').all().map(Object.values),
+    [[1, 100, 128], [2, 200, null]]);
+  assert.deepEqual(db.prepare('SELECT start_byte,end_byte,end_position_ms FROM playback ORDER BY id').all().map(Object.values),
+    [[100, 400, 2000], [200, null, null]]);
+  db.exec('BEGIN IMMEDIATE');
+  send(2, 5, { bpm: 125 });
+  db.exec('ROLLBACK');
+  t.mock.timers.tick(50);
+  assert.equal(db.prepare('SELECT live_bpm FROM tracks WHERE player=2').get().live_bpm, 125);
+  await history.close(6, 600);
+  assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 2);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+});
+
+test('exclusive lock at startup recovers without new OSC packets and close cancels delayed retries', async t => {
+  const { db, history, logs, logger, root } = lockedHistory(t);
+  await history.close(0, 0);
+  db.exec('BEGIN EXCLUSIVE');
+  const next = openHistory(root, undefined, logger);
+  next.observe(1, { 'song/loaded': 1, playing: 1 }, undefined, 'a', 100, 1, 10);
+  assert.match(logs[0], /open failed: SQLITE_BUSY/);
+  db.exec('ROLLBACK');
+  t.mock.timers.tick(50);
+  assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 1);
+  db.exec('BEGIN IMMEDIATE');
+  next.observe(1, { playing: 0 }, undefined, 'a', 200, 2, 20);
+  db.exec('ROLLBACK');
+  await next.close(300, 30);
+  const count = logs.length;
+  t.mock.timers.tick(10000);
+  assert.equal(logs.length, count);
+  assert.equal(db.prepare('SELECT end_byte FROM playback').get().end_byte, 20);
+  assert.equal(db.prepare('SELECT close_reason FROM sessions').get().close_reason, 'recorder-close');
+});
+
+test('SQLite diagnostics omit trigger text and retry a failed metadata update atomically', async t => {
+  const { db, history, logs } = lockedHistory(t);
+  db.exec("CREATE TRIGGER reject_update BEFORE UPDATE ON tracks BEGIN SELECT RAISE(ABORT, 'sensitive detail'); END");
+  history.observe(1, { 'song/title': 'sensitive title' }, undefined, 'a', 100, 1, 10);
+  assert.match(logs[0], /SQLITE_CONSTRAINT/);
+  assert.doesNotMatch(logs[0], /sensitive/);
+  assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n, 0);
+  db.exec('DROP TRIGGER reject_update');
+  t.mock.timers.tick(50);
+  assert.equal(db.prepare('SELECT count(*) n FROM tracks').get().n, 1);
+  await history.close(200, 20);
+});
+
+test('buffer overflow marks the gap and never extends a previous playback across lost events', async t => {
+  const { db, history, logs } = lockedHistory(t);
+  const event = (ms, update) => history.observe(1, update, undefined, 'a', ms, ms, ms * 10);
+  event(1, { 'song/title': 'Before', playing: 1 });
+  db.exec('BEGIN IMMEDIATE');
+  event(2, { playing: 0 });
+  for (let i = 3; i <= 8200; i++) event(i, { time: i });
+  event(8201, { 'song/title': 'After', playing: 1 });
+  db.exec('ROLLBACK');
+  t.mock.timers.tick(50);
+  await history.close(8202, 82020);
+  assert.equal(logs.filter(line => line.includes('buffer full')).length, 1);
+  assert.deepEqual(db.prepare('SELECT start_byte,end_byte,end_reason FROM playback ORDER BY id').all().map(Object.values),
+    [[10, 20, 'history-gap'], [82010, 82020, 'recorder-close']]);
+});
+
+test('OSC forwarding and redacted recording continue during a private history lock', { timeout: 5000 }, async t => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-osc-lock-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const mirror = createSocket('udp4'), sender = createSocket('udp4');
+  t.after(() => { mirror.close(); sender.close(); });
+  const bound = once(mirror, 'listening');
+  mirror.bind(0, '127.0.0.1');
+  await bound;
+  const logs = [], events = new EventEmitter();
+  let packets = 0;
+  const recorder = await startOscRecorder({ root, port: 0, mirrorPort: mirror.address().port,
+    onPacket: () => { packets++; },
+    logger: { warn: line => logs.push(line), error: assert.fail,
+      info: line => { if (line.includes('History resumed')) events.emit('resumed'); } } });
+  t.after(() => recorder.close());
+  const db = new DatabaseSync(join(root, '.local', 'djay-osc-analysis.sqlite'));
+  t.after(() => db.close());
+  db.exec('BEGIN EXCLUSIVE');
+  const deck = '/djay/turntable1';
+  for (const packet of [message(deck + '/song/title', ',s', oscString('Synthetic private title')),
+    floatMessage(deck + '/playback/playing', 1), floatMessage(deck + '/playback/playing', 0)]) {
+    const copy = once(mirror, 'message');
+    sender.send(packet, recorder.port, '127.0.0.1');
+    assert.deepEqual((await copy)[0], packet);
+  }
+  assert.equal(packets, 3);
+  assert.match(logs[0], /SQLITE_BUSY/);
+  const data = readFileSync(join(root, '.local', 'djay-osc.ndjson'), 'utf8');
+  assert.doesNotMatch(data, /Synthetic private title/);
+  assert.match(data, /\[redacted\]/);
+  const resumed = once(events, 'resumed');
+  db.exec('ROLLBACK');
+  await resumed;
+  await recorder.close();
+  assert.equal(db.prepare('SELECT title FROM tracks').get().title, 'Synthetic private title');
+  const playback = db.prepare('SELECT start_byte,end_byte,end_reason FROM playback').get();
+  const lines = data.split('\n');
+  assert.deepEqual(Object.values(playback), [Buffer.byteLength(lines[0]) + 1,
+    Buffer.byteLength(lines[0] + lines[1]) + 2, 'stop']);
+});

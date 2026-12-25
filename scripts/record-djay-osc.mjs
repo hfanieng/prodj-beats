@@ -345,14 +345,6 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
   let history;
   let offset = 0;
 
-  // A private history failure must not stop OSC reception or the redacted recording.
-  function closeHistory(reason) {
-    const current = history;
-    history = undefined;
-    try { current?.close(Date.now(), offset, reason); }
-    catch { logger.warn('[djay OSC] History close failed'); }
-  }
-
   let savedCacheText;
   let cacheTimer;
   let warned = false;
@@ -376,8 +368,8 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
   function close() {
     onListening?.(false);
     clearInterval(cacheTimer);
-    stopping ??= new Promise((done) => socket.close(done)).then(() => {
-      closeHistory('recorder-close');
+    stopping ??= new Promise((done) => socket.close(done)).then(async () => {
+      await history?.close(Date.now(), offset);
       if (file !== undefined) closeSync(file);
       beats?.close();
       saveTrackCache();
@@ -395,8 +387,7 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
     beats = createBeatLogger(logger, cache.tracks);
     file = openSync(output, 'a', 0o600);
     offset = fstatSync(file).size;
-    try { history = openHistory(directory, resolve(root, process.env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite')); }
-    catch { logger.warn('[djay OSC] Private track history unavailable'); }
+    history = openHistory(directory, resolve(root, process.env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite'), logger);
     cacheTimer = setInterval(saveTrackCache, trackCacheSaveIntervalMs);
     cacheTimer.unref();
   } catch (error) {
@@ -455,16 +446,10 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
       const firstByte = offset;
       offset += writeSync(file, `${JSON.stringify({ receivedAt, elapsedMs, sender: remote.address, messages: recordedMessages })}\n`);
       const restoredTracks = beats.observe(djay, elapsedMs, wallTime, (updates, restored) => {
-        if (!history) return;
-        try {
-          for (const [deck, update] of updates) {
-            const player = Number(deck);
-            history.observe(player, update, restored?.find(t => t.player === player),
-              remote.address, wallTime, elapsedMs, firstByte);
-          }
-        } catch {
-          closeHistory('write-error');
-          logger.warn('[djay OSC] History disabled after a write error');
+        for (const [deck, update] of updates) {
+          const player = Number(deck);
+          history.observe(player, update, restored?.find(t => t.player === player),
+            remote.address, wallTime, elapsedMs, firstByte);
         }
       });
       onPacket?.(djay, wallTime, restoredTracks);
