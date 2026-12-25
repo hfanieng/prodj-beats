@@ -1,9 +1,10 @@
+import { phraseTimeline, type PhraseRange, type Section } from './phrase-model';
+export type { PhraseRange, Section } from './phrase-model';
+
 export type BeatPoint = { ms: number; barBeat: number };
-export type Section = { ms: number; kind: string | null; leadMs?: number };
 export type Passage = {
   start: number; end: number; beats: BeatPoint[]; sections: Section[]; phaseSamples: number;
 };
-export type PhraseRange = { start: number; end: number; kind: string };
 
 const round = (n: number) => Math.round(n * 100) / 100;
 function median(values: number[]) {
@@ -20,6 +21,45 @@ function absoluteStats(errors: number[]) {
 
 function period(beats: BeatPoint[]) {
   return median(beats.slice(1).map((b, i) => b.ms - beats[i].ms));
+}
+
+type BeatPair = { x: number; y: number; oscOne: boolean; rbOne: boolean };
+const windowPairs = 16;
+
+// Robust local line (Theil–Sen). The target's observed offset is deliberately
+// unavailable here. One late OSC packet should not pull the next beats with it.
+function predictOffset(history: BeatPair[], targetMs: number) {
+  const slopes: number[] = [];
+  for (const [i, p] of history.entries()) {
+    for (let j = 0; j < i; j++) {
+      const q = history[j];
+      slopes.push((p.y - q.y) / (p.x - q.x));
+    }
+  }
+  const slope = median(slopes);
+  const offset = median(history.map(p => p.y + slope * (targetMs - p.x)));
+  return { slope, offset };
+}
+
+function rollingTest(pairs: BeatPair[], start: number) {
+  const errors: number[] = [], downbeats: number[] = [];
+  let lastPrediction = 0, lastSlope = 0, largeErrors = 0;
+  for (let i = start; i < pairs.length; i++) {
+    const p = pairs[i];
+    const history = pairs.slice(Math.max(0, i - windowPairs), i);
+    const { slope, offset } = predictOffset(history, p.x);
+    const error = p.y - offset;
+    errors.push(error);
+    if (p.oscOne && p.rbOne) downbeats.push(error);
+    if (Math.abs(error) >= (p.x - pairs[i - 1].x) / 2) largeErrors++;
+    lastPrediction = offset;
+    lastSlope = slope;
+  }
+  return {
+    ...absoluteStats(errors)!, windowPairs, within40Ms: errors.filter(e => Math.abs(e) <= 40).length,
+    halfIntervalExceeded: largeErrors, pairedDownbeats: absoluteStats(downbeats),
+    lastPredictedOffsetMs: round(lastPrediction), lastDriftMsPerMinute: round(lastSlope * 60000)
+  };
 }
 
 // Establish the phase once. Repeating nearest-neighbour searches would hide drift by slipping a beat.
@@ -65,16 +105,12 @@ export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
   const test = pairs.slice(n);
   return { ...info, status: 'ok', calibrationPairs: n, offsetAtAnchorMs: round(intercept),
     driftMsPerMinute: round(slope * 60000), uncorrectedTest: absoluteStats(test.map(p => p.y)),
-    correctedTest: absoluteStats(test.map(p => p.y - intercept - slope * p.x)) };
-}
-
-function category(kind: string) {
-  return kind.toLowerCase().replace(/[-_ ]/g, '').replace(/^(verse|intro|chorus|outro)\d+[a-z]?$/, '$1');
+    correctedTest: absoluteStats(test.map(p => p.y - intercept - slope * p.x)),
+    rollingTest: rollingTest(pairs, n) };
 }
 
 // Compare on the original track timeline. Never move a section boundary to improve its score.
-export function compareSections(p: Passage, phrases: PhraseRange[]) {
-  let known = 0, same = 0;
+export function compareSections(p: Passage, phrases: PhraseRange[], allowLibraryFallback = false) {
   const relevant = phrases.filter(r => r.end > p.start && r.start < p.end);
   const boundaries = relevant.filter(r => r.start > p.start);
   const changes = p.sections.filter(s => s.kind && s.ms > p.start && s.ms < p.end);
@@ -86,18 +122,8 @@ export function compareSections(p: Passage, phrases: PhraseRange[]) {
       nearestStartMs: nearest?.start ?? null, nearestKind: nearest?.kind ?? null,
       deltaMs: nearest ? round(s.ms - nearest.start) : null, leadMs: s.leadMs == null ? null : round(s.leadMs) };
   });
-  for (const [i, section] of p.sections.entries()) {
-    if (!section.kind || category(section.kind) === 'unknown') continue;
-    const end = p.sections[i + 1]?.ms ?? p.end;
-    for (const r of relevant) {
-      if (category(r.kind) === 'unknown') continue;
-      const duration = Math.max(0, Math.min(end, r.end) - Math.max(section.ms, r.start));
-      known += duration;
-      if (category(section.kind) === category(r.kind)) same += duration;
-    }
-  }
   return { oscSections: p.sections.filter(s => s.kind).length, rekordboxPhrases: relevant.length,
-    comparableMs: round(known), sameCategoryPct: known ? round(100 * same / known) : null,
+    ...phraseTimeline(p, relevant, allowLibraryFallback),
     boundaryDistance: absoluteStats(transitions.flatMap(t => t.deltaMs == null ? [] : [t.deltaMs])),
     transitions, rekordbox: relevant };
 }

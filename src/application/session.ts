@@ -1,3 +1,4 @@
+import { lightingMusic } from '../domain/lighting-music';
 import { LightingPreview, type LightingSnapshot } from '../domain/lighting';
 import { ConnectionDiagnostics, type ConnectionSnapshot } from '../domain/connection-diagnostics';
 import { Deck, type DeckState, type PlayerId, type Device } from '../domain/deck';
@@ -5,6 +6,7 @@ import { EventParser, type MasterEvent, type MixerEvent, type OnAirEvent, type P
 
 export interface SessionSnapshot {
   lighting: LightingSnapshot;
+  music: ReturnType<typeof lightingMusic>;
   connection: ConnectionSnapshot;
   decks: DeckState[];
   mixers: MixerEvent[];
@@ -43,6 +45,7 @@ export class ProDjLinkSession {
     if (event.type === 'master' && event.ms >= this.masterSince) {
       this.master = event;
       this.masterSince = event.ms;
+      if (event.payload.player != null) this.deck(event.payload.player);
     }
 
     if (event.type === 'onAir' && event.ms >= this.onAirSince) {
@@ -104,10 +107,8 @@ export class ProDjLinkSession {
       this.messages.unshift(event.payload.error ?? event.payload.message ?? 'Unknown ProDJ Link error');
     }
 
-    const masterPlayer = this.master?.payload.player;
-    this.lighting.apply(event, this.master, masterPlayer == null ? null : this.deck(masterPlayer).snapshot());
     this.messages.splice(5);
-    return this.snapshot();
+    return this.capture(event);
   }
 
   reset(): SessionSnapshot {
@@ -141,10 +142,17 @@ export class ProDjLinkSession {
   }
 
   snapshot(): SessionSnapshot {
+    return this.capture();
+  }
+
+  private capture(event?: ProDjLinkEvent): SessionSnapshot {
+    const decks = [...this.decks.values()].map(deck => deck.snapshot());
+    const music = lightingMusic(decks, this.master, this.onAir);
+    if (event) this.lighting.apply(event, music.leader, music.mix);
     return {
+      decks, music,
       lighting: this.lighting.snapshot(),
       connection: this.connection.snapshot(),
-      decks: [...this.decks.values()].map((deck) => deck.snapshot()),
       mixers: structuredClone([...this.mixers.values()]),
       onAir: structuredClone(this.onAir),
       master: structuredClone(this.master),

@@ -21,6 +21,8 @@ export interface Beat {
   phrase: CurrentPhrase | null;
   section?: string | null;
   upcomingSection?: string | null;
+  previousBeatPeakDb?: number;
+  sectionChangeOffsetMs?: number;
   player: PlayerId;
   tempo: number | null;
   updatedAt: number;
@@ -68,6 +70,7 @@ export interface DeckState {
   structure: Structure | null;
   artworkDataUri: string | null;
   waveform?: WaveformEnvelope | null;
+  waveformOrigin?: 'player' | 'sqlite';
   positionUpdatedAt?: number;
   positionMs: number | null;
   liveBpm?: number | null;
@@ -113,6 +116,8 @@ export class Deck {
       snapshot.track.year ??= this.library.year ?? null;
       if (this.library.jpg) snapshot.artworkDataUri ??= `data:image/jpeg;base64,${this.library.jpg}`;
     }
+    if (waveform) snapshot.waveformOrigin = 'player';
+    else if (this.libraryWaveform) snapshot.waveformOrigin = 'sqlite';
     return { ...snapshot, waveform: waveform ?? this.libraryWaveform ?? null };
   }
 
@@ -139,6 +144,8 @@ export class Deck {
       master: event.payload.master ?? null,
       onAir: event.payload.onAir ?? null,
       phrase: null,
+      ...(event.payload.previousBeatPeakDb !== undefined ? { previousBeatPeakDb: event.payload.previousBeatPeakDb } : {}),
+      ...(event.payload.sectionChangeOffsetMs !== undefined ? { sectionChangeOffsetMs: event.payload.sectionChangeOffsetMs } : {}),
       ...(event.payload.section !== undefined ? { section: event.payload.section } : {}),
       ...(event.payload.upcomingSection !== undefined ? { upcomingSection: event.payload.upcomingSection } : {}),
       player: event.payload.player,

@@ -1,7 +1,7 @@
-import { waveformBrightness, waveformEnergy, relativeSongEnergy, type WaveformEnvelope } from './waveform';
+import { waveformBrightness, waveformEnergy } from './waveform';
 import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switchesWhite, WARM_WHITE } from './lighting-color';
-import type { DeckState } from './deck';
-import type { MasterEvent, ProDjLinkEvent } from './events';
+import { musicalEnergy, type MusicalDeck, type MusicalMix } from './lighting-music';
+import type { ProDjLinkEvent } from './events';
 
 import { BACKTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
 export interface ParSpot extends LightOutput {
@@ -27,7 +27,8 @@ export function lightingProfile(mood: string | null, phrase: string | null, bank
     pulseStrength: (breakPhrase ? 0.2 : calm ? 0.35 : verse ? 0.55 : 1) * style.pulse };
 }
 export interface LightingSnapshot {
-  dynamics?: { waveform: WaveformEnvelope; positionMs: number; at: number; rate: number; playing: boolean } | null;
+  dynamics?: MusicalDeck['dynamics'];
+  crossfade?: { from: number; to: number; progress: number; partnerColors: RGBW[]; partnerGains: TrussGains };
   beatBrightness?: number;
   sectionCue?: boolean;
   whitePair?: number | null;
@@ -57,7 +58,6 @@ const FRONT_TRUSS: TrussGains = [1, 0];
 const BACK_ONLY: TrussGains = [0, 1];
 const BACKTRUSS: TrussGains = [0.2, 1];
 const BOTH_TRUSSES: TrussGains = [1, 1];
-const isPaused = (deck: DeckState | null) => !!deck && ['paused', 'cued', 'ended', 'stopped'].includes(deck.playbackStatus);
 
 function trussTarget(phrase: string | null, relativeEnergy: number | null, current: TrussGains): TrussGains {
   // Retain the last solo inside a dead band to avoid toggling on small fluctuations.
@@ -147,11 +147,17 @@ export class LightingPreview {
   private trussFade: TrussFade | undefined;
   private beatBrightness: number | undefined;
   private sectionCue = false;
-  private state: LightingSnapshot = this.render(null, null);
+  private crossfade: LightingSnapshot['crossfade'];
+  private state: LightingSnapshot = this.render(null);
 
-  apply(event: ProDjLinkEvent, master: MasterEvent | null, deck: DeckState | null): void {
-    const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
-    const source = deck?.track ? JSON.stringify(deck.track.source) : null;
+  apply(event: ProDjLinkEvent, music: MusicalDeck | null, mix: MusicalMix): void {
+    const player = music?.player ?? null;
+    const source = music?.source ? JSON.stringify(music.source) : null;
+    // The adapter publishes master immediately before its confirmed downbeat.
+    // Keep the outgoing frame until that beat instead of emitting a dark frame.
+    const handoff = mix && this.player === mix.partner.player && this.source === JSON.stringify(mix.partner.source);
+    if (handoff && !(event.type === 'beat' && event.payload.player === player)) return;
+    if (!mix) this.crossfade = undefined;
     if (player !== this.player || source !== this.source) {
       this.player = player;
       this.source = source;
@@ -160,6 +166,7 @@ export class LightingPreview {
       this.beatKey = null;
       this.beat = null;
       this.from = [];
+      this.crossfade = undefined;
       this.step = 0;
       this.pattern = 'fan';
       this.profile = lightingProfile(null, null);
@@ -174,18 +181,19 @@ export class LightingPreview {
       this.beatBrightness = undefined;
       this.sectionCue = false;
     }
-    const paused = isPaused(deck);
+    const paused = music?.paused ?? false;
     if (paused && this.frozenAt === null) {
       this.frozenAt = event.ms;
       this.sectionCue = false;
     }
     // Resume waits for the next real beat; it never invents chase steps.
-    if (player !== null && event.type === 'beat' && (!paused || event.payload.beatWithinBar === null) && event.payload.player === player &&
-        event.ms >= this.since && event.ms > this.beatAt && deck?.beat?.updatedAt === event.ms) {
-      const beat = event.payload.beatWithinBar;
-      const key = `${beat}:${event.payload.trackBeat}`;
+    if (music && event.type === 'beat' && (!paused || music.beatWithinBar === null) && event.payload.player === player &&
+        event.ms >= this.since && event.ms > this.beatAt && music.beatAt === event.ms) {
+      const beat = music.beatWithinBar;
+      const key = `${beat}:${music.trackBeat}`;
       if (beat === null) {
         this.beat = null;
+        this.crossfade = undefined;
         this.beatKey = null;
         this.beatAt = event.ms;
         this.beatBrightness = undefined;
@@ -195,39 +203,37 @@ export class LightingPreview {
         if (this.trussFade && this.frozenAt !== null) {
           this.trussFade = { ...this.trussFade, at: this.trussFade.at + event.ms - this.frozenAt };
         }
-        const peak = event.payload.previousBeatPeakDb;
+        const peak = music.previousBeatPeakDb;
         // Use the previous beat over a limited dB range, then smooth beat-to-beat.
-        const level = peak === undefined ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
+        const level = peak === null ? undefined : 0.2 + 0.8 * Math.max(0, Math.min(1, (peak + 48) / 42));
         this.beatBrightness = level === undefined || this.beatBrightness === undefined ? level : (this.beatBrightness + level) / 2;
         this.sectionCue = false;
-        this.step = event.payload.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : event.payload.trackBeat - 1;
-        const phrase = deck?.beat?.phrase;
-        const remaining = phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats;
-        const next = phrase && deck?.structure?.phrases.some(item => item.startBeat === phrase.startBeat + phrase.beats);
+        this.step = music.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : music.trackBeat - 1;
+        const remaining = music.remainingBeats;
+        const next = music.upcoming;
         // Only prepare a known contiguous transition; unknown positions stay neutral.
         this.phraseLevel = next && remaining !== null && remaining > 0 && remaining <= 4
           ? 0.7 + 0.3 * (remaining - 1) / 3 : 1;
         const oldProfile = this.profile;
         const oldPhrase = this.activePhrase;
-        const tempo = event.payload.tempo ?? master?.payload.tempo;
+        const tempo = music.beatTempo;
         this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
         let trussChanged = false;
         if (beat === 1) {
-          this.activePhrase = sectionKind(deck);
-          const rate = master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1;
-          const position = deck?.positionMs == null ? null : deck.positionMs + Math.max(0, event.ms - (deck.positionUpdatedAt ?? event.ms)) * rate;
-          const energy = waveformEnergy(deck?.waveform, position);
+          this.activePhrase = music.patternKey;
+          const sample = musicalEnergy(music, event.ms);
+          const energy = sample.energy ?? 0.5;
           const current = this.trussFade?.to ?? FRONT_TRUSS;
-          const target = trussTarget(this.activePhrase, relativeSongEnergy(deck?.waveform, position), current);
+          const target = trussTarget(this.activePhrase, sample.relative, current);
           if (target !== current) {
             trussChanged = true;
             this.trussFade = {
               from: trussGains(this.trussFade, event.ms), to: target, at: event.ms, duration: this.duration
             };
           }
-          this.profile = lightingProfile(deck?.structure?.mood ?? null, this.activePhrase, deck?.structure?.bank ?? null);
+          this.profile = lightingProfile(music.mood, this.activePhrase, music.bank);
           const palette = phrasePalette(this.activePhrase, energy,
-            deck?.structure?.bank, deck?.structure?.mood);
+            music.bank, music.mood);
           const colors = rigColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
@@ -237,8 +243,17 @@ export class LightingPreview {
             };
             this.colors = colors;
           }
-          this.sectionCue = event.payload.sectionChangeOffsetMs !== undefined;
+          this.sectionCue = music.sectionChangeOffsetMs !== null;
         }
+        // Only the lead beat samples the partner. Never borrow its transient cue,
+        // pulse or white accent. Unknown sections have no invented palette.
+        const partner = mix?.partner;
+        this.crossfade = mix && mix.progress >= 0.1 && music.current?.role && partner?.current?.role &&
+          partner.beatWithinBar != null && partner.beatAt != null && Math.abs(event.ms - partner.beatAt) < 2000
+          ? { from: mix.from, to: mix.from === 1 ? 2 : 1, progress: mix.progress,
+              partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey)),
+              partnerGains: trussTarget(partner.patternKey, null, FRONT_TRUSS) }
+          : undefined;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);
         if (profileChanged) this.profileOrigin = this.step;
         const effectStep = Math.max(0, Math.floor((this.step - this.profileOrigin) / this.profile.stepBeats));
@@ -256,7 +271,7 @@ export class LightingPreview {
         this.beatAt = event.ms;
       }
     }
-    this.state = this.render(master, deck);
+    this.state = this.render(music);
   }
 
   snapshot(): LightingSnapshot {
@@ -264,10 +279,10 @@ export class LightingPreview {
     return { ...structuredClone(state), dynamics: dynamics ? { ...dynamics } : null };
   }
 
-  private render(master: MasterEvent | null, deck: DeckState | null): LightingSnapshot {
-    const player = deck?.device?.active === false ? null : master?.payload.player ?? null;
-    const paused = isPaused(deck);
-    const phrase = sectionKind(deck);
+  private render(music: MusicalDeck | null): LightingSnapshot {
+    const player = music?.player ?? null;
+    const paused = music?.paused ?? false;
+    const phrase = music?.patternKey ?? null;
     // On beats one and three, move the accent one mirrored pair outwards.
     const highlight = this.activePhrase?.startsWith('chorus') || this.activePhrase === 'drop';
     const bar = Math.floor(Math.max(0, this.step - this.profileOrigin) / 4);
@@ -281,11 +296,8 @@ export class LightingPreview {
       intensity: synced ? frontIntensity(this.pattern, side, index, step) : 0
     })));
     return {
-      dynamics: deck?.waveform && deck.positionMs !== null ? {
-        waveform: deck.waveform, positionMs: deck.positionMs, at: deck.positionUpdatedAt ?? 0,
-        rate: master?.payload.tempo && master.payload.bpm ? master.payload.tempo / master.payload.bpm : 1,
-        playing: deck.playbackStatus === 'playing'
-      } : null,
+      ...(this.crossfade ? { crossfade: this.crossfade } : {}),
+      dynamics: music?.dynamics ? { ...music.dynamics } : null,
       beatBrightness: this.beatBrightness,
       sectionCue: this.sectionCue,
       whitePair,
@@ -294,7 +306,7 @@ export class LightingPreview {
       pattern: this.pattern,
       status: !synced ? 'waiting' : paused ? 'paused' : 'synced',
       player,
-      tempo: player === null ? null : master?.payload.tempo ?? null,
+      tempo: music?.masterTempo ?? null,
       phrase,
       beatWithinBar: this.beat,
       animation: { from: this.from, colorFade: this.colorFade, trussFade: this.trussFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
@@ -316,13 +328,6 @@ export function barAccent(phrase: string | null, beat: number | null): number {
       ? [1, 0.85, 0.93, 0.85]
       : kind?.startsWith('chorus') ? [1, 0.82, 0.95, 0.82] : [1, 0.8, 0.8, 0.8];
   return levels[beat - 1]!;
-}
-
-function sectionKind(deck: DeckState | null) {
-  const section = deck?.beat?.section?.toLowerCase();
-  const compact = section?.replace(/[-_\s]+/g, '');
-  const kind = compact === 'buildup' || compact === 'prechorus' ? compact : section;
-  return deck?.beat?.phrase?.kind ?? kind ?? null;
 }
 
 function fade(elapsed: number, duration: number): number {
@@ -370,11 +375,24 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
         : colorBlend;
       color = fadeSpotColor(previous, color, blend);
     }
+    let gain = back ? backGain : frontGain;
+    const mix = state.crossfade;
+    if (mix) {
+      // Interpolate in sweep order even after the clock changes hands. Stagger
+      // white/RGB switches so all emitters never cross black at the same time.
+      const other = mix.partnerColors[index]!;
+      const outgoing = state.player === mix.from;
+      const stagger = switchesWhite(color, other) ? pair * 0.04 : 0;
+      const amount = fade(mix.progress - 0.25 - stagger, 0.65 - stagger);
+      color = outgoing ? fadeSpotColor(color, other, amount) : fadeSpotColor(other, color, amount);
+      const blend = fade(mix.progress - 0.25, 0.65);
+      const weight = outgoing ? blend : 1 - blend;
+      gain += (mix.partnerGains[back ? 1 : 0] - gain) * weight;
+    }
     if (!back && white && pair === state.whitePair) {
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }
-    const gain = back ? backGain : frontGain;
     return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain };
   }) };
 }

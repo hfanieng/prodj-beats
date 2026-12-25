@@ -65,6 +65,12 @@ Details zu Messaufbau, Abschnittswechseln und lokalem Recorder stehen bei den
 
 ## Harmonic Lighting mit djay OSC
 
+Die [gemeinsame musikalische Datenbasis](../../src/content/docs/developer/README.md#lighting-music)
+hält die Angaben beider Decks getrennt. OSC liefert den Beat im Takt,
+aber keine absolute Beatnummer im Track. Die Ankündigung der nächsten
+Phrase bleibt vom bestätigten Wechsel getrennt. Offline-Zuordnungen und
+Driftmessungen fließen nicht in die laufende Lichtausgabe ein.
+
 Im OSC-Pilot übernimmt `segment/type` bereits die Rolle des aktuellen
 Abschnitts. Der Adapter reicht den aktuellen und nächsten Abschnitt pro Deck
 weiter. Die gemeinsame Lichtlogik wählt auf Beat 1 Profil, Muster und Palette.
@@ -134,8 +140,9 @@ gewählte Absender aktiv und lässt sich im Dropdown wechseln. Die Nullwerte
 ungeladener Decks zählen dabei nicht als Deckdaten. Andere OSC-Geräte
 erscheinen in der Liste, sobald sie an ProDJ Beats senden. Die automatische
 Taktwahl übernimmt ein Deck, wenn es als einziges aktuelle Beats liefert.
-Kommen weitere Decks hinzu, bleibt die Taktquelle aktiv, solange sie frische
-Beats liefert. Bei Pause oder Signalausfall kann das einzige verbleibende
+Kommen weitere Decks hinzu, bleibt die Taktquelle bei frischen Beats
+grundsätzlich aktiv. Eine Ausnahme ist die musikalische Übergabe zwischen
+Deck 1 und 2. Bei Pause oder Signalausfall kann das einzige verbleibende
 Deck mit aktuellen Beats mit seinem nächsten Beat übernehmen. Bei mehreren
 gleichzeitig verfügbaren Decks ohne bisherige Taktquelle wartet Lighting.
 
@@ -143,6 +150,28 @@ In Connections kann ein erkanntes Deck die Automatik übersteuern. Der Eintrag
 **Automatische Taktwahl** hebt die manuelle Wahl wieder auf. Die Vorschauquelle
 gilt im jeweiligen Browser-Tab. Die Taktwahl gilt für den gemeinsamen
 OSC-Empfänger bis zum Neustart.
+
+**Musikalischer Crossfade in der Automatik**
+
+Die Zuordnung setzt Deck 1 links und Deck 2 rechts voraus. Die Prozentwerte
+gelten in Bewegungsrichtung zum eingehenden Deck. Beide Decks müssen spielen
+und aktuelle Beats liefern. Die Automatik braucht eine bestehende Taktquelle
+und einen beobachteten Faderwert im ersten Viertel. Ein Einstieg in der Mitte
+reicht nicht aus. Weitere aktive Beatquellen auf Deck 3 oder 4 sperren die
+Überblendung.
+
+- Ab 10 % bereitet die Engine die Partnerfarben vor. Bei bekannten aktuellen
+  Phrasen beginnt ab 25 % die Überblendung der Farben und Traversenanteile.
+  Bei 90 % ist sie abgeschlossen. Die Faderposition wird pro Führungsbeat
+  übernommen. Ein Fadertelegramm allein löst keinen Lichtimpuls aus.
+- Ab 50 % übernimmt das eingehende Deck auf seiner nächsten gemeldeten Eins.
+  Nur das Führungsdeck liefert den Puls und die einmaligen Akzente.
+  Beim Zurückziehen bis auf 40 % oder weniger kann das ursprüngliche Deck
+  auf seiner Eins zurückübernehmen. Das verhindert Pendeln um die Mitte.
+- Die manuelle Deckwahl hat Vorrang. Bei einem Sprung, Trackwechsel,
+  einer Pause oder fehlenden aktuellen Daten verfällt der Übergang.
+  Die normale Taktwahl bleibt verfügbar. Die Prozentwerte beschreiben
+  eine Lichtgestaltung und erlauben keine Aussage über den Ausgangspegel.
 
 Entwickler können die serverseitige Art-Net-Automatikquelle und den
 Startwert des Führungsdecks in `.env.local` vorgeben. Die folgenden Werte
@@ -186,10 +215,23 @@ npm run dev
   Die Referenzen auf `library.sqlite` sind vorläufige Kandidaten ohne Einfluss
   auf die Lichtsteuerung. [Cache, Historie und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
 - **Offline-Vergleich:** `npm run osc:compare` liest abgeschlossene Wiedergaben
-  und vergleicht sie je Deck mit der lokalen Bibliothek. Die Korrektur von
-  Versatz und Drift wird nur rechnerisch getestet. Sie verändert weder die
-  Aufnahme noch die Lichtsteuerung.
+  und vergleicht sie je Deck mit der lokalen Bibliothek. Der P95-Wert zeigt
+  die absolute Abweichung vor der Korrektur, nach einmaliger Kalibrierung und
+  bei fortlaufender Anpassung aus bis zu 16 vorherigen Beatpaaren. Nach einem
+  Sprung beginnt die Kalibrierung erneut. Aufnahme und Lichtsteuerung bleiben
+  unverändert.
   [Messverfahren und Grenzen](../../src/infrastructure/recordings/README.md#offline-comparison)
+- **Gemeinsames Phrasenmodell:** Der Offline-Bericht erhält die Originalnamen
+  und trennt musikalische Kategorien von möglichen Lichtrollen. So können
+  Chorus und Drop beide einen Höhepunkt markieren. Bei widersprüchlichen
+  Angaben führt der erkannte aktuelle djay-Abschnitt. Nur bei strikter
+  Trackzuordnung darf rekordbox eine fehlende Angabe im Bericht ergänzen.
+  [Rollen und Zeitachse](../../src/infrastructure/recordings/README.md#shared-phrase-model)
+- **Trackidentifikation:** `npm run osc:compare -- --matches` bewertet auch
+  bereits erfasste Tracks ohne Wiedergabe. Bei abweichendem Album kann der
+  Vergleich einen vorläufigen Treffer ausweisen. Mehrdeutige Fassungen
+  bleiben offen. Historie und Live-Zuordnung bleiben unverändert.
+  [Bewertung und Grenzen](../../src/infrastructure/recordings/README.md#offline-track-identification)
 - **Automix:** `npm run osc:compare -- --transitions` untersucht Deck 1 und 2
   offline. Der Bericht trennt parallele Wiedergabe, Faderbewegung und Pausen.
   Die Mitte bezeichnet die Reglerstellung 50 %. Sie belegt weder gleiche

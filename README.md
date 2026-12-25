@@ -68,7 +68,10 @@ für Pro DJ Link und kann alternativ OSC-Daten von djay Pro verarbeiten.
 Die Browseransicht ergänzt vorhandene DJ-Hardware, etwa auf einem Tablet.
 Welche Funktionen bereits geprüft sind, beschreibt der [aktuelle Stand](#aktueller-stand).
 
-Live und Replay verwenden dieselbe Logik. Je nach Quelle stehen Tempo-Master,
+Live und Replay verwenden dieselbe Logik. Pro DJ Link und djay Pro OSC
+liefern je Deck einen [gemeinsamen Musikzustand](src/content/docs/developer/README.md#lighting-music).
+Nur das Führungsdeck gibt den Takt für die Lichtsteuerung vor.
+Je nach Quelle stehen Tempo-Master,
 Beats, Trackposition und vorhandene rekordbox-Analysedaten wie Mood, Phrasen
 und Waveform zur Verfügung. Daraus berechnet ProDJ Beats Lichtmuster, Timing,
 Überblendungen und Helligkeit. Die Waveform beschreibt die relative Dynamik
@@ -634,13 +637,20 @@ djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
 Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
 Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
-mit Beatgrids und Phrasen der lokalen Bibliothek. Für den privaten Detailbericht
+mit Beatgrids und Phrasen der lokalen Bibliothek. Der Bericht vergleicht die
+einmalige und die fortlaufende Driftkorrektur an denselben Beatpaaren.
+Er zeigt getrennt, wie oft Phrasenklassen und mögliche Lichtrollen übereinstimmen.
+Für den privaten Detailbericht
 verwende `npm run --silent osc:compare -- --json`.
+Mit `npm run osc:compare -- --matches` prüfst du alle erfassten Tracks auf
+eindeutige Kandidaten, vorläufige Zuordnungen und Konflikte.
 Mit `npm run osc:compare -- --transitions` untersuchst du Überlappungen
 und Crossfades der beiden Automix-Decks.
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdeck
-für Vorschau und Art-Net nutzen.
+für Vorschau und Art-Net nutzen. In der Automatik können Deck 1 und 2
+bei einem erkannten Crossfade Farben und Traversen überblenden und die
+Taktführung auf Beat 1 des eingehenden Decks übergeben.
 
 Öffne `http://localhost:4325/` oder im LAN `http://<LAN-Adresse>:4325/`.
 Für mDNS muss der lokale Hostname in `server.allowedHosts` in `astro.config.mjs`
@@ -756,7 +766,9 @@ for Pro DJ Link and can alternatively process OSC data from djay Pro. The
 browser view complements existing DJ hardware, for example on a tablet.
 See [current status](#current-status) for verified capabilities.
 
-Live and replay share the same logic. Depending on the source, ProDJ Beats
+Live and replay share the same logic. Pro DJ Link and djay Pro OSC feed
+the same [per-deck music model](src/content/docs/developer/README.md#lighting-music).
+Only the leading deck advances the lighting clock. Depending on the source, ProDJ Beats
 uses the tempo master, beats, track position and existing rekordbox analysis
 such as mood, phrases and waveform to calculate lighting patterns, timing,
 fades and brightness. Waveform values describe relative track dynamics.
@@ -1228,13 +1240,19 @@ Its beats appear in the terminal and redacted data is appended to
 plain-text track metadata and playback intervals per deck. Keep both local.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 Run `npm run osc:compare` to compare completed playback intervals with local
-beatgrids and phrases offline. Use `npm run --silent osc:compare -- --json`
+beatgrids and phrases offline. The report compares fixed and rolling drift
+correction on the same beat pairs. It scores phrase categories and proposed
+lighting roles separately. Use `npm run --silent osc:compare -- --json`
 for the private detailed report.
+Use `npm run osc:compare -- --matches` to review all observed tracks,
+including provisional matches and conflicting versions.
 Use `npm run osc:compare -- --transitions` to inspect overlaps and crossfades
 between the two Automix decks.
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net with automatic tempo source selection or a manual
-deck override.
+deck override. In automatic mode a detected sweep between decks 1 and 2
+can blend colors and truss gains and transfer the clock on the incoming
+deck’s first beat of a bar.
 
 Open `http://localhost:4325/` or `http://<LAN-address>:4325/` on the LAN.
 For mDNS, allow the local hostname in `server.allowedHosts` in `astro.config.mjs`

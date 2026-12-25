@@ -10,7 +10,7 @@ import { compareTransitions } from './osc-transitions';
 test('direction, missing samples, large steps, reversals and beat wrap', () => {
   function analyze(values: number[], interval = 10) {
     const fade = new Transition(2, 1, 0, {
-      1: { positionAt: 50, phase: 0.02 }, 2: { positionAt: 50, phase: 0.98 }
+      1: { positionAt: 50, phase: 0.02, section: 'Groove', upcoming: 'Drop' }, 2: { positionAt: 50, phase: 0.98 }
     }, false);
     values.forEach((v, i) => fade.crossfader(i * interval, v));
     fade.stop(values.length * interval);
@@ -20,6 +20,9 @@ test('direction, missing samples, large steps, reversals and beat wrap', () => {
   const a = analyze(curve);
   assert.equal(a.quality, 'continuous');
   assert.equal(a.midpointMs, 50);
+  assert.equal(a.marks[2].to.currentPhrase.role, 'body');
+  assert.equal(a.marks[2].to.upcomingPhrase.role, 'peak');
+  assert.equal(a.marks[2].from.currentPhrase.role, null);
   assert.equal(a.midpointPhaseDeltaBeats, 0.04);
   assert.equal(analyze([]).quality, 'missing');
   assert.equal(analyze([1, 0.9, 0.8]).quality, 'partial');

@@ -1,0 +1,148 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { ProDjLinkSession } from '../application/session';
+import { lightingFrame } from '../domain/lighting';
+import { encodeMonitorUniverse } from '../domain/lighting-patch';
+import { DjayOscEventSource } from './djay-osc-source';
+
+function setup(t: TestContext, from = 1, manual = false) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const to = 3 - from;
+  const source = new DjayOscEventSource(manual ? from : null);
+  const session = new ProDjLinkSession();
+  const events: unknown[] = [];
+  const pulses: number[] = [];
+  let previous = -1;
+  t.after(source.subscribe({ status() {}, error: assert.fail, event(e) {
+    events.push(e);
+    const s = session.applyRaw(e);
+    if (s.lighting.status === 'synced' && s.lighting.animation.at !== previous) {
+      previous = s.lighting.animation.at;
+      pulses.push(previous);
+    }
+  } }));
+  let now = 0;
+  function tick(ms: number) {
+    t.mock.timers.tick(ms - now);
+    now = ms;
+  }
+  function fader(ms: number, progress: number) {
+    tick(ms);
+    source.accept([{ address: '/djay/mixer/crossfader', args: [from === 1 ? progress : 1 - progress] }], ms);
+  }
+  function play(ms: number, player: number, index: number, playing = 1) {
+    tick(ms);
+    const values = { playing, time: index / 2, bar: Math.floor(index / 4) + 1, beat: index % 4 + 1,
+      bpm: 120, 'segment/type': player === from ? 'Chorus' : 'Intro' };
+    source.accept(Object.entries(values).map(([field, value]) => ({
+      address: '/djay/turntable' + player + '/playback/' + field, args: [value]
+    })), ms);
+  }
+  play(100, from, 0);
+  play(600, from, 1);
+  play(600, to, 0);
+  play(1100, from, 2);
+  play(1100, to, 1);
+  return { session, source, from, to, play, fader, tick, events, pulses };
+}
+
+test('both sweep directions blend on the lead clock, hand over on one and replay the same frame', t => {
+  for (const from of [1, 2]) {
+    const { session, source, to, play, fader, tick, events, pulses } = setup(t, from);
+    fader(1200, 0.1);
+    fader(1500, 0.43);
+    play(1600, from, 3);
+    play(1600, to, 2);
+    const scene = session.snapshot().lighting;
+    assert.equal(scene.player, from);
+    assert.equal(scene.crossfade?.to, to);
+    const frame = lightingFrame(scene, 1750);
+    const solo = lightingFrame({ ...scene, crossfade: undefined }, 1750);
+    assert.notDeepEqual(frame.spots.map(s => s.color), solo.spots.map(s => s.color));
+    assert.ok(frame.spots.every(s => !s.color[3] || !s.color.slice(0, 3).some(Boolean)));
+    fader(1950, 0.51);
+    play(2100, from, 4);
+    play(2100, to, 3);
+    tick(2150);
+    assert.equal(source.leader, from);
+    play(2600, from, 5);
+    play(2620, to, 4);
+    tick(2670);
+    const after = session.snapshot().lighting;
+    assert.equal(after.player, to);
+    assert.equal(after.beatWithinBar, 1);
+    assert.equal(after.pattern, 'fan');
+    assert.deepEqual(pulses.slice(-2), [2100, 2620]);
+    const replay = new ProDjLinkSession();
+    for (const event of events) replay.applyRaw(event);
+    assert.deepEqual(encodeMonitorUniverse(lightingFrame(after, 2780)),
+      encodeMonitorUniverse(lightingFrame(replay.snapshot().lighting, 2780)));
+    fader(2800, 0.48);
+    for (let i = 0; i < 3; i++) {
+      play(3100 + 500 * i, from, 6 + i);
+      play(3120 + 500 * i, to, 5 + i);
+    }
+    tick(4200);
+    assert.equal(source.leader, to);
+    play(4300, from, 8, 0);
+    assert.equal(session.snapshot().lighting.crossfade, undefined);
+    source.disconnect();
+    t.mock.timers.reset();
+  }
+});
+
+for (const mode of ['manual', 'midpoint', 'stale', 'seek']) {
+  test('no crossfade handoff with ' + mode, t => {
+    const { source, session, play, fader, tick } = setup(t, 1, mode === 'manual');
+    if (mode !== 'midpoint') fader(1101, 0.1);
+    if (mode === 'stale') fader(1110, 0.6);
+    play(1600, 1, 3);
+    play(1600, 2, 2);
+    play(2100, 1, 4);
+    play(2100, 2, 3);
+    if (mode === 'seek') play(2200, 2, 0);
+    if (mode !== 'stale') fader(2500, 0.65);
+    play(2620, 1, 5);
+    play(2620, 2, 4);
+    tick(2700);
+    assert.equal(source.leader, 1);
+    assert.equal(session.snapshot().lighting.crossfade, undefined);
+  });
+}
+
+test('manual lock on the current deck immediately cancels an active mix', t => {
+  const { source, session, play, fader } = setup(t);
+  fader(1200, 0.1);
+  fader(1400, 0.35);
+  play(1600, 1, 3);
+  assert.ok(session.snapshot().lighting.crossfade);
+  assert.equal(source.selectLeader(1, 1610), true);
+  assert.equal(session.snapshot().music.mix, null);
+  assert.equal(session.snapshot().lighting.crossfade, undefined);
+});
+
+test('returning the fader hands back only on a fresh one and unload clears both layers', t => {
+  const { source, session, play, fader, tick } = setup(t);
+  fader(1200, 0.1);
+  fader(1400, 0.38);
+  play(1600, 1, 3);
+  play(1600, 2, 2);
+  play(2100, 2, 3);
+  play(2100, 1, 4);
+  fader(2250, 0.65);
+  play(2600, 2, 4);
+  play(2600, 1, 5);
+  tick(2650);
+  assert.equal(source.leader, 2);
+  fader(2850, 0.35);
+  for (let i = 0; i < 3; i++) {
+    play(3100 + 500 * i, 1, 6 + i);
+    play(3100 + 500 * i, 2, 5 + i);
+    assert.equal(source.leader, i < 2 ? 2 : 1);
+  }
+  tick(4200);
+  assert.equal(session.snapshot().lighting.player, 1);
+  source.accept([{ address: '/djay/turntable2/song/loaded', args: [0] }], 4210);
+  assert.equal(session.snapshot().music.mix, null);
+  assert.equal(session.snapshot().lighting.crossfade, undefined);
+});

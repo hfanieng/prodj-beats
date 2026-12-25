@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { compareBeats, compareSections } from '../domain/osc-comparison';
-import { compareHistory } from './osc-comparison';
+import { compareHistory, inspectMatches } from './osc-comparison';
 import { PassageReader } from './osc-passages';
 
 const beats = (period: number, n = 400) =>
@@ -20,6 +20,9 @@ test('fixed anchors, independent drift test and half/double tempo', () => {
     assert.equal(result.offsetAtAnchorMs, 40);
     assert.equal(result.driftMsPerMinute, 60);
     assert.equal(result.correctedTest.maxMs, 0);
+    assert.equal(result.rollingTest.maxMs, 0);
+    assert.equal(result.rollingTest.count, result.correctedTest.count);
+    assert.equal(result.rollingTest.lastDriftMsPerMinute, 60);
     assert.ok(result.uncorrectedTest!.medianMs > 100);
     assert.ok(result.pairedDownbeats > 0);
   }
@@ -28,6 +31,41 @@ test('fixed anchors, independent drift test and half/double tempo', () => {
   const shifted = beats(500).map(b => ({ ...b, barBeat: b.barBeat % 4 + 1 }));
   const r = compareBeats(shifted, beats(500));
   assert.ok('pairedDownbeats' in r && r.pairedDownbeats === 0);
+  assert.ok('rollingTest' in r && r.rollingTest?.pairedDownbeats === null);
+});
+
+test('rolling prediction follows a drift reversal with the same held-out pairs as fixed calibration', () => {
+  const grid = beats(500);
+  const osc = grid.map(b => ({ ...b, ms: b.ms + 25 + b.ms * 0.001 - Math.max(0, b.ms - 80000) * 0.003 }));
+  const r = compareBeats(osc, grid);
+  assert.ok('rollingTest' in r && r.rollingTest && r.correctedTest);
+  assert.equal(r.rollingTest.count, r.correctedTest.count);
+  assert.equal(r.rollingTest.count, r.pairs - r.calibrationPairs);
+  assert.ok(r.correctedTest.p95Ms > 300);
+  assert.equal(r.rollingTest.lastDriftMsPerMinute, -120);
+  assert.ok(r.rollingTest.maxMs < 20);
+  assert.equal(r.rollingTest.within40Ms, r.rollingTest.count);
+  assert.equal(r.rollingTest.pairedDownbeats?.count, 70);
+});
+
+test('the current offset is unseen until scored and an outlier cannot shift later predictions', () => {
+  const grid = beats(500);
+  const osc = beats(500, 300);
+  osc[200].ms += 275;
+  const r = compareBeats(osc, grid);
+  assert.ok('rollingTest' in r && r.rollingTest);
+  assert.equal(r.rollingTest.maxMs, 275);
+  assert.equal(r.rollingTest.halfIntervalExceeded, 1);
+  assert.equal(r.rollingTest.within40Ms, r.rollingTest.count - 1);
+  assert.equal(r.rollingTest.pairedDownbeats?.maxMs, 275);
+  assert.equal(r.rollingTest.lastPredictedOffsetMs, 0);
+  // A new passage has its own short calibration, even after a large previous offset.
+  const short = beats(500, 8).map((b, i) => ({ ...b, ms: b.ms + 70 + (i === 7 ? 80 : 0) }));
+  const next = compareBeats(short, grid);
+  assert.ok('rollingTest' in next && next.rollingTest);
+  assert.equal(next.rollingTest.count, 4);
+  assert.equal(next.rollingTest.lastPredictedOffsetMs, 70);
+  assert.equal(next.rollingTest.maxMs, 80);
 });
 
 test('segment comparison uses known overlap, actual boundaries and matching cues only', () => {
@@ -104,6 +142,24 @@ test('bounded offline reads validate identities and end packets without exposing
   assert.equal(rows[0].passages?.[0].phrases.comparableMs, 1900);
   assert.equal(JSON.stringify(rows).includes('private'), false);
   assert.deepEqual(files.map(f => readFileSync(f)), before);
+  assert.equal(rows[0].grade, 'strict');
+  const historyUpdate = new DatabaseSync(history);
+  historyUpdate.exec(`UPDATE tracks SET album='different',match_status='conflict',library_track_id=NULL;
+    INSERT INTO tracks VALUES(2,1,'osc',2,0,0,0,'unmatched',NULL,'private','title (Radio Edit)',NULL,10000,120,0)`);
+  historyUpdate.close();
+  const albumUpdate = new DatabaseSync(library);
+  albumUpdate.exec("UPDATE v_library_tracks SET album='original'");
+  albumUpdate.close();
+  const original = files.map(f => readFileSync(f));
+  const matches = inspectMatches(dir);
+  assert.deepEqual(matches.map(r => r.grade), ['provisional', 'unmatched']);
+  assert.ok(!JSON.stringify(matches).includes('private'));
+  const provisional = await compareHistory(dir);
+  assert.equal(provisional[0].grade, 'provisional');
+  assert.equal(provisional[0].match, 'conflict');
+  assert.equal(provisional[0].selectedId, 1);
+  assert.deepEqual(provisional.map(r => r.status), ['analyzed', 'open', 'interrupted', 'invalid-input']);
+  assert.deepEqual(files.map(f => readFileSync(f)), original);
   const changed = new DatabaseSync(library);
   changed.exec("INSERT INTO v_library_tracks VALUES(2,'private','title',NULL,10000,12000,'C')");
   changed.close();

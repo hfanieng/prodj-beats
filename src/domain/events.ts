@@ -64,6 +64,14 @@ export const mixerEventSchema = payloadEnvelopeSchema.extend({
 });
 export type MixerEvent = z.infer<typeof mixerEventSchema>;
 
+// Optional beat-sampled OSC context. The IDs belong to the two adapter tracks.
+const djayMixSchema = z.object({
+  from: z.union([z.literal(1), z.literal(2)]),
+  leftId: z.number().int().positive(), rightId: z.number().int().positive(),
+  progress: z.number().min(0).max(1)
+});
+export type DjayMix = z.infer<typeof djayMixSchema>;
+
 export const masterEventSchema = payloadEnvelopeSchema.extend({
   type: z.literal('master'),
   payload: z.object({
@@ -74,7 +82,8 @@ export const masterEventSchema = payloadEnvelopeSchema.extend({
     beatWithinBar: z.number().int().min(1).max(4).nullable(),
     synced: z.boolean().nullable(),
     bpmOnlySynced: z.boolean().nullable(),
-    handoff: z.number().int().positive().nullable()
+    handoff: z.number().int().positive().nullable(),
+    djayMix: djayMixSchema.optional()
   })
 });
 export type MasterEvent = z.infer<typeof masterEventSchema>;

@@ -108,8 +108,8 @@ candidate metadata differences, per-passage results and individual transitions.
 
 - Only stop and unload markers qualify. Open or interrupted rows are listed
   separately. A load without a playback row is outside the report. Rerun after
-  a track stops. Cache provenance is retained. The stored candidate must still
-  be unique under the recorder rules. Even then audio identity is unproven.
+  a track stops. Only strict and explicitly provisional matches qualify under
+  [offline track identification](#offline-track-identification).
   Key agreement uses song keys, independent of tempo or playback key changes.
 - A missing grid or missing observations yield no timing score. An invalid
   grid, inconsistent byte range or unreadable recording yields `invalid-input`
@@ -122,9 +122,20 @@ candidate metadata differences, per-passage results and individual transitions.
   Paired downbeats count simultaneous beat-one labels in that pairing.
 - Positive offsets mean djay occurs later on the track timeline. A linear fit
   uses the first 60 seconds at most and no more than half the pairs. At least
-  four calibration pairs are needed. Compare absolute median, P95 and maximum
-  errors before and after correction on the same held-out pairs. This measures
-  grid alignment, not audio output latency.
+  four calibration pairs are needed. The report scores the same subsequent
+  pairs without correction (`uncorrectedTest`), with the fixed fit
+  (`correctedTest`) and with ongoing updates (`rollingTest`).
+- Rolling correction predicts the next OSC crossing from its reference grid
+  time and the previous 4–16 pairs. A Theil–Sen fit uses the median pairwise
+  slope and the median projected offset. Each observation enters the window
+  only after scoring. Every passage starts fresh. The offline tempo ratio and
+  pairing remain fixed for all three comparisons.
+- Rolling statistics include absolute median, P95, maximum, counts within
+  ±40 ms and at or beyond half the previous pair interval, plus separate
+  statistics for shared downbeats. All outliers remain in the score. The
+  final predicted offset and slope describe the last prediction only.
+  These errors measure alignment on the track timeline. They cannot establish
+  audio output latency, correct track identity or lighting response time.
 - Phrase ranges use one-based beats and exclusive ends. Unresolvable ranges
   are counted and omitted. Category agreement weights known overlap by time,
   folding numbered verse variants together. Missing labels have no score.
@@ -132,6 +143,70 @@ candidate metadata differences, per-passage results and individual transitions.
   on the original timeline. Distances can reuse a boundary. Positive deltas
   indicate later OSC changes. Lead times use receiver time between a matching
   upcoming label during playback and its announcement as current.
+
+### Shared phrase model
+
+The offline comparison splits each passage at the union of observed section
+and library phrase boundaries. JSON `phrases.timeline` retains both sources,
+raw labels, normalized kinds and proposed lighting roles. Intervals include
+their start and exclude their end. The first interval of a confirmed OSC
+change carries its measured lead when available. Transition reports also
+describe current and upcoming OSC phrases separately at each measurement.
+An announcement alone never replaces the current phrase.
+
+| Normalized kinds | Proposed lighting role |
+| --- | --- |
+| Intro, outro | Intro and outro remain distinct |
+| Verse (including numbered variants), groove, instrumental | Body |
+| Pre-chorus, build-up, up | Build |
+| Break (including breakdown), down | Release |
+| Chorus, drop | Peak |
+| Bridge, post-chorus | Bridge and post-chorus remain distinct |
+| Trim, unknown, missing | Unscored |
+
+`sameCategoryPct` measures identical normalized kinds. `sameRolePct` also
+counts different kinds with a common role. Both weight time with known roles
+on both sides. A zero denominator yields null. A role is a hypothesis for
+lighting, independent of measured energy or audio identity.
+
+The offline selection keeps a recognized djay section during disagreements.
+Only strict matches can fill absent OSC data with a known library role.
+Explicit trim and unfamiliar labels stay unassigned. `coverageMs` totals the
+selected durations per source and time left unknown. This selection has no
+effect on live or replay lighting.
+
+### Offline track identification
+
+```sh
+npm run osc:compare -- --matches
+npm run --silent osc:compare -- --matches --json
+```
+
+This private report covers each observation, including cache restores and tracks
+without playback. Repeated observations can share one library ID. It needs only
+the two databases. The same assessment runs in the playback comparison.
+Neither mode updates history, authorizes lighting or proves audio identity.
+
+The recorder's original `match` stays visible beside the current `grade`.
+Candidates require exact artist and full title, preserving version qualifiers.
+Deltas are djay minus library. Album and song key are compared only when known.
+Key disagreement is reported independently. Live BPM and playback key are
+excluded. Candidate `eligible` reflects the original metadata limits. Only
+`selectedId` identifies the option used for offline comparison.
+
+- `strict` requires the recorded candidate ID and a unique current match under
+  the original rules, subject to the additional ambiguity check below.
+- `provisional` permits a recorded conflict from direct OSC when albums differ
+  and duration and original tempo agree within 1,000 ms and 0.10 BPM. Both
+  measurements must be present. Cache conflicts cannot qualify.
+- `ambiguous` blocks previously ambiguous matches or multiple versions within
+  2,000 ms. Unknown library durations also count as possible versions.
+  This wider window only blocks or flags matches.
+- `review` covers unresolved conflicts, including near duration misses, and
+  candidates lacking sufficient evidence. `incomplete` indicates missing
+  identifying metadata. `unmatched` indicates no matching title and artist or
+  no close duration. `stale` flags a stored association that no longer holds.
+  These grades select no ID. JSON lists alternatives and individual issues.
 
 ### Automix transitions
 

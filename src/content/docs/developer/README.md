@@ -21,6 +21,10 @@ flowchart LR
   Parser --> Session["ProDjLinkSession"]
   Session --> Decks["DeckState snapshots"]
   Decks --> UI["Astro / Preact UI"]
+  OSC["djay Pro OSC adapter"] --> Parser
+  Decks --> Music["SessionSnapshot.music"]
+  Music --> Leader["Leading deck"]
+  Leader --> Lighting["LightingPreview / lightingFrame"]
 ```
 
 ## Core Classes
@@ -306,6 +310,49 @@ the expanded live path. See [Issue #3](https://github.com/hfanieng/prodj-beats/i
   Receiver and frontend must be updated together; use new version 2 recordings.
   Identity is scoped to the source media session; remounting different media
   with reused IDs needs an explicit unload/device-loss transition.
+
+## Lighting music
+
+The session builds `music.decks` from the same accepted deck snapshots used
+by the UI. `music.leader` references the selected deck or is null. Only a beat
+event from that player can advance the pattern. Mixer channel reports remain
+separate from per-deck on-air flags. Changing source, unloading a track or
+disconnecting clears the associated assets through the existing deck reducer.
+Replay preserves the original event source identity.
+
+- A track source includes the media player, slot and ID. The playing deck can
+  differ from the media player. OSC track IDs are local to the adapter.
+- Beat within bar, absolute track beat, position, playback state, original BPM,
+  live BPM and the master report are separate observations. The model never
+  derives an absolute track beat from the OSC bar. Original and playback keys
+  retain their respective representations and normalized Camelot labels.
+- Current and upcoming phrases keep source, raw label, normalized kind and
+  proposed role. Only contiguous structure phrases supply a timed transition.
+  OSC announcements carry no assumed duration. A confirmed change offset and
+  the previous beat peak belong only to their observed beat.
+- Bank and waveform origins distinguish player data and SQLite enrichment.
+  Immutable waveform arrays are shared. The beat peak and waveform energy
+  describe different measurements. Missing energy stays null until rendering
+  applies the neutral default.
+- Preview and output use the existing pattern keys, beat gating and frame
+  calculation. Offline OSC candidate matching and rolling grid comparisons
+  cannot inject library assets or trigger live output.
+
+### OSC crossfade
+
+In automatic mode the adapter samples the fader on master beats. The optional
+v2 master field `djayMix` carries both local track IDs, the outgoing deck and
+directional progress. Replay consumes the recorded decisions. Sessions reject
+the mix when the two playing OSC sources no longer match. The existing
+`lightingFrame` blends palettes and truss gains, staggering RGB/white changes.
+The partner contributes no independent clock or cue.
+
+The incoming downbeat takes over at or beyond halfway. The return threshold
+is 40%. A nearby outgoing pulse can wait up to the section confirmation window
+to avoid advancing twice. The old frame remains available between the master
+event and the confirmed beat. Fader freshness uses the transport timeout
+(1.5 s). Manual overrides disable automatic blending. Older recordings without
+mix context and Pro DJ Link keep the existing single-leader behavior.
 
 ## Live and replay sources
 

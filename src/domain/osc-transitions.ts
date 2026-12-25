@@ -1,3 +1,5 @@
+import { describePhrase } from './phrase-model';
+
 export type Deck = 1 | 2;
 export type DeckState = {
   track?: number; playing?: boolean; position?: number; positionAt?: number; movingAt?: number;
@@ -14,6 +16,7 @@ function state(d: DeckState, at: number) {
     track: d.track, positionMs: fresh ? d.position : undefined, ageMs: fresh ? round(at - d.positionAt!) : undefined,
     bar: fresh ? d.bar : undefined, beat: fresh ? d.beat : undefined, phase: fresh ? d.phase : undefined,
     bpm: d.bpm, section: d.section, upcoming: d.upcoming, lineFader: d.lineFader,
+    currentPhrase: describePhrase('djay', d.section), upcomingPhrase: describePhrase('djay', d.upcoming),
     meter: d.meterAt != null && at - d.meterAt <= 100 ? d.meter : undefined
   };
 }

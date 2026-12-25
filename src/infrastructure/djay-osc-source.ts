@@ -1,5 +1,5 @@
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
-import type { BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
+import type { DjayMix, BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
 import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
 import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
@@ -34,6 +34,8 @@ interface Deck {
 const cueWindowMs = 40;
 const signalTimeoutMs = 1500;
 const beatTimeoutMs = 2000;
+const readyToTransfer = (mix: DjayMix, leader: number) =>
+  leader === mix.from ? mix.progress >= 0.5 : mix.progress <= 0.4;
 const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
@@ -46,6 +48,11 @@ export class DjayOscEventSource implements EventSource {
   private readonly levels = new Map<number, { db: number; ms: number }>();
   private readonly lineFaders = new Map<number, number>();
   private crossfader: number | null = null;
+  private mix?: DjayMix;
+  private faderAt = -Infinity;
+  private flushPulse?: () => void;
+  private pendingPulse?: ReturnType<typeof setTimeout>;
+
   private lastPacket: number | undefined;
   private nextId = 0;
   private status: SourceStatus = 'connecting';
@@ -61,9 +68,15 @@ export class DjayOscEventSource implements EventSource {
     if (player !== null && !this.hasTransport(player, ms)) return false;
     const previous = this.leader;
     this.manualLeader = player;
+    this.mix = undefined;
+    this.cancelPulse();
     // On returning to automatic mode, keep the current deck if its beat is still fresh.
     this.autoLeader = player === null ? previous : null;
     this.updateLeader(ms, previous);
+    const master = this.retained.get('master:0');
+    if (player === previous && master?.type === 'master' && master.payload.djayMix) {
+      this.publish({ ...master, ms, payload: { ...master.payload, djayMix: undefined } });
+    }
     return true;
   }
 
@@ -75,6 +88,8 @@ export class DjayOscEventSource implements EventSource {
       this.autoLeader = candidates.length === 1 ? candidates[0]! : pausedLeader ? this.autoLeader : null;
     }
     if (this.leader === previous) return;
+    this.mix = undefined;
+    this.cancelPulse();
     this.publish({ type: 'master', version: 2, ms, payload: { player: null, beatWithinBar: null,
       tempo: null, bpm: null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
   }
@@ -137,15 +152,53 @@ export class DjayOscEventSource implements EventSource {
     this.lastPacket = ms;
     this.setStatus('live');
     const pendingBeats: (() => void)[] = [];
+    let incomingOne: number | undefined;
     for (const [player, fields] of updates) {
       const meter = number(fields.get('meter'));
       if (meter !== null) this.levels.set(player, { db: meter, ms });
       const publishBeat = this.update(player, fields, ms, restoredTracks?.find(track => track.player === player));
-      if (publishBeat) pendingBeats.push(publishBeat);
+      if (publishBeat) {
+        pendingBeats.push(publishBeat);
+        if (player <= 2 && player !== this.autoLeader && this.decks.get(player)?.last?.beat === 1) incomingOne = player;
+      }
     }
     // Evaluate the whole bundle before assigning a tempo source to a beat.
     this.updateLeader(ms);
+    this.updateMix(ms, crossfader, incomingOne);
     for (const publishBeat of pendingBeats) publishBeat();
+  }
+
+  // Qualify a sweep on the outgoing side. A static midpoint, joining halfway
+  // through a mix or a stale meter value cannot establish its direction.
+  private updateMix(ms: number, value: number | undefined, incomingOne?: number) {
+    const left = this.decks.get(1), right = this.decks.get(2);
+    const leader = this.autoLeader;
+    if (this.manualLeader !== null || (leader !== 1 && leader !== 2) ||
+        !left?.id || !right?.id || !left.playing || !right.playing ||
+        this.hasFreshBeat(3, ms) || this.hasFreshBeat(4, ms)) {
+      this.mix = undefined;
+      return;
+    }
+    if (ms - this.faderAt >= signalTimeoutMs || this.mix?.leftId !== left.id || this.mix.rightId !== right.id) {
+      this.mix = undefined;
+    }
+    if (value !== undefined) {
+      this.faderAt = ms;
+      const from = this.mix?.from ?? leader;
+      const progress = from === 1 ? value : 1 - value;
+      if (this.mix || progress <= 0.25) this.mix = { from, progress, leftId: left.id, rightId: right.id };
+    }
+    if (!this.mix || !this.hasFreshBeat(1, ms) || !this.hasFreshBeat(2, ms)) return;
+    // Commit at the observed boundary, before either deck publishes a beat.
+    const target = leader === 1 ? 2 : 1;
+    const incoming = target === 1 ? left : right;
+    if (readyToTransfer(this.mix, leader) && incomingOne === target) {
+      this.autoLeader = target;
+      this.publishMaster(target, incoming, ms, 1);
+      // The former leader may have arrived just before the incoming beat.
+      // Its event can now update its deck without advancing the lighting clock.
+      this.flushPulse?.();
+    }
   }
 
   hasTransport(player: number, now: number): boolean {
@@ -201,6 +254,9 @@ export class DjayOscEventSource implements EventSource {
     this.levels.clear();
     this.lineFaders.clear();
     this.crossfader = null;
+    this.mix = undefined;
+    this.faderAt = -Infinity;
+    this.cancelPulse();
     this.lastPacket = undefined;
     this.setStatus('offline');
   }
@@ -255,6 +311,7 @@ export class DjayOscEventSource implements EventSource {
       deck.section = deck.next = undefined;
     }
     if (seek || deck.playing === false) {
+      if (player <= 2) { this.mix = undefined; this.cancelPulse(); }
       this.cancelDownbeat(deck);
       deck.sectionChangedAt = deck.peak = undefined;
       deck.lastBeatMs = undefined;
@@ -338,6 +395,7 @@ export class DjayOscEventSource implements EventSource {
 
   private clearTrack(player: number, deck: Deck, ms: number) {
     this.cancelDownbeat(deck);
+    if (player <= 2) { this.mix = undefined; this.cancelPulse(); }
     if (!deck.id) return;
     for (const type of ['track', 'position', 'beat']) this.retained.delete(`${type}:${player}`);
     if (player === this.leader) this.retained.delete('master:0');
@@ -350,6 +408,12 @@ export class DjayOscEventSource implements EventSource {
       playbackStatus: deck.playing === true ? 'playing' : deck.playing === false ? 'paused' : 'unknown',
       ...(deck.tempo === undefined ? {} : { liveBpm: deck.tempo }),
       ...(deck.key === undefined ? {} : { playbackKey: deck.key }) } });
+  }
+
+  private cancelPulse() {
+    clearTimeout(this.pendingPulse);
+    this.flushPulse = undefined;
+    this.pendingPulse = undefined;
   }
 
   private cancelDownbeat(deck: Deck) {
@@ -371,18 +435,36 @@ export class DjayOscEventSource implements EventSource {
     return Math.abs(offset) <= cueWindowMs ? offset : undefined;
   }
 
+  private publishMaster(player: number, deck: Deck, ms: number, beat: number) {
+    this.publish({ type: 'master', version: 2, ms, payload: { player, beatWithinBar: beat,
+      ...(this.mix && this.hasFreshBeat(1, ms) && this.hasFreshBeat(2, ms) ? { djayMix: this.mix } : {}),
+      tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
+  }
+
   private beat(player: number, deck: Deck, sample: Sample, section: string | null, upcomingSection: string | null,
     previousBeatPeakDb?: number, sectionChangeOffsetMs?: number) {
     const ms = sample.ms;
-    this.position(player, deck, ms, sample.seconds);
-    if (player === this.leader) {
-      this.publish({ type: 'master', version: 2, ms, payload: { player, beatWithinBar: sample.beat,
-        tempo: deck.tempo ?? null, bpm: deck.bpm ?? null, pitchPercent: null, synced: null, bpmOnlySynced: null, handoff: null } });
-    }
-    this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: sample.beat, trackBeat: null,
-      tempo: deck.tempo ?? null, section, upcomingSection,
-      ...(previousBeatPeakDb === undefined ? {} : { previousBeatPeakDb }),
-      ...(sectionChangeOffsetMs === undefined ? {} : { sectionChangeOffsetMs }) } });
+    const publish = () => {
+      this.position(player, deck, ms, sample.seconds);
+      const master = this.retained.get('master:0');
+      if (player === this.leader && !(master?.type === 'master' && master.ms === ms && master.payload.player === player)) {
+        this.publishMaster(player, deck, ms, sample.beat);
+      }
+      this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: sample.beat, trackBeat: null,
+        tempo: deck.tempo ?? null, section, upcomingSection,
+        ...(previousBeatPeakDb === undefined ? {} : { previousBeatPeakDb }),
+        ...(sectionChangeOffsetMs === undefined ? {} : { sectionChangeOffsetMs }) } });
+    };
+    // A non-downbeat can precede the other deck's one in a separate packet.
+    // Give that boundary the same tolerance as section confirmation.
+    const other = player === 1 ? 2 : 1;
+    if (player === this.leader && this.mix && sample.beat !== 1 &&
+        readyToTransfer(this.mix, player) &&
+        this.decks.get(other)?.last?.beat === 4 && this.hasFreshBeat(other, ms)) {
+      this.flushPulse?.();
+      this.flushPulse = () => { this.cancelPulse(); publish(); };
+      this.pendingPulse = setTimeout(this.flushPulse, cueWindowMs + 1);
+    } else publish();
   }
 
   private publish(event: Event) {

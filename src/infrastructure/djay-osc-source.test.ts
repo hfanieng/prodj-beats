@@ -206,6 +206,17 @@ test('only the configured OSC deck advances lighting and its confirmed section s
   assert.equal(snapshot.lighting.phrase, 'chorus');
   assert.equal(snapshot.decks[1]?.beat?.trackBeat, null);
   assert.equal(snapshot.decks[1]?.beat?.upcomingSection, 'Outro');
+  const lead = snapshot.music.leader;
+  assert.equal(lead, snapshot.music.decks[1]);
+  assert.equal(lead?.input, 'djay-osc');
+  assert.equal(lead?.current?.role, 'peak');
+  assert.equal(lead?.upcoming?.role, 'outro');
+  assert.equal(lead?.sectionChangeOffsetMs, null); // The initial label is not a transition.
+  assert.equal(lead?.trackBeat, null);
+  assert.equal(lead?.beatWithinBar, 1);
+  assert.equal(lead?.remainingBeats, null);
+  assert.equal(lead?.dynamics, null);
+  assert.equal(snapshot.music.decks[0].isLeader, false);
   assert.ok(frames.at(-1)?.some((value) => value > 0));
 
   const joined = new ProDjLinkSession();
@@ -329,7 +340,10 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
     { address: '/djay/mixer/turntable1/meter', args: [-6] }
   ], 3500);
   t.mock.timers.tick(41);
-  const cue = session.snapshot().lighting;
+  const { lighting: cue, music } = session.snapshot();
+  assert.equal(music.leader?.sectionChangeOffsetMs, -20);
+  assert.equal(music.leader?.previousBeatPeakDb, -27);
+  assert.equal(music.leader?.current?.kind, 'drop');
   assert.equal(cue.player, 1);
   assert.equal(cue.pattern, 'all');
   assert.ok(Math.abs(cue.beatBrightness! - 0.6) < 1e-9);
