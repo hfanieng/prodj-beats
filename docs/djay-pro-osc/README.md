@@ -95,7 +95,15 @@ unbekannte Namen verwenden das Standardprofil. Stem-Akzente bleiben eine möglic
 | **Bank** bestimmt die Farbfamilie | Eine Bank mit eigener Palette hat Vorrang. Sonst bestimmt die Camelot-Tonart die Farbfamilie und der Abschnitt die Akzente. Ohne bekannte Tonart bleibt die Phrasenpalette erhalten. |
 
 Für den **Beat-1-Cue** kündigt `upcomingType` die nächste Szene an. Das
-Signal enthält keinen Startzeitpunkt. Einen einmaligen Übergangsakzent löst erst
+Signal enthält keinen Startzeitpunkt. Die Engine bereitet beim Führungsbeat
+die Dauer der Farbüberblendung vor. Erst wenn die gemeldete Phrase zur
+Ankündigung passt und ihr Wechsel innerhalb von ±40 ms um Beat 1 bestätigt
+wird, gilt die vorbereitete Dauer. Chorus und Drop erhalten einen Beat,
+Buildup und Pre-Chorus anderthalb, Break und Outro drei. Sonst bleiben es
+zwei Beats. Eine geänderte oder leere Ankündigung ersetzt die bisherige
+Vorbereitung. Die Helligkeit wird anhand der Ankündigung allein nie abgesenkt.
+
+Einen einmaligen Übergangsakzent löst erst
 ein Wechsel von `type` innerhalb des vorhandenen ±40-ms-Fensters um Beat 1 aus.
 Der Akzent klingt über einen halben Beat ab. Im Break, Buildup und
 Pre-Chorus bleibt der Vollflächenakzent aus, damit der ruhige Verlauf

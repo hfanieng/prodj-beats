@@ -329,14 +329,21 @@ Intro/Outro Blau und Grün, Refrain Gelb und Rot, Break Rot und Blau sowie
 Strophe beziehungsweise unbekannte Phrase Grün und Blau. Die Phrase bestimmt die räumliche Verteilung.
 Eine separate, über zwei Sekunden geglättete Waveform-Energie steuert Sättigung
 und eine auf ±8 Grad begrenzte Farbtonverschiebung; sie moduliert zudem die
-dynamische Helligkeit dezent. Bei einer bekannten direkt anschließenden Phrase
-wird die Helligkeit auf den letzten vier Beats schrittweise bis auf 70 %
-zurückgenommen und zum Beginn der nächsten Phrase wieder freigegeben. Es handelt
-sich um eine Amplitudennäherung, keine
-Frequenz- oder Harmonieerkennung. Neue Farbziele werden ausschließlich auf
-Beat 1 übernommen und weich überblendet. Fehlende Waveform-/Positionsdaten
-verwenden neutrale Farben, ohne Energie zu erfinden. Live und Replay nutzen
-dieselbe positionsbezogene Berechnung; der Geräte-/Trackwechsel setzt sie zurück.
+dynamische Helligkeit dezent. Live und Replay nutzen dieselbe Berechnung.
+
+**Vorausschauende Phrasensteuerung** nutzt die letzten vier Beats vor einer
+eindeutigen, direkt anschließenden rekordbox-Phrase. Bei einem Wechsel des
+Phrasentyps sinkt die Helligkeit stufenweise auf 70 %. Vor einem Aufbau
+verläuft sie über 100 %, 85 %, 90 % und 100 %. Die auf der Eins vorbereitete
+Farbpalette fließt während der letzten drei Beats mit bis zu 30 % ein.
+RGB und Warmweiß wechseln dabei nie vorzeitig. Lücken, mehrdeutige Grenzen
+und unbekannte Phrasentypen lösen keine Vorbereitung aus.
+
+djay Pro kündigt den nächsten Abschnitt ohne Startzeit an. Die Ankündigung
+bereitet die Überblendung vor. Sichtbar wird sie erst bei passender Bestätigung
+auf der Eins. Die Farbüberblendung dauert bei Chorus und Drop einen Beat,
+bei einem Aufbau anderthalb und bei Break und Outro drei Beats. Sonst gelten
+die üblichen zwei Beats. Muster und Traversen folgen dem aktuellen Abschnitt.
 
 Die effektive **Lighting-Bank** bestimmt die Grundpalette. Mood steuert die
 Geschwindigkeit, Phrase die Inszenierung und Akzente innerhalb dieser Farbwelt.
@@ -1013,13 +1020,21 @@ blue and green for intro/outro, yellow and red for chorus,
 red and blue for breaks and green and blue for verses or unknown phrases. The phrase
 determines the spatial distribution. A separate waveform energy
 envelope smoothed over two seconds adjusts saturation and limits hue shifts to
-±8 degrees and subtly modulates dynamic brightness. Before a known contiguous
-phrase, brightness is reduced over the last four beats to 70%, then restored
-at the next phrase. This is an
-amplitude-based approximation, not frequency or musical harmony detection.
-New color targets latch only on beat 1 and fade smoothly. Missing waveform or
-position data uses neutral palette colors without inventing energy. Live and
-replay share the same position-based calculation, reset on device/track changes.
+±8 degrees and subtly modulates dynamic brightness. Live and replay share
+the same calculation.
+
+**Phrase anticipation** uses the last four beats before a unique contiguous
+rekordbox phrase of a different known kind. Brightness steps down to 70%.
+Before a build it follows 100%, 85%, 90% and 100%. The palette prepared on
+beat one contributes up to 30% during the last three beats without switching
+RGB and warm white early. Gaps, ambiguous boundaries and unknown sections
+skip preparation.
+
+djay Pro announces the next section without a start time. The prepared fade
+takes effect only on a matching downbeat confirmation. Colors fade over one
+beat for choruses and drops, one and a half for builds and three for breaks
+and outros. Other changes retain the usual two beats. Patterns and trusses
+follow the current section.
 
 The effective **lighting bank** owns the base palette. Mood controls speed;
 phrases control staging and related accents within that color family. For

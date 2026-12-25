@@ -6,6 +6,14 @@ import type { DjayMix, MasterEvent, OnAirEvent } from './events';
 import { describePhrase } from './phrase-model';
 import { relativeSongEnergy, waveformEnergy } from './waveform';
 
+// Keep numbered rekordbox patterns while sharing the same mapping for
+// the active and announced sections.
+function patternFor(section: ReturnType<typeof describePhrase> | null) {
+  if (section?.role === 'build') return section.kind === 'prechorus' ? 'prechorus' : 'buildup';
+  if (section?.role === 'release') return 'break';
+  return section?.source === 'rekordbox' ? section.raw : section?.raw?.toLowerCase() ?? null;
+}
+
 // A projection of the accepted session state. No independent clock, lookup or deck election.
 function musicalDeck(deck: DeckState, master: MasterEvent | null) {
   const { player, beat, track, structure, positionMs, playbackStatus } = deck;
@@ -14,15 +22,14 @@ function musicalDeck(deck: DeckState, master: MasterEvent | null) {
   const input: LiveSource | null = source == null ? null : source.slot === 'djay-osc' ? 'djay-osc' : 'prodj-link';
   const originalKey = normalizeMusicalKey(track?.keyName ?? '');
   const phrase = beat?.phrase;
-  const next = phrase && structure?.phrases.find(p => p.startBeat === phrase.startBeat + phrase.beats);
+  const boundary = phrase ? phrase.startBeat + phrase.beats : null;
+  const candidates = boundary === null ? null : structure?.phrases.filter(p =>
+    p.startBeat <= boundary && p.startBeat + p.beats > boundary);
+  const next = candidates?.length === 1 && candidates[0].startBeat === boundary ? candidates[0] : null;
   const current = phrase ? describePhrase('rekordbox', phrase.kind)
     : beat?.section ? describePhrase('djay', beat.section) : null;
   const upcoming = phrase ? (next ? describePhrase('rekordbox', next.kind) : null)
     : beat?.upcomingSection ? describePhrase('djay', beat.upcomingSection) : null;
-  // Preserve the more specific lighting palette and pattern keys, including numbered verses.
-  const patternKey = current?.role === 'build' ? (current.kind === 'prechorus' ? 'prechorus' : 'buildup')
-    : current?.role === 'release' ? 'break'
-    : current?.source === 'rekordbox' ? current.raw : current?.raw?.toLowerCase() ?? null;
   const waveform = deck.waveform ?? null;
   const liveBpm = deck.liveBpm ?? beat?.tempo ?? null;
   const rate = leader?.tempo && leader.bpm ? leader.tempo / leader.bpm
@@ -41,7 +48,7 @@ function musicalDeck(deck: DeckState, master: MasterEvent | null) {
     beatWithinBar: beat?.beatWithinBar ?? null, trackBeat: beat?.trackBeat ?? null,
     beatTempo: beat?.tempo ?? leader?.tempo ?? null, previousBeatPeakDb: beat?.previousBeatPeakDb ?? null,
     sectionChangeOffsetMs: beat?.sectionChangeOffsetMs ?? null,
-    current, upcoming, patternKey,
+    current, upcoming, patternKey: patternFor(current), upcomingPattern: patternFor(upcoming),
     remainingBeats: phrase?.progressBeats == null ? null : phrase.beats - phrase.progressBeats,
     mood: structure?.mood ?? null, bank: structure?.bank ?? null, bankOrigin: structure?.bankOrigin ?? null,
     spectrum: deck.spectrumWindow && positionMs != null ? {

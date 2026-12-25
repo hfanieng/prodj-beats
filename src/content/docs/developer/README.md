@@ -338,6 +338,21 @@ Replay preserves the original event source identity.
   calculation. Offline OSC candidate matching and rolling grid comparisons
   cannot inject library assets or trigger live output.
 
+### Phrase anticipation
+
+Only accepted leader beats update `lighting.preparation`. The current and
+upcoming sections use the same pattern mapping. Timed preparation requires
+a single nonempty next phrase starting at the exclusive end of the current
+one. It records that absolute start beat and the remaining beat count.
+The last bar can hint at the next palette without changing emitters. A
+missing beat cannot advance the hint beyond the current beat.
+
+OSC leaves both timing fields null. The previous announcement affects
+fade duration only when the current pattern matches on a confirmed downbeat.
+The existing cue window remains independent. A seek or source change resets
+preparation. Pause freezes the visible tint and cancels pending confirmation.
+The normal two-beat fade remains available for unprepared changes.
+
 ### Camelot colors
 
 The OSC adapter maps `song/key` to the v2 track field `keyName` while

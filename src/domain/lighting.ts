@@ -40,6 +40,13 @@ export interface LightingSnapshot {
   whitePair?: number | null;
   profile: LightingProfile;
   phraseLevel: number;
+  preparation?: {
+    target: string;
+    remaining: number | null;
+    startBeat: number | null;
+    fadeBeats: number;
+    colors?: RGBW[];
+  };
   pattern: LightingPattern;
   status: 'waiting' | 'synced' | 'paused';
   player: number | null;
@@ -145,6 +152,26 @@ function rigColors(phrase: string | null, palette: readonly [RGBW, RGBW], energy
   ];
 }
 
+// A djay announcement supplies a target but no reliable countdown. Only
+// a contiguous rekordbox boundary can shape the outgoing bar.
+function preparePhrase(music: MusicalDeck, energy: number, previous: LightingSnapshot['preparation']): LightingSnapshot['preparation'] {
+  const { current, upcoming, upcomingPattern: target, remainingBeats: remaining } = music;
+  if (!current?.role || !upcoming?.role || !target || current.kind === upcoming.kind ||
+      music.restored || music.paused) return;
+  const fadeBeats = upcoming.role === 'peak' ? 1 : upcoming.role === 'build' ? 1.5
+    : upcoming.role === 'release' || upcoming.role === 'outro' ? 3 : 2;
+  if (upcoming.source === 'djay') return { target, remaining: null, startBeat: null, fadeBeats };
+  if (music.trackBeat === null || remaining === null || remaining < 1 || remaining > 4) return;
+  const startBeat = music.trackBeat + remaining;
+  // Respect the same downbeat latch as the main palette, including key changes.
+  if (music.beatWithinBar !== 1) {
+    const colors = previous?.startBeat === startBeat && previous.target === target ? previous.colors : undefined;
+    return { target, remaining, startBeat, fadeBeats, colors };
+  }
+  const palette = phrasePalette(target, energy, music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot);
+  return { target, remaining, startBeat, fadeBeats, colors: rigColors(target, palette, energy) };
+}
+
 // Logical preview only. No clocks, network, DMX channels or hardware dependencies.
 export class LightingPreview {
   private player: number | null = null;
@@ -160,6 +187,7 @@ export class LightingPreview {
   private profile = lightingProfile(null, null);
   private activePhrase: string | null = null;
   private phraseLevel = 1;
+  private preparation: LightingSnapshot['preparation'];
   private transitionAt = -1;
   private transitionDuration = 225;
   private effectStep = -1;
@@ -200,6 +228,7 @@ export class LightingPreview {
       this.profile = lightingProfile(null, null);
       this.activePhrase = null;
       this.phraseLevel = 1;
+      this.preparation = undefined;
       this.effectStep = -1;
       this.profileOrigin = 0;
       this.frozenAt = null;
@@ -210,8 +239,15 @@ export class LightingPreview {
       this.sectionCue = false;
     }
     const paused = music?.paused ?? false;
+    if (event.type === 'structure' && event.payload.player === player && this.preparation &&
+        (this.preparation.target !== music?.upcomingPattern || this.preparation.remaining !== music?.remainingBeats)) {
+      this.preparation = undefined;
+      this.phraseLevel = 1;
+    }
     if (paused && this.frozenAt === null) {
       this.frozenAt = event.ms;
+      // Preserve the visible tint while paused, discard untimed announcements.
+      if (this.preparation?.remaining === null) this.preparation = undefined;
       this.sectionCue = false;
     }
     // Resume waits for the next real beat; it never invents chase steps.
@@ -221,6 +257,8 @@ export class LightingPreview {
       const key = `${beat}:${music.trackBeat}`;
       if (beat === null) {
         this.beat = null;
+        this.preparation = undefined;
+        this.phraseLevel = 1;
         this.effectStep = -1;
         this.channels = undefined;
         this.crossfade = undefined;
@@ -239,20 +277,21 @@ export class LightingPreview {
         this.beatBrightness = level === undefined || this.beatBrightness === undefined ? level : (this.beatBrightness + level) / 2;
         this.sectionCue = false;
         this.step = music.trackBeat === null ? (this.beat === null ? beat - 1 : this.step + 1) : music.trackBeat - 1;
-        const remaining = music.remainingBeats;
-        const next = music.upcoming;
-        // Only prepare a known contiguous transition; unknown positions stay neutral.
-        this.phraseLevel = next && remaining !== null && remaining > 0 && remaining <= 4
-          ? 0.7 + 0.3 * (remaining - 1) / 3 : 1;
+        const prepared = this.frozenAt === null ? this.preparation : undefined;
+        const confirmed = prepared && prepared.target === music.patternKey && !music.restored &&
+          (prepared.startBeat === null
+            ? music.current?.source === 'djay' && music.sectionChangeOffsetMs !== null
+            : music.current?.source === 'rekordbox' && prepared.startBeat === music.trackBeat && prepared.remaining === 1);
         const oldProfile = this.profile;
         const oldPhrase = this.activePhrase;
         const tempo = music.beatTempo;
         this.duration = tempo != null && tempo > 0 ? 60000 / tempo : 500;
         let trussChanged = false;
+        let energy = 0.5;
         if (beat === 1) {
           this.activePhrase = music.patternKey;
           const sample = musicalEnergy(music, event.ms);
-          const energy = sample.energy ?? 0.5;
+          energy = sample.energy ?? 0.5;
           const current = this.trussFade?.to ?? FRONT_TRUSS;
           const target = trussTarget(this.activePhrase, sample.relative, current);
           if (target !== current) {
@@ -269,12 +308,17 @@ export class LightingPreview {
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
             this.colorFade = this.beat === null ? undefined : {
               from: lightingFrame(this.state, event.ms).spots.map(spot => spot.color),
-              at: event.ms, duration: this.duration * 2
+              at: event.ms, duration: this.duration * (confirmed ? prepared.fadeBeats : 2)
             };
             this.colors = colors;
           }
           this.sectionCue = music.sectionChangeOffsetMs !== null;
         }
+        this.preparation = preparePhrase(music, energy, prepared);
+        const remaining = this.preparation?.remaining;
+        this.phraseLevel = remaining == null ? 1 : music.upcoming?.role === 'build'
+          ? [1, 0.85, 0.9, 1][4 - remaining]!
+          : 0.7 + 0.3 * (remaining - 1) / 3;
         // Only the lead beat samples the partner. Never borrow its transient cue,
         // pulse or white accent. Unknown sections have no invented palette.
         // Level information remains useful even when one phrase is unknown.
@@ -345,6 +389,7 @@ export class LightingPreview {
       whitePair,
       profile: this.profile,
       phraseLevel: this.phraseLevel,
+      ...(this.preparation ? { preparation: this.preparation } : {}),
       pattern: this.pattern,
       status: !synced ? 'waiting' : paused ? 'paused' : 'synced',
       player,
@@ -434,6 +479,14 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
         ? fade(now - colorFade.at - (3 - pair) * colorFade.duration / 4, colorFade.duration / 4)
         : colorBlend;
       color = fadeSpotColor(previous, color, blend);
+    }
+    // Hint at the next palette without switching emitters, movement or
+    // trusses. The current beat can advance the blend by at most one step.
+    const plan = state.preparation;
+    const hint = plan?.colors?.[index];
+    if (hint && plan?.remaining && plan.remaining <= 3 && !switchesWhite(color, hint)) {
+      const amount = (3 - plan.remaining + fade(phase, 1)) / 3;
+      color = fadeSpotColor(color, hint, 0.3 * amount);
     }
     let gain = back ? backGain : frontGain;
     let spectral = frequencyGain(bands, back, pair, phase);

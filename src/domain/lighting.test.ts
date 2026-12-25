@@ -548,3 +548,110 @@ test('chorus answers front accents with rear pairs and the drop overrides an ene
   assert.ok(decodeMonitorUniverse(encodeMonitorUniverse(lightingFrame(drop, drop.animation.at + 250)))
     .every(spot => spot.values.some(Boolean)));
 });
+
+test('a timed lead-in hints at the next palette and joins it continuously without an early scene change', () => {
+  const { session, emit } = setup();
+  emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 8, kind: 'verse' }, { startBeat: 9, beats: 8, kind: 'chorus' }
+  ] });
+  const scene = (n: number) => session.applyRaw({ type: 'beat', version: 2, ms: n * 500, payload: {
+    player: 1, tempo: 120, trackBeat: n, beatWithinBar: (n - 1) % 4 + 1
+  } }).lighting;
+  scene(1);
+  assert.equal(scene(4).preparation, undefined);
+  const start = scene(5);
+  assert.equal(start.preparation?.startBeat, 9);
+  assert.equal(start.pattern, 'groups');
+  const original = start.spots[0].color;
+  const target = start.preparation!.colors![0];
+  assert.notDeepEqual(original, target);
+  for (const n of [6, 7, 8]) {
+    const state = scene(n);
+    const frame = lightingFrame(state, n * 500 + 500);
+    assert.equal(state.pattern, 'groups');
+    assert.equal(state.whitePair, null);
+    assert.equal(state.sectionCue, false);
+    const ratio = (n - 5) / 10;
+    frame.spots[0].color.forEach((v, i) => assert.ok(Math.abs(v - (original[i] * (1 - ratio) + target[i] * ratio)) < 1e-8));
+    assert.ok(frame.spots.every(s => !s.color[3] || !s.color.slice(0, 3).some(Boolean)));
+  }
+  const last = lightingFrame(session.snapshot().lighting, 4500);
+  const chorus = scene(9);
+  assert.equal(chorus.preparation, undefined);
+  assert.equal(chorus.animation.colorFade?.duration, 500);
+  assert.deepEqual(lightingFrame(chorus, 4500).spots[0].color, last.spots[0].color);
+  assert.equal(chorus.phraseLevel, 1);
+});
+
+test('build, release and invalid rekordbox boundaries have distinct preparation rules', () => {
+  for (const kind of ['up', 'down', 'unknown', 'verse', 'gap', 'ambiguous', 'empty']) {
+    const { emit, beat } = setup();
+    const next = { startBeat: kind === 'gap' ? 10 : 9, beats: kind === 'empty' ? 0 : 8,
+      kind: ['gap', 'ambiguous', 'empty'].includes(kind) ? 'chorus' : kind };
+    emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+      { startBeat: 1, beats: 8, kind: 'verse' }, next, ...(kind === 'ambiguous' ? [next] : [])
+    ] });
+    const scenes = [1, 2, 3, 4].map(n => beat(n, n + 4).lighting);
+    if (kind === 'up' || kind === 'down') {
+      assert.deepEqual(scenes.map(s => Number(s.phraseLevel.toFixed(2))),
+        kind === 'up' ? [1, 0.85, 0.9, 1] : [1, 0.9, 0.8, 0.7]);
+      assert.equal(scenes[3].preparation?.target, kind === 'up' ? 'buildup' : 'break');
+      const cleared = beat(null, null).lighting;
+      assert.equal(cleared.preparation, undefined);
+      assert.equal(cleared.phraseLevel, 1);
+    } else assert.ok(scenes.every(s => s.preparation === undefined && s.phraseLevel === 1));
+  }
+});
+
+test('OSC prepares without a countdown and only uses the matching downbeat confirmation', () => {
+  for (const mode of ['confirmed', 'withdrawn', 'replaced', 'late', 'pause', 'change', 'seek']) {
+    const { session } = setup();
+    const send = (n: number, section: string, upcomingSection?: string, sectionChangeOffsetMs?: number) =>
+      session.applyRaw({ type: 'beat', version: 2, ms: n * 500, payload: {
+        player: 1, tempo: 120, trackBeat: null, beatWithinBar: (n - 1) % 4 + 1, section, upcomingSection, sectionChangeOffsetMs
+      } }).lighting;
+    const verse = send(1, 'Verse', 'Drop');
+    assert.equal(verse.preparation?.remaining, null);
+    assert.equal(verse.preparation?.colors, undefined);
+    for (let n = 2; n < 8; n++) {
+      const current = send(n, 'Verse', 'Drop');
+      assert.equal(current.pattern, 'groups');
+      assert.equal(current.phraseLevel, 1);
+      assert.equal(current.sectionCue, false);
+      assert.deepEqual(current.spots.map(s => s.color), verse.spots.map(s => s.color));
+    }
+    const last = send(8, 'Verse', mode === 'withdrawn' ? undefined : mode === 'replaced' ? 'Break' : 'Drop');
+    if (mode === 'withdrawn') assert.equal(last.preparation, undefined);
+    if (mode === 'replaced') assert.equal(last.preparation?.target, 'break');
+    if (['change', 'pause', 'seek'].includes(mode)) {
+      const event = mode === 'change' ? { type: 'track', payload: { player: 1, source: { ...source, id: 11 } } }
+        : mode === 'pause' ? { type: 'position', payload: { player: 1, source, positionMs: 2000, playbackStatus: 'paused' } }
+        : { type: 'beat', payload: { player: 1, beatWithinBar: null, trackBeat: null } };
+      assert.equal(session.applyRaw({ ...event, version: 2, ms: 4100 }).lighting.preparation, undefined);
+      continue;
+    }
+    const next = send(9, 'Drop', undefined, mode === 'late' ? undefined : 0);
+    assert.equal(next.animation.colorFade?.duration, mode === 'confirmed' ? 500 : 1000);
+    assert.equal(next.sectionCue, mode !== 'late');
+    assert.equal(next.preparation, undefined);
+  }
+});
+
+test('pause freezes a timed tint and a corrected boundary cancels it even for the same target', () => {
+  const { session, emit } = setup();
+  const update = (startBeat: number) => emit('structure', { player: 1, source, bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: startBeat - 1, kind: 'verse' }, { startBeat, beats: 8, kind: 'chorus' }
+  ] });
+  update(9);
+  const send = (ms: number, type: string, payload: object) =>
+    session.applyRaw({ type, version: 2, ms, payload: { player: 1, source, ...payload } }).lighting;
+  send(500, 'beat', { tempo: 120, beatWithinBar: 1, trackBeat: 5 });
+  const scene = send(1000, 'beat', { tempo: 120, beatWithinBar: 2, trackBeat: 6 });
+  const paused = send(1250, 'position', { positionMs: 1250, playbackStatus: 'paused' });
+  assert.deepEqual(lightingFrame(paused, 3000).spots, lightingFrame(scene, 1250).spots);
+  const corrected = send(3100, 'structure', { bank: 'default', mood: 'mid', phrases: [
+    { startBeat: 1, beats: 12, kind: 'verse' }, { startBeat: 13, beats: 8, kind: 'chorus' }
+  ] });
+  assert.equal(corrected.preparation, undefined);
+  assert.equal(corrected.phraseLevel, 1);
+});
