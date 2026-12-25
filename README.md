@@ -726,7 +726,10 @@ anschließend alle 30 Sekunden per [ArtPoll](https://art-net.org.uk/downloads/ar
 in den lokalen IPv4-Subnetzen nach Geräten. Die Suche läuft auch bei deaktivierter
 Hardwareausgabe. Sie ändert weder Routing noch Lichtwerte oder das Sendeziel.
 Für ältere Geräte mit Broadcast-Antworten benötigt sie UDP 6454 für jeweils
-drei Sekunden. Belegt etwa Protokol den Port, zeigt die Seite den Konflikt an.
+drei Sekunden. Unter macOS kann sie den Port mit Protokol teilen. Bei einer
+einzelnen ausgewählten IPv4-Adresse empfängt sie dort zusätzlich direkte Antworten.
+Lokale Antworten des Monitors erscheinen nicht als Hardwareziele. Erlaubt ein
+anderes Programm keine Portfreigabe, meldet Connections den Konflikt.
 
 Jede Suche ersetzt die vorherige Liste. Ein Gerät kann mehrere Ports melden.
 Eingang und Ausgang gelten aus Sicht des Geräts. Die Universen sind nullbasiert.
@@ -1344,8 +1347,10 @@ are shown separately from discovered devices. The dev server sends [ArtPoll](htt
 local IPv4 subnets at startup and every 30 seconds,
 even when hardware output is disabled. Discovery changes no routing, DMX values
 or destinations. Each scan needs UDP 6454 for three seconds to receive legacy
-broadcast replies. The page reports a conflict if another listener such as
-Protokol owns the port.
+broadcast replies. On macOS, discovery can share the port with Protokol.
+With a single selected IPv4 address it also listens there for unicast replies.
+Local monitor replies are excluded from hardware targets. Connections reports
+a conflict if another application prevents port sharing.
 
 Each scan replaces the device list. Port directions are relative to the device,
 universes are zero-based and activity is reported by the port at scan time.

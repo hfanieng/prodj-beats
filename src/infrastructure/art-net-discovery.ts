@@ -35,14 +35,15 @@ export class ArtNetInventory {
 export class ArtNetDiscovery {
   private result: ArtNetDiscoveryStatus = { state: 'searching' };
   private next = 0;
-  private socket?: Socket;
+  private readonly sockets = new Set<Socket>();
   private timeout?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly localAddress: string, private readonly warn: (message: string) => void,
-    private readonly interfaces = localIPv4) {}
+    private readonly interfaces = localIPv4, private readonly sharePort = process.platform === 'darwin',
+    private readonly open = (reuseAddr: boolean) => createSocket({ type: 'udp4', reuseAddr })) {}
 
   status(now: number): ArtNetDiscoveryStatus {
-    if (!this.socket && now >= this.next) {
+    if (!this.sockets.size && now >= this.next) {
       this.next = now + 30_000;
       if (this.result.state === 'complete' && now - this.result.checkedAt > 35_000) this.result = { state: 'searching' };
       this.scan();
@@ -51,43 +52,59 @@ export class ArtNetDiscovery {
   }
 
   private scan() {
-    const networks = this.interfaces().filter(({ info }) => !this.localAddress || info.address === this.localAddress);
+    const interfaces = this.interfaces();
+    const networks = interfaces.filter(({ info }) => !this.localAddress || info.address === this.localAddress);
     if (!networks.length) {
       this.result = { state: this.localAddress ? 'unavailable' : 'unconfigured' };
       return;
     }
     const targets = new Set(networks.map(({ info }) => subnetBroadcast(info.address, info.netmask)));
     const inventory = new ArtNetInventory();
-    const socket = this.socket = createSocket('udp4');
+    const local = new Set(interfaces.map(({ info }) => info.address));
     const fail = (error: NodeJS.ErrnoException) => {
-      if (this.socket !== socket) return;
       const state = error.code === 'EADDRINUSE' ? 'busy' : 'unavailable';
       if (this.result.state !== state) this.warn('[ArtPoll] ' + error.message);
       this.result = { state };
       this.close();
     };
-    socket.on('error', fail);
-    socket.on('message', packet => inventory.accept(packet));
-    socket.bind(ART_NET_PORT, '0.0.0.0', () => {
+    const listen = (address: string, ready: (socket: Socket) => void) => {
+      const socket = this.open(this.sharePort);
+      this.sockets.add(socket);
+      socket.on('error', error => { if (this.sockets.has(socket)) fail(error); });
+      socket.on('message', (packet, remote) => {
+        // A local monitor can itself advertise Art-Net ports.
+        if (!local.has(remote.address) && !remote.address.startsWith('127.')) inventory.accept(packet);
+      });
+      socket.bind(ART_NET_PORT, address, () => {
+        if (this.sockets.has(socket)) ready(socket);
+      });
+    };
+    const send = (socket: Socket) => {
       try { socket.setBroadcast(true); }
       catch (error) { fail(error as Error); return; }
       let failedTargets = 0;
       const poll = encodeArtPoll();
       for (const target of targets) {
         socket.send(poll, ART_NET_PORT, target, error => {
-          if (error && ++failedTargets === targets.size) fail(error);
+          if (error && this.sockets.has(socket) && ++failedTargets === targets.size) fail(error);
         });
       }
+      this.timeout = setTimeout(() => {
+        this.result = { state: 'complete', checkedAt: Date.now(), nodes: inventory.nodes() };
+        this.close();
+      }, 3000);
+    };
+    // macOS maps reuseAddr to SO_REUSEPORT. Keep the wildcard for legacy
+    // broadcasts and prefer the selected interface for unicast replies.
+    listen('0.0.0.0', wildcard => {
+      if (this.sharePort && networks.length === 1) listen(networks[0]!.info.address, send);
+      else send(wildcard);
     });
-    this.timeout = setTimeout(() => {
-      this.result = { state: 'complete', checkedAt: Date.now(), nodes: inventory.nodes() };
-      this.close();
-    }, 3000);
   }
 
   close() {
     clearTimeout(this.timeout);
-    this.socket?.close();
-    this.socket = undefined;
+    for (const socket of this.sockets) socket.close();
+    this.sockets.clear();
   }
 }

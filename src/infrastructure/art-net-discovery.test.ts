@@ -1,3 +1,5 @@
+import type { Socket } from 'node:dgram';
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ArtNetDiscovery, ArtNetInventory, subnetBroadcast } from './art-net-discovery';
@@ -96,4 +98,79 @@ test('ArtPollReply MAC survives grouping when only one binding supplies it', () 
   inventory.accept(reply(1));
   inventory.accept(packet);
   assert.equal(inventory.nodes()[0]?.mac, '02:AB:CD:00:00:01');
+});
+
+function discoveryHarness(share: boolean) {
+  const local = '192.0.2.3';
+  const sockets: Probe[] = [];
+  class Probe extends EventEmitter {
+    address = '';
+    closed = false;
+    polls: string[] = [];
+    bind(port: number, address: string, ready: () => void) {
+      assert.equal(port, 6454);
+      this.address = address;
+      ready();
+    }
+    setBroadcast(value: boolean) { assert.equal(value, true); }
+    send(data: Buffer, port: number, target: string) {
+      assert.deepEqual(data, encodeArtPoll());
+      assert.equal(port, 6454);
+      this.polls.push(target);
+    }
+    close() { this.closed = true; }
+  }
+  const discovery = new ArtNetDiscovery(local, () => {}, () => [{
+    name: 'en0', info: { family: 'IPv4', address: local, netmask: '255.255.255.0',
+      cidr: local + '/24', internal: false, mac: '00:00:00:00:00:00' }
+  }], share, reuse => {
+    assert.equal(reuse, share);
+    const socket = new Probe();
+    sockets.push(socket);
+    return socket as unknown as Socket;
+  });
+  discovery.status(0);
+  return { discovery, sockets, local };
+}
+
+test('shared port collects broadcast and unicast replies with one poll and excludes local monitors', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { discovery, sockets, local } = discoveryHarness(true);
+  assert.deepEqual(sockets.map(s => [s.address, s.polls]), [['0.0.0.0', []], [local, ['192.0.2.255']]]);
+  sockets[0]!.emit('message', reply(1), { address: '192.0.2.10' });
+  sockets[1]!.emit('message', reply(2), { address: '192.0.2.10' });
+  sockets[1]!.emit('message', reply(3), { address: local });
+  sockets[0]!.emit('message', reply(4), { address: '127.0.0.1' });
+  t.mock.timers.tick(3000);
+  const result = discovery.status(3000);
+  assert.ok(result.state === 'complete');
+  assert.deepEqual(result.nodes.map(n => n.ports.map(p => p.name)), [['Port 1', 'Port 2']]);
+  assert.ok(sockets.every(s => s.closed));
+  discovery.status(29999);
+  assert.equal(sockets.length, 2);
+  discovery.status(30000);
+  assert.equal(sockets.length, 4);
+  discovery.close();
+  assert.ok(sockets.every(s => s.closed));
+});
+
+test('a port conflict on either shared socket closes the scan and preserves busy until retry', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const index of [0, 1]) {
+    const { discovery, sockets } = discoveryHarness(true);
+    sockets[index]!.emit('error', Object.assign(new Error('occupied'), { code: 'EADDRINUSE' }));
+    assert.ok(sockets.every(s => s.closed));
+    t.mock.timers.tick(3000);
+    assert.equal(discovery.status(3000).state, 'busy');
+    discovery.status(30000);
+    sockets[index]!.emit('error', new Error('late error'));
+    assert.equal(sockets[2]!.closed, false);
+    discovery.close();
+  }
+});
+
+test('without port sharing the wildcard socket still sends the directed poll', () => {
+  const { discovery, sockets } = discoveryHarness(false);
+  assert.deepEqual(sockets.map(s => [s.address, s.polls]), [['0.0.0.0', ['192.0.2.255']]]);
+  discovery.close();
 });
