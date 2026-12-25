@@ -185,6 +185,11 @@ npm run dev
   eine private Trackhistorie mit einzelnen Wiedergabeabschnitten je Deck.
   Die Referenzen auf `library.sqlite` sind vorläufige Kandidaten ohne Einfluss
   auf die Lichtsteuerung. [Cache, Historie und NDJSON](../../src/infrastructure/recordings/README.md#djay-pro-osc)
+- **Offline-Vergleich:** `npm run osc:compare` liest abgeschlossene Wiedergaben
+  und vergleicht sie je Deck mit der lokalen Bibliothek. Die Korrektur von
+  Versatz und Drift wird nur rechnerisch getestet. Sie verändert weder die
+  Aufnahme noch die Lichtsteuerung.
+  [Messverfahren und Grenzen](../../src/infrastructure/recordings/README.md#offline-comparison)
 - **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
   `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
   Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben

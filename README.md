@@ -633,6 +633,9 @@ djay-Pro-Absender ausgewertet. Das Terminal zeigt für ihn die Beats, und
 `.local/djay-osc-analysis.sqlite` speichert Tracknamen, Metadaten und
 Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
+Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
+mit Beatgrids und Phrasen der lokalen Bibliothek. Für den privaten Detailbericht
+verwende `npm run --silent osc:compare -- --json`.
 Der [OSC-Pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) kann dieselbe
 Quelle mit automatischer Taktwahl oder mit einem manuell gewählten Führungsdeck
 für Vorschau und Art-Net nutzen.
@@ -1222,6 +1225,9 @@ Its beats appear in the terminal and redacted data is appended to
 `.local/djay-osc.ndjson`. The private `.local/djay-osc-analysis.sqlite` holds
 plain-text track metadata and playback intervals per deck. Keep both local.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
+Run `npm run osc:compare` to compare completed playback intervals with local
+beatgrids and phrases offline. Use `npm run --silent osc:compare -- --json`
+for the private detailed report.
 The [OSC pilot](docs/djay-pro-osc/README.md#osc-pilot-in-prodj-beats) can feed both
 the preview and Art-Net with automatic tempo source selection or a manual
 deck override.

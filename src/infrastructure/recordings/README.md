@@ -91,6 +91,48 @@ The recorder saves metadata changes as they arrive. Keep the NDJSON for
 sample-level analysis. A history write failure disables history for that run
 and logs a warning while ordinary OSC recording continues.
 
+### Offline comparison
+
+Run from the project root, including while the recorder is running.
+
+```sh
+npm run osc:compare
+npm run --silent osc:compare -- --json
+```
+
+Both commands read a snapshot of playback rows, close the history database,
+then read the library and bounded ranges of the original NDJSON. The default
+library and override match the recorder. No listener, lighting output or report
+file is created. Keep console and JSON output private. JSON includes local IDs,
+candidate metadata differences, per-passage results and individual transitions.
+
+- Only stop and unload markers qualify. Open or interrupted rows are listed
+  separately. A load without a playback row is outside the report. Rerun after
+  a track stops. Cache provenance is retained. The stored candidate must still
+  be unique under the recorder rules. Even then audio identity is unproven.
+  Key agreement uses song keys, independent of tempo or playback key changes.
+- A missing grid or missing observations yield no timing score. An invalid
+  grid, inconsistent byte range or unreadable recording yields `invalid-input`
+  and a nonzero exit. Preserve the original line endings and byte offsets.
+- Track time and phase wrap interpolate beat crossings. Without a usable wrap,
+  the first sample on the next beat is used. Gaps over 250 ms, seeks and beat
+  discontinuities split passages. The ratio is djay beats per rekordbox beat
+  (1:1, 2:1 or 1:2 within 5%). The nearest initial phase fixes the pairing.
+  A different phase may be plausible, particularly at half or double tempo.
+  Paired downbeats count simultaneous beat-one labels in that pairing.
+- Positive offsets mean djay occurs later on the track timeline. A linear fit
+  uses the first 60 seconds at most and no more than half the pairs. At least
+  four calibration pairs are needed. Compare absolute median, P95 and maximum
+  errors before and after correction on the same held-out pairs. This measures
+  grid alignment, not audio output latency.
+- Phrase ranges use one-based beats and exclusive ends. Unresolvable ranges
+  are counted and omitted. Category agreement weights known overlap by time,
+  folding numbered verse variants together. Missing labels have no score.
+  Each observed change uses the nearest in-passage rekordbox start independently
+  on the original timeline. Distances can reuse a boundary. Positive deltas
+  indicate later OSC changes. Lead times use receiver time between a matching
+  upcoming label during playback and its announcement as current.
+
 ### Observed OSC addresses
 
 A separate 12-second capture at rest contained 587 UDP datagrams. Each was an

@@ -21,6 +21,7 @@
     "library:sync": "node --import tsx src/scripts/sync-library.ts",
     "library:lighting": "node --import tsx src/scripts/link-lighting.ts",
     "library:check": "node --import tsx src/scripts/check-library.ts",
+    "osc:compare": "node --import tsx src/scripts/compare-osc.ts",
     "lighting:sync": "node --import tsx src/scripts/sync-lighting.ts",
     "lighting:import": "node --import tsx src/scripts/import-lighting.ts"
   },
