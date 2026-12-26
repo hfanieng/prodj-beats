@@ -490,3 +490,37 @@ test('supplemented lighting follows the current position and drops the spectrum 
   assert.equal(session.snapshot().lighting.spectrum, undefined);
   assert.equal(session.snapshot().decks[0]?.spectrumWindow, undefined);
 });
+
+test('live grids stay independent through metadata corrections, pause and unload without changing OSC beats', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = new DjayOscEventSource(null, identity => ({
+    grade: identity.song_key === 1 ? 'ambiguous' : identity.artist ? 'strict' : 'supplemented',
+    grid: Array.from({ length: 60 }, (_, i) => ({ ms: i * 500, barBeat: (i + (identity.artist ? 0 : 3)) % 4 + 1 }))
+  }));
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  for (const deck of [1, 2]) {
+    send(source, deck, 1, { 'song/loaded': 1, 'song/title': 'Test', 'song/duration': 30,
+      ...(deck === 1 ? { 'song/artist': 'Artist', 'song/album': 'Album' } : {}),
+      'song/key': 0, 'song/bpm': 120, 'playback/playing': 1 });
+  }
+  for (let i = 0; i <= 90; i++) {
+    for (const deck of [1, 2]) send(source, deck, 10 + i * 50, {
+      'playback/time': i * 0.05 + 0.025, 'playback/beat': Math.floor(i / 10) % 4 + 1,
+      'playback/bar': Math.floor(i / 40) + 1, 'playback/phase': (i % 10 + 0.5) / 10
+    });
+  }
+  const grids = () => source.lightingInput(4550).decks!.slice(0, 2).map(d => d.beatgrid);
+  assert.deepEqual(grids().map(g => g?.barOffsetBeats), [0, 3]);
+  assert.deepEqual(grids().map(g => g?.offsetMs), [0, 0]);
+  assert.equal(session.snapshot().decks[1].beat?.beatWithinBar, 2);
+  assert.equal(session.snapshot().decks[1].beat?.trackBeat, null);
+  send(source, 1, 4520, { 'playback/playing': 0 });
+  assert.deepEqual(grids().map(g => g?.status), ['waiting', 'validated']);
+  send(source, 2, 4530, { 'song/key': 1 });
+  assert.equal(grids()[1], undefined);
+  send(source, 2, 4540, { 'song/key': 0 });
+  assert.equal(grids()[1]?.status, 'waiting');
+  send(source, 2, 4550, { 'song/loaded': 0 });
+  assert.equal(grids()[1], undefined);
+});

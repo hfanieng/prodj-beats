@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { compareBeats, compareSections, type BeatPoint } from '../domain/osc-comparison';
+import { compareBeats, compareSections } from '../domain/osc-comparison';
+import { readBeatgrid } from './library/beatgrid';
 import { libraryOptions } from './library/osc-options';
 import { identifyTrack, type RecordedTrack } from '../domain/osc-identification';
 import { readPassages, type Interval } from './osc-passages';
@@ -49,19 +50,8 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
 }
 
 export function reference(db: DatabaseSync, id: number) {
-  const row = db.prepare('SELECT encoding,data,beat_count FROM beatgrids WHERE track_id=?').get(id);
-  if (!row) return null;
-  if (row.encoding !== 'PQTZ-BE-8' || !(row.data instanceof Uint8Array) ||
-      row.data.length !== Number(row.beat_count) * 8 || !row.data.length) throw new Error('Invalid grid');
-  const data = Buffer.from(row.data);
-  const grid: BeatPoint[] = [];
-  for (let i = 0; i < data.length; i += 8) {
-    const barBeat = data.readUInt16BE(i), ms = data.readUInt32BE(i + 4);
-    if (barBeat < 1 || barBeat > 4 || !data.readUInt16BE(i + 2) || ms <= (grid.at(-1)?.ms ?? -1)) {
-      throw new Error('Invalid beat');
-    }
-    grid.push({ ms, barBeat });
-  }
+  const grid = readBeatgrid(db, id);
+  if (!grid) return null;
   const rows = db.prepare(`SELECT kind,start_beat,end_beat_exclusive FROM phrases
     WHERE track_id=? ORDER BY position`).all(id);
   const phrases = rows.flatMap(r => {

@@ -670,6 +670,11 @@ Originaltonart, Dauer und Originaltempo zum selben Eintrag passen.
 Bei `strict` und `supplemented` nutzt das Lighting die drei Frequenzbänder
 und ihre relative Energie aus der PWV7-Analyse an der aktuellen OSC-Position.
 Fehlen Analyse oder Position, bleibt die Frequenzanpassung neutral.
+Für beide Stufen vergleicht der Server je Deck die laufenden OSC-Beats mit
+dem Beatgrid der Bibliothek. Unter `/api/lighting-output` zeigt
+`djayInput.decks[].beatgrid` die driftkorrigierte Position und bei stabiler
+1:1-Zuordnung den Taktversatz. Takt und Phrasen für das Licht kommen weiterhin
+von djay.
 Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
 und versucht automatisch erneut zu schreiben. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
@@ -1321,6 +1326,10 @@ matches as `supplemented`. The original key, duration and original tempo
 must agree with the same entry. For `strict` and `supplemented` matches,
 lighting uses the three PWV7 frequency bands and their relative energy at the
 current OSC position. Missing data or position leaves frequency gain neutral.
+For both grades, the server compares live OSC beats with the library grid per
+deck. See `djayInput.decks[].beatgrid` at `/api/lighting-output` for the
+drift-corrected position and, with stable 1:1 alignment, the beat offset
+within a bar. Lighting still uses djay timing and section cues.
 During SQLite locks the recorder buffers up to 8,192 deck updates and retries
 automatically.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).

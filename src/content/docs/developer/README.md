@@ -402,9 +402,38 @@ and metadata checks. Live identification uses direct deck observations without
 reading the history. The optional `djayInput.decks[].matchGrade` in
 `/api/lighting-output` exposes the grade only. Changes to original metadata
 trigger reassessment. Only `strict` and `supplemented` with a unique library ID
-can supply a live spectrum. Each deck drops its window when the match is lost.
+can supply a live spectrum and beatgrid. Each deck drops its window when the match is lost.
 Beat timing and section cues still come from djay. See the
 [offline grades](../../../infrastructure/recordings/README.md#offline-track-identification).
+
+### Live OSC beatgrid validation
+
+The optional `djayInput.decks[].beatgrid` reports alignment on the track
+timeline. A missing or damaged PQTZ grid leaves spectrum processing available.
+Each playing deck interpolates crossings from OSC phase wraps when possible.
+The first eight crossings establish a fixed pairing with the same rules as
+the offline report. `ratio` counts djay beats per rekordbox beat.
+
+The rolling Theil–Sen fit predicts each new crossing from the preceding
+4–16 pairs. A residual above 40 ms, at least half a pair interval, or an
+absolute slope above 5% invalidates the fit. Playback gaps over 250 ms,
+stalls, seeks, loops, discontinuities, pause and identity changes restart
+calibration. A new match never inherits a previous deck's history.
+
+- `status` is `waiting`, `calibrating`, `validated`, `outside-grid`,
+  `unsupported-ratio` or `unstable`. Validation requires eight paired beats.
+  `pairs` counts the pairs retained, up to 16.
+- Positive `offsetMs` means a later djay crossing. `errorMs` is observed
+  minus predicted offset. `driftMsPerMinute` describes the local trend.
+  `correctedPositionMs` maps the latest OSC sample onto the library timeline
+  by inverting the fit. It stays null outside validated coverage.
+- `barOffsetBeats` is (rekordbox beat within bar − djay beat within bar)
+  modulo four. A value of 3 maps djay beat 1 to rekordbox beat 4.
+  It requires eight consistent pairs at 1:1. Half and double tempo can
+  validate timing while leaving this field null.
+
+These diagnostics do not rewrite OSC positions, beat numbers, frequency
+windows or lighting cues. They do not measure audio output latency.
 
 ### Frequency and energy
 

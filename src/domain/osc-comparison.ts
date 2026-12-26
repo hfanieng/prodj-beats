@@ -24,11 +24,11 @@ function period(beats: BeatPoint[]) {
 }
 
 type BeatPair = { x: number; y: number; oscOne: boolean; rbOne: boolean };
-const windowPairs = 16;
+export const windowPairs = 16;
 
 // Robust local line (Theil–Sen). The target's observed offset is deliberately
 // unavailable here. One late OSC packet should not pull the next beats with it.
-function predictOffset(history: BeatPair[], targetMs: number) {
+export function predictOffset(history: { x: number; y: number }[], targetMs: number) {
   const slopes: number[] = [];
   for (const [i, p] of history.entries()) {
     for (let j = 0; j < i; j++) {
@@ -62,17 +62,18 @@ function rollingTest(pairs: BeatPair[], start: number) {
   };
 }
 
-// Establish the phase once. Repeating nearest-neighbour searches would hide drift by slipping a beat.
-export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
-  if (osc.length < 8 || grid.length < 4) return { status: 'too-short' };
-  osc = osc.filter(b => b.ms >= grid[0].ms && b.ms <= grid.at(-1)!.ms);
-  if (osc.length < 8) return { status: 'outside-grid' };
+export function crossingTime(beforeMs: number, ms: number, beforePhase?: number, phase?: number) {
+  if (phase == null || beforePhase == null || beforePhase <= phase) return ms;
+  return beforeMs + (ms - beforeMs) * (1 - beforePhase) / (1 - beforePhase + phase);
+}
+
+export function initialAlignment(osc: BeatPoint[], grid: BeatPoint[]) {
   const local = grid.filter(b => b.ms >= osc[0].ms && b.ms <= osc.at(-1)!.ms);
-  if (local.length < 3) return { status: 'outside-grid' };
+  if (local.length < 3) return { status: 'outside-grid' } as const;
   const rate = period(local) / period(osc);
   const strides = [[1, 1], [2, 1], [1, 2]];
   const [a, b] = strides.find(([i, j]) => Math.abs(rate * j / i - 1) <= 0.05) ?? [];
-  if (!a) return { status: 'unsupported-ratio', measured: round(rate) };
+  if (!a) return { status: 'unsupported-ratio', measured: round(rate) } as const;
   // Pick the closest phase among the first complete cycle of the faster grid.
   let anchor = { osc: 0, rb: 0, distance: Infinity };
   for (let i = 0; i < a; i++) {
@@ -81,6 +82,17 @@ export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
       if (distance < anchor.distance) anchor = { osc: i, rb: j, distance };
     }
   }
+  return { status: 'ok', anchor, a, b, local } as const;
+}
+
+// Establish the phase once. Repeating nearest-neighbour searches would hide drift by slipping a beat.
+export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
+  if (osc.length < 8 || grid.length < 4) return { status: 'too-short' };
+  osc = osc.filter(b => b.ms >= grid[0].ms && b.ms <= grid.at(-1)!.ms);
+  if (osc.length < 8) return { status: 'outside-grid' };
+  const alignment = initialAlignment(osc, grid);
+  if (alignment.status !== 'ok') return alignment;
+  const { anchor, a, b, local } = alignment;
   const pairs = [];
   for (let i = anchor.osc, j = anchor.rb; i < osc.length && j < grid.length; i += a, j += b) {
     pairs.push({ x: grid[j].ms - grid[anchor.rb].ms, y: osc[i].ms - grid[j].ms,

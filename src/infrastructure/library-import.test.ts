@@ -429,9 +429,15 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   const osc = { title: identity.title, artist: identity.artist, album: 'Album', duration_ms: identity.durationMs, base_bpm: 125.5 };
   assert.deepEqual(playback.resolveOsc(osc), assets?.library.spectrum);
   const missing = { ...osc, artist: null, album: null, song_key: 1 };
-  assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: assets?.library.spectrum });
+  assert.deepEqual(playback.identifyOsc(missing), {
+    grade: 'supplemented', spectrum: assets?.library.spectrum, grid: [{ ms: 0, barBeat: 1 }, { ms: 500, barBeat: 2 }]
+  });
   assert.deepEqual(playback.identifyOsc({ ...missing, song_key: 0 }), { grade: 'incomplete', spectrum: undefined });
   assert.equal(playback.resolveOsc({ ...missing, song_key: null }), undefined);
+  const bytes = library.prepare('SELECT data FROM beatgrids WHERE track_id=?').get(track.id)!.data;
+  library.prepare('UPDATE beatgrids SET data=zeroblob(length(data)) WHERE track_id=?').run(track.id);
+  assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: assets?.library.spectrum });
+  library.prepare('UPDATE beatgrids SET data=? WHERE track_id=?').run(bytes, track.id);
   assert.equal(playback.resolveOsc({ ...osc, album: 'Other' }), undefined);
   assert.equal(playback.resolveOsc({ ...osc, base_bpm: 126 }), undefined);
   assert.equal(playback.resolve({ ...identity, durationMs: identity.durationMs + 1 }), null);

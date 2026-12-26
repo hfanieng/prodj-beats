@@ -133,7 +133,7 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
 
 export type OscMatchGrade = ReturnType<typeof identifyTrack>['grade'];
 
-// Only live matches with a unique, confirmed identity may supply PWV7 data.
-export function allowsOscSpectrum(grade: OscMatchGrade) {
+// Only live matches with a unique, confirmed identity may supply PWV7 and beatgrid data.
+export function allowsOscAnalysis(grade: OscMatchGrade) {
   return grade === 'strict' || grade === 'supplemented';
 }

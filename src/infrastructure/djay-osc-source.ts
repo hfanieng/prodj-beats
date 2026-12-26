@@ -1,6 +1,8 @@
+import { LiveBeatgrid } from '../domain/live-beatgrid';
+import type { BeatPoint } from '../domain/osc-comparison';
 import { djayKeyLabel } from '../domain/djay-key';
 import { spectrumWindow, type Spectrum } from '../domain/frequency';
-import { allowsOscSpectrum, type OscIdentity, type OscMatchGrade } from '../domain/osc-identification';
+import { allowsOscAnalysis, type OscIdentity, type OscMatchGrade } from '../domain/osc-identification';
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { DjayMix, BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
 import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
@@ -8,7 +10,7 @@ import type { RestoredTrack } from '../../scripts/record-djay-osc.mjs';
 
 export interface DjayOscMessage { address: string; args: readonly unknown[] }
 type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
-type Sample = { bar: number; beat: number; seconds: number; ms: number; mix?: DjayMix };
+type Sample = { bar: number; beat: number; seconds: number; ms: number; phase?: number; mix?: DjayMix };
 type Downbeat = { sample: Sample; section: string | null; next: string | null; peak?: number; cueOffset?: number; timer: ReturnType<typeof setTimeout> };
 interface Deck {
   id?: number;
@@ -16,6 +18,7 @@ interface Deck {
   playing?: boolean;
   restored?: boolean;
   spectrum?: Spectrum;
+  beatgrid?: LiveBeatgrid;
   identityKey?: string;
   matchGrade?: OscMatchGrade;
   originalKey?: number | null;
@@ -44,7 +47,7 @@ const signalTimeoutMs = 1500;
 const beatTimeoutMs = 2000;
 const readyToTransfer = (mix: DjayMix, leader: number) =>
   leader === mix.from ? mix.progress >= 0.5 : mix.progress <= 0.4;
-const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm|key))$/;
+const address = /^\/djay\/turntable([1-4])\/(playback\/(?:bar|beat|time|phase|playing|bpm|key|segment\/(?:type|upcomingType))|song\/(?:loaded|artist|title|album|duration|bpm|key))$/;
 const meterAddress = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 const lineFaderAddress = /^\/djay\/mixer\/turntable([1-4])\/lineFader$/;
 
@@ -68,7 +71,7 @@ export class DjayOscEventSource implements EventSource {
   private autoLeader: number | null = null;
 
   constructor(private manualLeader: number | null,
-    private readonly identifyOsc?: (identity: OscIdentity) => { grade: OscMatchGrade; spectrum?: Spectrum } | undefined) {}
+    private readonly identifyOsc?: (identity: OscIdentity) => { grade: OscMatchGrade; spectrum?: Spectrum; grid?: BeatPoint[] } | undefined) {}
 
   get leader() { return this.manualLeader ?? this.autoLeader; }
   get leaderOverride() { return this.manualLeader; }
@@ -231,6 +234,7 @@ export class DjayOscEventSource implements EventSource {
       const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
       return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,
         nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player)?.value ?? null,
+        ...(transport?.beatgrid ? { beatgrid: transport.beatgrid.snapshot(now) } : {}),
         ...(transport?.matchGrade ? { matchGrade: transport.matchGrade } : {}),
         ...(transport?.observedSections ? { observedSections: transport.observedSections.map(section => ({ ...section })) } : {}) };
     });
@@ -289,11 +293,15 @@ export class DjayOscEventSource implements EventSource {
     deck.identityKey = key;
     deck.matchGrade = undefined;
     deck.spectrum = undefined;
+    deck.beatgrid = undefined;
     if (identity) {
       try {
         const match = this.identifyOsc(identity);
         deck.matchGrade = match?.grade;
-        if (match && allowsOscSpectrum(match.grade)) deck.spectrum = match.spectrum;
+        if (match && allowsOscAnalysis(match.grade)) {
+          deck.spectrum = match.spectrum;
+          if (match.grid?.length) deck.beatgrid = new LiveBeatgrid(match.grid);
+        }
       } catch { /* Missing library data must not interrupt OSC reception. */ }
     }
   }
@@ -327,8 +335,10 @@ export class DjayOscEventSource implements EventSource {
     const bar = number(fields.get('playback/bar'));
     const beat = number(fields.get('playback/beat'));
     const seconds = number(fields.get('playback/time'));
+    const phase = number(fields.get('playback/phase'));
     const sample: Sample | undefined = bar !== null && Number.isInteger(bar) && bar >= 1 && beat !== null && Number.isInteger(beat) &&
-      beat >= 1 && beat <= 4 && seconds !== null && seconds >= 0 ? { bar, beat, seconds, ms } : undefined;
+      beat >= 1 && beat <= 4 && seconds !== null && seconds >= 0 ? { bar, beat, seconds, ms,
+        phase: phase != null && phase >= 0 && phase < 1 ? phase : undefined } : undefined;
     const before = deck.last;
     const oldPosition = deck.positionSeconds;
     if (seconds !== null && seconds >= 0) deck.positionSeconds = seconds;
@@ -411,6 +421,10 @@ export class DjayOscEventSource implements EventSource {
       this.publish({ type: 'track', version: 2, ms, payload: { player, source: this.source(player, deck), cues: [],
         keyName: deck.songKey ?? null, artist: deck.artist ?? null, title: deck.title ?? null, album: deck.album ?? null,
         duration: deck.duration ?? null, tempo: deck.bpm ?? null } });
+    }
+    if (deck.beatgrid) {
+      if (deck.playing !== true || seek || loaded === 1) deck.beatgrid.reset();
+      if (sample && deck.playing === true) deck.beatgrid.observe(sample);
     }
     if (sample) deck.last = sample;
     if (newTrack || deck.spectrum !== previousSpectrum || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||

@@ -1,3 +1,4 @@
+import { crossingTime } from '../domain/osc-comparison';
 import { createReadStream, openSync, readSync, closeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type { Passage, Section } from '../domain/osc-comparison';
@@ -71,11 +72,8 @@ export class PassageReader {
     }
     this.pending = [];
     if (step === 1) {
-      let ms = sample.ms;
-      if (sample.phase != null && before.phase != null && before.phase > sample.phase) {
-        ms = before.ms + (sample.ms - before.ms) * (1 - before.phase) / (1 - before.phase + sample.phase);
-        p.phaseSamples++;
-      }
+      const ms = crossingTime(before.ms, sample.ms, before.phase, sample.phase);
+      if (sample.phase != null && before.phase != null && before.phase > sample.phase) p.phaseSamples++;
       p.beats.push({ ms, barBeat: beat });
     }
   }

@@ -3,8 +3,9 @@ import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
-import { allowsOscSpectrum, identifyTrack, type OscIdentity } from '../../domain/osc-identification';
+import { allowsOscAnalysis, identifyTrack, type OscIdentity } from '../../domain/osc-identification';
 import { samplePeaks } from '../../domain/waveform';
+import { readBeatgrid } from './beatgrid';
 import { libraryOptions } from './osc-options';
 
 /** A player/export ID is never a library key. Resolve uniqueness before fetching any blobs. */
@@ -37,8 +38,15 @@ export function openPlaybackLibrary(path: string) {
       db.exec('BEGIN');
       try {
         const match = identifyTrack(identity, libraryOptions(db, identity.title, identity.artist));
-        return { grade: match.grade, spectrum: allowsOscSpectrum(match.grade) && match.selectedId != null
-          ? spectrum(match.selectedId) : undefined };
+        const { grade, selectedId } = match;
+        if (!allowsOscAnalysis(grade) || selectedId == null) return { grade, spectrum: undefined };
+        const bands = spectrum(selectedId);
+        // A missing or invalid grid must not suppress independent frequency data.
+        try {
+          const grid = readBeatgrid(db, selectedId);
+          if (grid) return { grade, spectrum: bands, grid };
+        } catch { /* Continue without grid validation. */ }
+        return { grade, spectrum: bands };
       } finally { db.exec('ROLLBACK'); }
     }
 
