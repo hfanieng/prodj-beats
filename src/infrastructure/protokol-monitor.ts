@@ -62,7 +62,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
     async configureServer(server) {
       const input = liveInputConfig(env);
       let library: ReturnType<typeof openPlaybackLibrary> | undefined;
-      const source = osc = new DjayOscEventSource(input.leader, identity => library?.resolveOsc(identity));
+      const source = osc = new DjayOscEventSource(input.leader, identity => library?.identifyOsc(identity));
       server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }

@@ -664,7 +664,10 @@ an fortlaufender Position und passenden Beatwechseln. Er kennzeichnet den
 beobachteten Beginn und lässt fehlende Trackdaten offen.
 Die Ansicht `v_track_metadata` ergänzt fehlende Künstler- und Albumangaben
 für neue Aufzeichnungen aus der lokalen Bibliothek und zeigt die Herkunft
-je Feld. Die Ergänzungen beeinflussen die Live-Lichtsteuerung nicht.
+je Feld. Die Live-Diagnose und `npm run osc:compare -- --matches` kennzeichnen
+eindeutig bestätigte Ergänzungen als `supplemented`. Dafür müssen unter anderem
+Originaltonart, Dauer und Originaltempo zum selben Eintrag passen.
+Diese Stufe beeinflusst die Live-Lichtsteuerung nicht.
 Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
 und versucht automatisch erneut zu schreiben. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
@@ -1310,8 +1313,10 @@ After a restart, the recorder can recognize ongoing playback from advancing
 positions and consecutive beats. It marks the observed start and leaves
 unknown track details empty.
 For new recordings, `v_track_metadata` supplements missing artist and album
-fields from the local library and reports the source of each field. These
-suggestions do not affect live lighting.
+fields from the local library and reports the source of each field. Live
+diagnostics and `npm run osc:compare -- --matches` label verified unique
+matches as `supplemented`. The original key, duration and original tempo
+must agree with the same entry. This grade does not affect live lighting.
 During SQLite locks the recorder buffers up to 8,192 deck updates and retries
 automatically.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).

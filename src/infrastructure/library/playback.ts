@@ -3,13 +3,9 @@ import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
-import { identifyTrack, type LibraryOption, type OscIdentity } from '../../domain/osc-identification';
+import { identifyTrack, type OscIdentity } from '../../domain/osc-identification';
 import { samplePeaks } from '../../domain/waveform';
-
-export function libraryOptions(db: DatabaseSync, title: string, artist: string) {
-  return db.prepare(`SELECT id,album,bpm_x100,duration_ms,musical_key FROM v_library_tracks
-    WHERE title=? AND artist=? ORDER BY id`).all(title, artist) as unknown as LibraryOption[];
-}
+import { libraryOptions } from './osc-options';
 
 /** A player/export ID is never a library key. Resolve uniqueness before fetching any blobs. */
 export function openPlaybackLibrary(path: string) {
@@ -37,12 +33,12 @@ export function openPlaybackLibrary(path: string) {
       return raw instanceof Uint8Array ? spectrumFromPwv7(raw) : undefined;
     }
 
-    function resolveOsc({ title, artist, album, duration_ms, base_bpm }: OscIdentity) {
-      const identity = { title, artist, album, duration_ms, base_bpm };
+    function identifyOsc(identity: OscIdentity) {
       db.exec('BEGIN');
       try {
         const match = identifyTrack(identity, libraryOptions(db, identity.title, identity.artist));
-        return match.grade === 'strict' && match.selectedId != null ? spectrum(match.selectedId) : undefined;
+        return { grade: match.grade, spectrum: match.grade === 'strict' && match.selectedId != null
+          ? spectrum(match.selectedId) : undefined };
       } finally { db.exec('ROLLBACK'); }
     }
 
@@ -72,6 +68,6 @@ export function openPlaybackLibrary(path: string) {
         return { library, cachedBank };
       } finally { db.exec('ROLLBACK'); }
     }
-    return { resolve, resolveOsc, close: () => db.close() };
+    return { resolve, identifyOsc, resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

@@ -26,7 +26,7 @@ function matches(json: boolean) {
   const rows = inspectMatches('.local', library);
   if (json) return console.log(JSON.stringify(rows, null, 2));
   const distinct = (grade: string) => new Set(rows.filter(r => r.grade === grade).map(r => r.selectedId)).size;
-  console.log(`${rows.length} Historieneinträge · verschiedene Bibliotheks-IDs je Stufe · strict ${distinct('strict')} · provisional ${distinct('provisional')}`);
+  console.log(`${rows.length} Historieneinträge · verschiedene Bibliotheks-IDs je Stufe · strict ${distinct('strict')} · supplemented ${distinct('supplemented')} · provisional ${distinct('provisional')}`);
   for (const r of rows) {
     console.log(`#${r.track} Deck ${r.deck} · ${r.origin} · ${r.match} → ${r.grade} · ${r.reasons.join(', ') || '–'}`);
     for (const c of r.candidates) console.log(`  ID ${c.id} · Δ Dauer ${c.durationDeltaMs ?? '–'} ms · Δ BPM ${c.bpmDelta ?? '–'}`,
@@ -53,7 +53,7 @@ async function compareTracks() {
   if (args.includes('--json')) console.log(JSON.stringify(rows, null, 2));
   else {
     const done = rows.filter(r => r.status === 'analyzed');
-    console.log(`${rows.length} Wiedergaben, ${done.length} analysiert, davon ${done.filter(r => r.grade === 'provisional').length} vorläufig`);
+    console.log(`${rows.length} Wiedergaben, ${done.length} analysiert, davon ${done.filter(r => r.grade === 'supplemented').length} ergänzt, ${done.filter(r => r.grade === 'provisional').length} vorläufig`);
     for (const r of rows) {
       console.log(`#${r.playback} Deck ${r.deck} · ${r.origin} · ${r.match} → ${r.grade} · ${r.reasons.join(', ') || '–'} · ${r.ending ?? '–'} · ${r.status}`);
       for (const p of r.passages ?? []) {

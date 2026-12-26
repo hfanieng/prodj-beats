@@ -1,3 +1,4 @@
+import type { OscMatchGrade } from './osc-identification';
 import type { Rgbw16 } from './fixture-profile';
 import type { DmxControlState } from './dmx-control';
 
@@ -15,6 +16,7 @@ export interface DjayLightingInput {
 }
 
 export interface DjayDeckReadout {
+  matchGrade?: OscMatchGrade;
   bar: number | null;
   beat: number | null;
   section: string | null;

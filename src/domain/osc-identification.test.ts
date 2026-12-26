@@ -74,3 +74,43 @@ test('near editions only supply shared fields, never a unique library ID', () =>
   assert.deepEqual(supplementMetadata(input, [one, { ...two, duration_ms: 102001 }]),
     { artist: 'Artist', album: 'Collection', count: 1, id: 1 });
 });
+
+const partial = { title: 'Title', artist: null, album: null, duration_ms: 100000, base_bpm: 120, song_key: 0 };
+const complete = { ...option, artist: 'Artist', musical_key: 'C' };
+const recorded: RecordedTrack = {
+  ...partial, origin: 'osc', match_status: 'incomplete', library_track_id: null,
+  artist_source: 'library', album_source: 'library', effective_artist: 'Artist', effective_album: 'Collection',
+  supplement_candidates: 1, supplement_song_key: 0, supplement_library_id: 1
+};
+
+test('supplemented requires independent original key, tempo and duration even for a single edition', () => {
+  for (const input of [partial, { ...partial, artist: 'Artist' }, { ...partial, album: 'Collection' }, recorded]) {
+    const m = identifyTrack(input, [complete]);
+    assert.equal(m.grade, 'supplemented');
+    assert.equal(m.selectedId, 1);
+    assert.equal(m.candidates[0].sameAlbum, input.album ? true : null);
+  }
+  for (const change of [{ song_key: null }, { song_key: 1 }, { base_bpm: 119.99 }, { duration_ms: 100001 },
+    { album: 'Other' }, { artist: 'Other' }]) {
+    assert.equal(identifyTrack({ ...partial, ...change }, [complete]).selectedId, null);
+  }
+  for (const change of [{ musical_key: null }, { bpm_x100: null }, { album: null }, { artist: null }]) {
+    assert.equal(identifyTrack(partial, [{ ...complete, ...change }]).selectedId, null);
+  }
+});
+
+test('recorded evidence cannot rebind, confirm itself or bypass the collision window', () => {
+  for (const change of [{ origin: 'cache' }, { artist_source: 'cache' as const }, { supplement_song_key: null },
+    { supplement_candidates: 2 }, { supplement_library_id: null }, { match_status: 'conflict' }]) {
+    assert.equal(identifyTrack({ ...recorded, ...change }, [complete]).selectedId, null);
+  }
+  for (const change of [{ id: 2 }, { artist: 'Other' }, { album: 'Other' }]) {
+    assert.equal(identifyTrack(recorded, [{ ...complete, ...change }]).grade, 'stale');
+  }
+  for (const duration_ms of [null, 102000]) {
+    const other = { ...complete, id: 2, artist: 'Other', musical_key: 'Dm', duration_ms };
+    assert.equal(identifyTrack(recorded, [complete, other]).grade, 'ambiguous');
+  }
+  // An unload can reset the raw key. Only the recorder's validated pre-reset key counts.
+  assert.equal(identifyTrack({ ...recorded, song_key: 1 }, [complete]).grade, 'supplemented');
+});

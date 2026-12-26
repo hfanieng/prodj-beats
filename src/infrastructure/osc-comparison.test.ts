@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { compareBeats, compareSections } from '../domain/osc-comparison';
 import { compareHistory, inspectMatches } from './osc-comparison';
+import { openHistory } from '../../scripts/djay-osc-history.mjs';
 import { PassageReader } from './osc-passages';
 
 const beats = (period: number, n = 400) =>
@@ -164,4 +165,27 @@ test('bounded offline reads validate identities and end packets without exposing
   changed.exec("INSERT INTO v_library_tracks VALUES(2,'private','title',NULL,10000,12000,'C')");
   changed.close();
   assert.equal((await compareHistory(dir))[0].status, 'unverified');
+});
+
+test('recorder evidence is rechecked for both reports without exposing library fields', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'osc-grades-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = new DatabaseSync(join(dir, 'library.sqlite'));
+  db.exec(`CREATE TABLE v_library_tracks(id,artist,title,album,duration_ms,bpm_x100,musical_key);
+    INSERT INTO v_library_tracks VALUES (1,'private artist','private title','private album',10000,12000,'C')`);
+  const history = openHistory(dir);
+  const fields = { 'song/title': 'private title', 'song/duration': 10, 'song/bpm': 120, playing: 1 };
+  try {
+    history.observe(1, fields, undefined, 'private', 1, 1, 1);
+    assert.equal(inspectMatches(dir)[0].grade, 'incomplete');
+    history.observe(1, { 'song/key': 0 }, undefined, 'private', 2, 2, 2);
+    const match = inspectMatches(dir)[0];
+    assert.deepEqual([match.match, match.grade, match.selectedId], ['incomplete', 'supplemented', 1]);
+    assert.ok(!JSON.stringify(match).includes('private'));
+    assert.equal((await compareHistory(dir))[0].grade, 'supplemented');
+    db.exec("INSERT INTO v_library_tracks VALUES (2,'another','private title','other',12000,12000,'Dm')");
+    assert.equal(inspectMatches(dir)[0].grade, 'ambiguous');
+    db.exec("DELETE FROM v_library_tracks WHERE id=2; UPDATE v_library_tracks SET album='different'");
+    assert.equal(inspectMatches(dir)[0].grade, 'stale');
+  } finally { await history.close(3, 3); db.close(); }
 });

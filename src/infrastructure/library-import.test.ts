@@ -428,6 +428,9 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   assert.equal(assets?.library.spectrum?.levels.length, 1);
   const osc = { title: identity.title, artist: identity.artist, album: 'Album', duration_ms: identity.durationMs, base_bpm: 125.5 };
   assert.deepEqual(playback.resolveOsc(osc), assets?.library.spectrum);
+  const missing = { ...osc, artist: null, album: null, song_key: 1 };
+  assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: undefined });
+  assert.equal(playback.identifyOsc({ ...missing, song_key: 0 }).grade, 'incomplete');
   assert.equal(playback.resolveOsc({ ...osc, album: 'Other' }), undefined);
   assert.equal(playback.resolveOsc({ ...osc, base_bpm: 126 }), undefined);
   assert.equal(playback.resolve({ ...identity, durationMs: identity.durationMs + 1 }), null);

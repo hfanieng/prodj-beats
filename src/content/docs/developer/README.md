@@ -395,6 +395,15 @@ event and the confirmed beat. Fader freshness uses the transport timeout
 (1.5 s). Manual overrides disable automatic blending. Older recordings without
 mix context and Pro DJ Link keep the existing single-leader behavior.
 
+### OSC identification
+
+The recorder, offline comparison and live adapter share the full-title query
+and metadata checks. Live identification uses direct deck observations without
+reading the history. The optional `djayInput.decks[].matchGrade` in
+`/api/lighting-output` exposes the grade only. Changes to original metadata
+trigger reassessment. Only `strict` can supply a live spectrum. See the
+[offline grades](../../../infrastructure/recordings/README.md#offline-track-identification).
+
 ### Frequency and energy
 
 For matched tracks the library reduces PWV7 (mid, high, bass at 150 Hz)

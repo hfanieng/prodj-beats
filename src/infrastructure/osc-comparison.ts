@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { compareBeats, compareSections, type BeatPoint } from '../domain/osc-comparison';
-import { libraryOptions } from './library/playback';
+import { libraryOptions } from './library/osc-options';
 import { identifyTrack, type RecordedTrack } from '../domain/osc-identification';
 import { readPassages, type Interval } from './osc-passages';
 
@@ -10,19 +10,27 @@ type Span = Interval & Track & { id: number };
 const metadata = `t.id AS track,t.session_id,t.origin,t.player,t.match_status,t.library_track_id,
   t.artist,t.title,t.album,t.duration_ms,t.base_bpm,t.song_key`;
 
+function historySource(db: DatabaseSync) {
+  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='v_track_metadata'").get()
+    ? { table: 'v_track_metadata', columns: metadata + `,t.artist_source,t.album_source,t.effective_artist,t.effective_album,
+        t.supplement_song_key,t.supplement_candidates,t.supplement_library_id` }
+    : { table: 'tracks', columns: metadata };
+}
+
 function snapshot(directory: string) {
   const db = new DatabaseSync(join(directory, 'djay-osc-analysis.sqlite'), { readOnly: true });
   try {
     db.exec('PRAGMA busy_timeout=1000');
+    const { table, columns } = historySource(db);
     return db.prepare(`SELECT p.id,p.started_ms,p.start_byte,p.ended_ms,p.end_byte,p.end_reason,
-      ${metadata},t.first_byte,t.first_elapsed_ms,t.observed_ms,s.sender
-      FROM playback p JOIN tracks t ON t.id=p.track_id JOIN sessions s ON s.id=t.session_id ORDER BY p.id`)
+      ${columns},t.first_byte,t.first_elapsed_ms,t.observed_ms,s.sender
+      FROM playback p JOIN ${table} t ON t.id=p.track_id JOIN sessions s ON s.id=t.session_id ORDER BY p.id`)
       .all() as unknown as Span[];
   } finally { db.close(); }
 }
 
 function assess(db: DatabaseSync, s: Track) {
-  const rows = s.artist && s.title ? libraryOptions(db, s.title, s.artist) : [];
+  const rows = s.title ? libraryOptions(db, s.title, s.artist) : [];
   return { track: s.track, session: s.session_id, deck: s.player, origin: s.origin, match: s.match_status,
     ...identifyTrack(s, rows) };
 }
@@ -33,7 +41,8 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
   let tracks: Track[];
   try {
     history.exec('PRAGMA busy_timeout=1000');
-    tracks = history.prepare(`SELECT ${metadata} FROM tracks t ORDER BY t.id`).all() as unknown as Track[];
+    const { table, columns } = historySource(history);
+    tracks = history.prepare(`SELECT ${columns} FROM ${table} t ORDER BY t.id`).all() as unknown as Track[];
   } finally { history.close(); }
   const db = new DatabaseSync(library, { readOnly: true });
   try { return tracks.map(t => assess(db, t)); } finally { db.close(); }

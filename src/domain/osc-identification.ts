@@ -1,13 +1,17 @@
 import { djayKeyLabel, normalizeMusicalKey } from './djay-key.ts';
 
+type FieldSource = 'osc' | 'cache' | 'library' | null;
 export type RecordedTrack = {
+  artist_source?: FieldSource; album_source?: FieldSource;
+  effective_artist?: string | null; effective_album?: string | null;
+  supplement_song_key?: number | null; supplement_candidates?: number | null; supplement_library_id?: number | null;
   origin: string; match_status: string; library_track_id: number | null;
   artist: string | null; title: string | null; album: string | null; duration_ms: number | null;
   base_bpm: number | null; song_key: number | null;
 };
-export type OscIdentity = { title: string; artist: string; album: string; duration_ms: number; base_bpm: number };
+export type OscIdentity = { title: string; artist: string | null; album: string | null; song_key?: number | null; duration_ms: number; base_bpm: number };
 export type LibraryOption = {
-  id: number; album: string | null; bpm_x100: number | null; duration_ms: number | null; musical_key: string | null;
+  id: number; artist?: string | null; album: string | null; bpm_x100: number | null; duration_ms: number | null; musical_key: string | null;
 };
 
 const durationLimitMs = 1000;
@@ -47,7 +51,7 @@ function nearby(c: { durationDeltaMs: number | null }) {
 
 // Exact, unabridged title only. Nearby versions can veto a field but cannot grant a match.
 export function supplementMetadata(s: Evidence & { title: string; artist: string | null },
-  rows: (LibraryOption & { artist: string | null })[]) {
+  rows: LibraryOption[]) {
   if (!present(s.title) || !positive(s.duration_ms) || !positive(s.base_bpm) ||
       (present(s.artist) && present(s.album))) return null;
   const options = rows.filter(r => !present(s.artist) || r.artist === s.artist);
@@ -56,7 +60,7 @@ export function supplementMetadata(s: Evidence & { title: string; artist: string
       (!present(s.album) || c.sameAlbum === true) && (s.song_key == null || c.sameKey === true))) return null;
   const near = options.filter((_, i) => nearby(comparisons[i]!));
   function consensus(field: 'artist' | 'album') {
-    const value = near[0]?.[field];
+    const value = near[0]?.[field] ?? null;
     return !present(s[field]) && present(value ?? null) && near.every(r => r[field] === value) ? value : null;
   }
   const artist = consensus('artist'), album = consensus('album');
@@ -64,15 +68,45 @@ export function supplementMetadata(s: Evidence & { title: string; artist: string
   return { artist, album, count: near.length, id: near.length === 1 ? near[0]!.id : null };
 }
 
-// Rows must already match the complete title and artist. Never strip version qualifiers.
+// Supply every exact full-title match when the OSC artist is missing.
+// Never narrow the search using a suggested artist, album or library ID.
 export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOption[]) {
-  const candidates = compareOptions(s, rows);
-  type Grade = 'strict' | 'provisional' | 'ambiguous' | 'incomplete' | 'unmatched' | 'review' | 'stale';
+  const live = !('match_status' in s);
+  const partial = !present(s.artist) || !present(s.album);
+  const evidence = !live && s.supplement_candidates != null
+    ? { ...s, song_key: s.supplement_song_key } : s;
+  const candidates = compareOptions(evidence, rows);
+  type Grade = 'supplemented' | 'strict' | 'provisional' | 'ambiguous' | 'incomplete' | 'unmatched' | 'review' | 'stale';
   function result(grade: Grade, reasons: string[], selectedId: number | null = null) {
     return { grade, reasons, selectedId, candidates };
   }
-  if (!present(s.title) || !present(s.artist) || !positive(s.duration_ms)) return result('incomplete', ['metadata']);
-  const live = !('match_status' in s);
+  if (!present(s.title) || !positive(s.duration_ms)) return result('incomplete', ['metadata']);
+  // Legacy histories without field provenance retain their original assessment.
+  if (partial && (live || s.artist_source != null || s.album_source != null || s.supplement_candidates != null)) {
+    if (!live && (s.origin !== 'osc' || s.artist_source === 'cache' || s.album_source === 'cache')) {
+      return result('review', ['cache']);
+    }
+    const near = candidates.filter(nearby);
+    if (near.length > 1 || (!live && (s.match_status === 'ambiguous' || (s.supplement_candidates ?? 0) > 1))) {
+      return result('ambiguous', ['multiple-versions']);
+    }
+    const c = near[0];
+    const extra = supplementMetadata({ ...evidence, title: s.title! }, rows);
+    if (!live && s.supplement_library_id != null && (extra?.id !== s.supplement_library_id ||
+        (s.library_track_id != null && s.library_track_id !== extra.id) ||
+        (s.artist ?? extra.artist) !== s.effective_artist || (s.album ?? extra.album) !== s.effective_album)) {
+      return result('stale', ['stored-supplement']);
+    }
+    if (!c || !extra || extra.id == null || !present(s.artist ?? extra.artist) || !present(s.album ?? extra.album)) {
+      return result('incomplete', c?.issues.length ? c.issues : ['metadata']);
+    }
+    if (c.sameKey !== true) return result('incomplete', ['original-key']);
+    if (!live && (s.supplement_candidates !== 1 || s.supplement_library_id !== extra.id ||
+        s.artist_source !== (s.artist ? 'osc' : 'library') || s.album_source !== (s.album ? 'osc' : 'library') ||
+        !['candidate', 'incomplete'].includes(s.match_status))) return result('review', ['provenance']);
+    return result('supplemented', [], extra.id);
+  }
+  if (!present(s.artist)) return result('incomplete', ['metadata']);
   const stored = live ? null : s.library_track_id;
   if (stored != null && !candidates.some(c => c.id === stored)) return result('stale', ['stored-id']);
   if (!candidates.length) return result('unmatched', ['artist-title']);
@@ -96,3 +130,5 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
   }
   return result('review', c.issues.length ? c.issues : ['no-stored-match']);
 }
+
+export type OscMatchGrade = ReturnType<typeof identifyTrack>['grade'];

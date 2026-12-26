@@ -1,6 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { libraryOptions } from '../src/infrastructure/library/osc-options.ts';
 import { supplementMetadata } from '../src/domain/osc-identification.ts';
 
 const schema = `
@@ -95,8 +96,7 @@ function candidate(library, track) {
 function lookupSupplement(library, t, songKey) {
   if (!library || !t.title || !t.duration || !t.bpm || (t.artist && t.album)) return null;
   try {
-    const rows = library.prepare(`SELECT id,artist,album,duration_ms,bpm_x100,musical_key
-      FROM v_library_tracks WHERE title=? COLLATE BINARY`).all(t.title);
+    const rows = libraryOptions(library, t.title, t.artist ?? null);
     return supplementMetadata({ title: t.title, artist: t.artist ?? null, album: t.album ?? null,
       duration_ms: t.duration, base_bpm: t.bpm, song_key: songKey }, rows);
   } catch { return null; }

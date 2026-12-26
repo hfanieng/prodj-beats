@@ -374,7 +374,8 @@ test('only direct complete OSC metadata resolves a bounded position window and c
   let calls = 0;
   const source = new DjayOscEventSource(1, identity => {
     calls++;
-    if (identity.album === 'Release') return { sampleMs: 50, levels: Array(500).fill(0xff0000) };
+    if (identity.album === 'Release') return { grade: 'strict', spectrum: { sampleMs: 50, levels: Array(500).fill(0xff0000) } };
+    return { grade: 'incomplete' };
   });
   const session = new ProDjLinkSession();
   t.after(observeSession(source, session, () => {}, () => {}));
@@ -384,12 +385,13 @@ test('only direct complete OSC metadata resolves a bounded position window and c
   assert.equal(calls, 0);
   send(source, 1, 100, { 'song/loaded': 1, 'song/title': 'Title', 'song/artist': 'Artist',
     'song/duration': 25, 'song/bpm': 120, 'playback/time': 1, 'playback/playing': 1 });
-  assert.equal(calls, 0);
+  assert.equal(calls, 1);
+  assert.equal(window(), undefined);
   send(source, 1, 110, { 'song/album': 'Release' });
   assert.equal(window()?.levels.length, 30);
   assert.equal(window()?.startMs, 1000);
   send(source, 1, 120, { 'song/album': 'Release' });
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   beat(source, 1, 130, 1, 2, 1);
   beat(source, 1, 150, 6, 2, 11);
   assert.equal(window()?.startMs, 11000);
@@ -432,4 +434,27 @@ test('OSC uses playback key before song key, falls back on invalid codes and rep
   assert.equal(session.snapshot().music.leader?.playbackCamelot, null);
   assert.equal(session.snapshot().music.leader?.originalCamelot, null);
   assert.deepEqual(downbeat(4), phrasePalette('chorus')[0]);
+});
+
+test('supplemented is a per-deck diagnostic only and follows original key corrections', t => {
+  const source = new DjayOscEventSource(null, identity => ({
+    grade: identity.song_key === 0 ? 'supplemented' : 'incomplete',
+    spectrum: { sampleMs: 50, levels: Array(500).fill(0xff0000) }
+  }));
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  const grades = () => source.lightingInput(150).decks!.slice(0, 2).map(d => d.matchGrade);
+  const fields = { 'song/loaded': 1, 'song/title': 'Title', 'song/duration': 25, 'song/bpm': 120,
+    'playback/time': 1, 'playback/playing': 1 };
+  send(source, 1, 100, { ...fields, 'song/key': 0 });
+  send(source, 2, 100, fields);
+  assert.deepEqual(grades(), ['supplemented', 'incomplete']);
+  assert.equal(session.snapshot().decks[0]?.spectrumWindow, undefined);
+  send(source, 1, 110, { 'playback/key': 1, 'playback/bpm': 123 });
+  assert.equal(grades()[0], 'supplemented');
+  send(source, 1, 120, { 'song/key': 1 });
+  send(source, 2, 120, { 'song/key': 0 });
+  assert.deepEqual(grades(), ['incomplete', 'supplemented']);
+  send(source, 2, 130, { 'song/loaded': 0 });
+  assert.equal(grades()[1], undefined);
 });

@@ -118,7 +118,8 @@ single candidate. Late OSC values take precedence. If a changed song key is
 followed by zero BPM, zero duration and unload within 40 ms, a previously
 supported suggestion can retain the prior key as `supplement_song_key`.
 The raw key remains intact. Suggestions never feed the cache, recorder match
-status, offline match grades or live lighting.
+status or live lighting. Both offline reports reassess the recorded evidence
+against the current library. No grade is written back to the history.
 
 The recorder saves metadata changes as they arrive. Keep the NDJSON for
 sample-level analysis. If opening or writing the history fails, OSC forwarding
@@ -151,7 +152,7 @@ candidate metadata differences, per-passage results and individual transitions.
 
 - Only stop and unload markers qualify. Open or interrupted rows are listed
   separately. A load without a playback row is outside the report. Rerun after
-  a track stops. Only strict and explicitly provisional matches qualify under
+  a track stops. Strict, supplemented and explicitly provisional matches qualify under
   [offline track identification](#offline-track-identification).
   Key agreement uses song keys, independent of tempo or playback key changes.
 - A missing grid or missing observations yield no timing score. An invalid
@@ -231,7 +232,8 @@ the two databases. The same assessment runs in the playback comparison.
 Neither mode updates history, authorizes lighting or proves audio identity.
 
 The recorder's original `match` stays visible beside the current `grade`.
-Candidates require exact artist and full title, preserving version qualifiers.
+Candidates require the exact full title including version qualifiers and,
+when supplied, the exact observed artist.
 Deltas are djay minus library. Album and song key are compared only when known.
 Key disagreement is reported independently. Live BPM and playback key are
 excluded. Candidate `eligible` reflects the original metadata limits. Only
@@ -239,6 +241,14 @@ excluded. Candidate `eligible` reflects the original metadata limits. Only
 
 - `strict` requires the recorded candidate ID and a unique current match under
   the original rules, subject to the additional ambiguity check below.
+- `supplemented` requires direct OSC evidence and a single nearby edition.
+  The original song key must match. Duration and original tempo must agree
+  within 1,000 ms and 0.10 BPM. Any observed album must match. The resulting
+  artist and album must both be known. Suggested fields cannot narrow the
+  candidate list or count as evidence. Offline, the recorded field origins,
+  candidate count, ID and supplemented values must still agree. The recorder's
+  validated pre-unload key is used when available. Legacy rows without such
+  evidence cannot acquire this grade. A changed association is `stale`.
 - `provisional` permits a recorded conflict from direct OSC when albums differ
   and duration and original tempo agree within 1,000 ms and 0.10 BPM. Both
   measurements must be present. Cache conflicts cannot qualify.
