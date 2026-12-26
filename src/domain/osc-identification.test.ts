@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { identifyTrack, type LibraryOption, type RecordedTrack } from './osc-identification';
+import { identifyTrack, supplementMetadata, type LibraryOption, type RecordedTrack } from './osc-identification';
 
 const track: RecordedTrack = {
   title: 'Title', artist: 'Artist', album: 'Release', duration_ms: 100000, base_bpm: 120, song_key: 0,
@@ -49,4 +49,28 @@ test('never silently rebind stale IDs or turn missing observations into key agre
   assert.equal(r.grade, 'strict');
   assert.equal(r.candidates[0].sameKey, null);
   assert.equal(r.candidates[0].sameAlbum, null);
+});
+
+test('supplements require original tempo, duration and agreement with known release and song key', () => {
+  const input = { ...track, title: 'Title', artist: null };
+  const row = { ...option, album: 'Release', artist: 'Artist', musical_key: 'C' };
+  assert.deepEqual(supplementMetadata(input, [row]), { artist: 'Artist', album: null, id: 1, count: 1 });
+  for (const change of [{ title: '' }, { album: 'Other' }, { duration_ms: null }, { duration_ms: 100001 },
+    { base_bpm: null }, { base_bpm: 119.99 }, { song_key: 1 }]) {
+    assert.equal(supplementMetadata({ ...input, ...change }, [row]), null);
+  }
+  for (const change of [{ album: null }, { bpm_x100: null }, { musical_key: null }, { artist: '[redacted]' }]) {
+    assert.equal(supplementMetadata(input, [{ ...row, ...change }]), null);
+  }
+});
+
+test('near editions only supply shared fields, never a unique library ID', () => {
+  const input = { ...track, title: 'Title', artist: null, album: null };
+  const one = { ...option, artist: 'Artist', musical_key: '8B' };
+  const two = { ...one, id: 2, album: 'Other', duration_ms: 102000 };
+  assert.deepEqual(supplementMetadata(input, [one, two]), { artist: 'Artist', album: null, count: 2, id: null });
+  assert.equal(supplementMetadata(input, [one, { ...two, artist: 'Another' }]), null);
+  assert.equal(supplementMetadata(input, [one, { ...two, artist: null }]), null);
+  assert.deepEqual(supplementMetadata(input, [one, { ...two, duration_ms: 102001 }]),
+    { artist: 'Artist', album: 'Collection', count: 1, id: 1 });
 });

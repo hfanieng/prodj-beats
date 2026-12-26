@@ -1,6 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { supplementMetadata } from '../src/domain/osc-identification.ts';
 
 const schema = `
   CREATE TABLE sessions (
@@ -38,7 +39,7 @@ function openPrivate(directory) {
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (!version && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
       db.exec('BEGIN;' + schema + 'COMMIT');
-    } else if (![1, 2].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
+    } else if (![1, 2, 3].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
       throw new Error('Unknown history database');
     }
     // Keep legacy intervals intact. Their start signal cannot be verified retrospectively.
@@ -46,6 +47,24 @@ function openPrivate(directory) {
       ALTER TABLE playback ADD COLUMN start_origin TEXT NOT NULL DEFAULT 'legacy'
         CHECK(start_origin IN ('legacy','osc','motion','continuation'));
       PRAGMA user_version=2;
+      COMMIT;`);
+    if (version < 3) db.exec(`BEGIN;
+      ALTER TABLE tracks ADD COLUMN artist_origin TEXT CHECK(artist_origin IN ('osc','cache'));
+      ALTER TABLE tracks ADD COLUMN album_origin TEXT CHECK(album_origin IN ('osc','cache'));
+      CREATE TABLE track_supplements (
+        track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+        artist TEXT, album TEXT, evidence_song_key INTEGER, candidate_count INTEGER NOT NULL CHECK(candidate_count>0),
+        library_track_id INTEGER,
+        CHECK(artist IS NOT NULL OR album IS NOT NULL),
+        CHECK((candidate_count=1)=(library_track_id IS NOT NULL))
+      ) STRICT;
+      CREATE VIEW v_track_metadata AS SELECT t.*,
+        coalesce(t.artist,s.artist) AS effective_artist, coalesce(t.album,s.album) AS effective_album,
+        CASE WHEN t.artist IS NOT NULL THEN t.artist_origin WHEN s.artist IS NOT NULL THEN 'library' END AS artist_source,
+        CASE WHEN t.album IS NOT NULL THEN t.album_origin WHEN s.album IS NOT NULL THEN 'library' END AS album_source,
+        s.evidence_song_key AS supplement_song_key, s.candidate_count AS supplement_candidates, s.library_track_id AS supplement_library_id
+        FROM tracks t LEFT JOIN track_supplements s ON s.track_id=t.id;
+      PRAGMA user_version=3;
       COMMIT;`);
     return db;
   } catch (error) { db.close(); throw error; }
@@ -70,6 +89,17 @@ function candidate(library, track) {
     if (!rows.length) return [null, 'conflict'];
     return rows.length === 1 ? [rows[0].id, 'candidate'] : [null, 'ambiguous'];
   } catch { return [null, 'unavailable']; }
+}
+
+// Keep library suggestions out of the observed deck, its cache and its match status.
+function lookupSupplement(library, t, songKey) {
+  if (!library || !t.title || !t.duration || !t.bpm || (t.artist && t.album)) return null;
+  try {
+    const rows = library.prepare(`SELECT id,artist,album,duration_ms,bpm_x100,musical_key
+      FROM v_library_tracks WHERE title=? COLLATE BINARY`).all(t.title);
+    return supplementMetadata({ title: t.title, artist: t.artist ?? null, album: t.album ?? null,
+      duration_ms: t.duration, base_bpm: t.bpm, song_key: songKey }, rows);
+  } catch { return null; }
 }
 
 // djay may omit playing=1 for decks already running when the recorder joins.
@@ -113,6 +143,20 @@ function connectHistory(directory, libraryPath) {
   catch { /* The recorder also works without a library. */ }
   let decks = new Map();
 
+  function updateSupplement(t, songKey) {
+    const extra = lookupSupplement(library, t, songKey);
+    if (extra) {
+      db.prepare(`INSERT INTO track_supplements(track_id,artist,album,evidence_song_key,candidate_count,library_track_id)
+        VALUES(?,?,?,?,?,?) ON CONFLICT(track_id) DO UPDATE SET artist=excluded.artist,album=excluded.album,
+        evidence_song_key=excluded.evidence_song_key,candidate_count=excluded.candidate_count,
+        library_track_id=excluded.library_track_id`)
+        .run(t.id, extra.artist, extra.album, songKey ?? null, extra.count, extra.id);
+    } else if (t.hasSupplement) {
+      db.prepare('DELETE FROM track_supplements WHERE track_id=?').run(t.id);
+    }
+    t.hasSupplement = !!extra;
+  }
+
   function stop(t, ms, offset, reason) {
     if (!t.span) return;
     db.prepare('UPDATE playback SET ended_ms=?,end_byte=?,end_position_ms=?,end_reason=? WHERE id=?')
@@ -141,6 +185,12 @@ function connectHistory(directory, libraryPath) {
     let t = decks.get(player) ?? {};
     const loaded = u['song/loaded'];
     if (loaded === 0) {
+      // djay can send a reset key just before zero BPM, zero duration and unload.
+      // Only restore previously supported fields, never overwrite the raw key.
+      const prior = t.beforeKeyChange;
+      if (prior && elapsed - prior.at <= 40 && t.zeroBpmAt >= prior.at && t.zeroDurationAt >= prior.at) {
+        updateSupplement(t, prior.key);
+      }
       end(t, ms, offset, 'unload');
       decks.delete(player);
       return;
@@ -154,17 +204,23 @@ function connectHistory(directory, libraryPath) {
     if (Number.isFinite(u.time) && u.time >= 0) t.position = Math.round(u.time * 1000);
     const playing = u.playing === 1 || u.playing === 0;
     if (playing) t.playing = u.playing;
+    const old = [t.artist, t.title, t.album, t.duration, t.bpm, t.songKey, t.playbackKey, t.live];
+    const oldArtistOrigin = t.artistOrigin, oldAlbumOrigin = t.albumOrigin;
     if (restored) {
+      t.artistOrigin = 'cache';
+      t.albumOrigin = restored.album ? 'cache' : null;
       Object.assign(t, { artist: restored.artist, title: restored.title, album: restored.album,
         duration: Math.round(restored.duration * 1000) || null, bpm: restored.baseBpm,
         live: restored.liveBpm, playbackKey: restored.key });
     }
-    const old = [t.artist, t.title, t.album, t.duration, t.bpm, t.songKey, t.playbackKey, t.live];
-    if (artist) t.artist = artist;
+    if (artist) { t.artist = artist; t.artistOrigin = 'osc'; }
     if (title) t.title = title;
-    if (label(u['song/album'])) t.album = label(u['song/album']);
+    const album = label(u['song/album']);
+    if (album) { t.album = album; t.albumOrigin = 'osc'; }
     if (positive(u['song/duration'])) t.duration = Math.round(u['song/duration'] * 1000);
     if (positive(u['song/bpm'])) t.bpm = u['song/bpm'];
+    if (u['song/bpm'] === 0) t.zeroBpmAt = elapsed;
+    if (u['song/duration'] === 0) t.zeroDurationAt = elapsed;
     if (key(u['song/key']) !== null) t.songKey = u['song/key'];
     if (key(u.key) !== null) t.playbackKey = u.key;
     if (positive(u.bpm)) t.live = u.bpm;
@@ -188,11 +244,18 @@ function connectHistory(directory, libraryPath) {
     const firstLoad = loaded === 1 && !t.loaded;
     if (firstLoad) t.loaded = ms;
     const values = [t.artist, t.title, t.album, t.duration, t.bpm, t.songKey, t.playbackKey, t.live];
-    if (fresh || firstLoad || values.some((v, i) => v !== old[i])) {
-      if (fresh || values.slice(0, 5).some((v, i) => v !== old[i])) t.match = candidate(library, t);
+    if (fresh || firstLoad || t.artistOrigin !== oldArtistOrigin || t.albumOrigin !== oldAlbumOrigin ||
+        values.some((v, i) => v !== old[i])) {
+      const identityChanged = fresh || values.slice(0, 5).some((v, i) => v !== old[i]);
+      if (identityChanged) t.match = candidate(library, t);
+      if (identityChanged || t.songKey !== old[5]) {
+        t.beforeKeyChange = !identityChanged && t.hasSupplement && old[5] != null
+          ? { key: old[5], at: elapsed } : undefined;
+        updateSupplement(t, t.songKey);
+      }
       db.prepare(`UPDATE tracks SET artist=?,title=?,album=?,duration_ms=?,base_bpm=?,song_key=?,
-        playback_key=?,live_bpm=?,loaded_ms=?,library_track_id=?,match_status=? WHERE id=?`)
-        .run(...values.map(v => v ?? null), t.loaded ?? null, ...t.match, t.id);
+        playback_key=?,live_bpm=?,artist_origin=?,album_origin=?,loaded_ms=?,library_track_id=?,match_status=? WHERE id=?`)
+        .run(...values.map(v => v ?? null), t.artistOrigin ?? null, t.albumOrigin ?? null, t.loaded ?? null, ...t.match, t.id);
     }
     if ((t.playing === 1 || moving) && !t.span) {
       const start = moving ?? { ms, offset, position: t.position };

@@ -102,6 +102,24 @@ confirmed movement can open a track without metadata. Later OSC fields fill in
 that deck's row until unload or replacement. A cached identity alone never
 starts playback. This recovery only affects private history.
 
+Schema v3 adds `track_supplements` for newly recorded tracks only. Read
+`v_track_metadata` for `effective_artist`, `effective_album` and the corresponding
+`artist_source` and `album_source` (`osc`, `cache`, `library` or NULL for unknown).
+The original `tracks.artist` and `tracks.album` remain separate. Existing rows
+are not rematched. The field sources for pre-v3 recordings remain unknown.
+
+The recorder requires the full title, duration within one second and original
+BPM within 0.1. A supplied artist, album and original key must agree with the
+same library entry. Playback tempo and transposed keys do not count.
+Versions within two seconds or with unknown duration can veto a suggestion.
+Only nonempty fields shared by all nearby versions are used. The view exposes
+`supplement_candidates` and a separate `supplement_library_id` only for a
+single candidate. Late OSC values take precedence. If a changed song key is
+followed by zero BPM, zero duration and unload within 40 ms, a previously
+supported suggestion can retain the prior key as `supplement_song_key`.
+The raw key remains intact. Suggestions never feed the cache, recorder match
+status, offline match grades or live lighting.
+
 The recorder saves metadata changes as they arrive. Keep the NDJSON for
 sample-level analysis. If opening or writing the history fails, OSC forwarding
 and NDJSON recording continue. The recorder retries automatically after 50 ms,

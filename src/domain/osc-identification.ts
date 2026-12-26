@@ -1,4 +1,4 @@
-import { djayKeyLabel, normalizeMusicalKey } from './djay-key';
+import { djayKeyLabel, normalizeMusicalKey } from './djay-key.ts';
 
 export type RecordedTrack = {
   origin: string; match_status: string; library_track_id: number | null;
@@ -16,10 +16,11 @@ const bpmLimit = 0.1;
 const positive = (n: number | null): n is number => n != null && Number.isFinite(n) && n > 0;
 const present = (v: string | null) => !!v?.trim() && v !== '[redacted]';
 
-// Rows must already match the complete title and artist. Never strip version qualifiers.
-export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOption[]) {
-  const oscKey = djayKeyLabel('song_key' in s ? s.song_key : null);
-  const candidates = rows.map(r => {
+type Evidence = Pick<RecordedTrack, 'album' | 'duration_ms' | 'base_bpm'> & { song_key?: number | null };
+
+function compareOptions(s: Evidence, rows: LibraryOption[]) {
+  const oscKey = djayKeyLabel(s.song_key);
+  return rows.map(r => {
     const key = normalizeMusicalKey(r.musical_key ?? '');
     const sameKey = key && oscKey ? oscKey === key.number + key.letter : null;
     const durationDeltaMs = positive(s.duration_ms) && positive(r.duration_ms) ? s.duration_ms - r.duration_ms : null;
@@ -38,6 +39,34 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
       sameAlbum !== false && Math.abs(bpmDelta ?? 0) <= bpmLimit;
     return { id: r.id, durationDeltaMs, bpmDelta, sameAlbum, sameKey, eligible, issues };
   });
+}
+
+function nearby(c: { durationDeltaMs: number | null }) {
+  return c.durationDeltaMs == null || Math.abs(c.durationDeltaMs) <= collisionWindowMs;
+}
+
+// Exact, unabridged title only. Nearby versions can veto a field but cannot grant a match.
+export function supplementMetadata(s: Evidence & { title: string; artist: string | null },
+  rows: (LibraryOption & { artist: string | null })[]) {
+  if (!present(s.title) || !positive(s.duration_ms) || !positive(s.base_bpm) ||
+      (present(s.artist) && present(s.album))) return null;
+  const options = rows.filter(r => !present(s.artist) || r.artist === s.artist);
+  const comparisons = compareOptions(s, options);
+  if (!comparisons.some(c => c.eligible && c.bpmDelta != null &&
+      (!present(s.album) || c.sameAlbum === true) && (s.song_key == null || c.sameKey === true))) return null;
+  const near = options.filter((_, i) => nearby(comparisons[i]!));
+  function consensus(field: 'artist' | 'album') {
+    const value = near[0]?.[field];
+    return !present(s[field]) && present(value ?? null) && near.every(r => r[field] === value) ? value : null;
+  }
+  const artist = consensus('artist'), album = consensus('album');
+  if (!artist && !album) return null;
+  return { artist, album, count: near.length, id: near.length === 1 ? near[0]!.id : null };
+}
+
+// Rows must already match the complete title and artist. Never strip version qualifiers.
+export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOption[]) {
+  const candidates = compareOptions(s, rows);
   type Grade = 'strict' | 'provisional' | 'ambiguous' | 'incomplete' | 'unmatched' | 'review' | 'stale';
   function result(grade: Grade, reasons: string[], selectedId: number | null = null) {
     return { grade, reasons, selectedId, candidates };
@@ -49,7 +78,7 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
   if (!candidates.length) return result('unmatched', ['artist-title']);
 
   // A wider exclusion zone protects against near-duplicate edits. It never grants a match.
-  const near = candidates.filter(c => c.durationDeltaMs == null || Math.abs(c.durationDeltaMs) <= collisionWindowMs);
+  const near = candidates.filter(nearby);
   if (near.length > 1 || (!live && s.match_status === 'ambiguous')) return result('ambiguous', ['multiple-versions']);
   if (!near.length) return result(stored == null ? 'unmatched' : 'stale', ['duration']);
   const c = near[0];

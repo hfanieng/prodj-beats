@@ -690,7 +690,9 @@ test('explicit start without metadata survives a locked commit and late title wi
 test('upgrading a v1 history preserves old rows and never assigns a retrospectively inferred start', async t => {
   const { root, db, history } = lockedHistory(t);
   await history.close(0, 0);
-  db.exec(`ALTER TABLE playback DROP COLUMN start_origin;
+  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements;
+    ALTER TABLE tracks DROP COLUMN artist_origin; ALTER TABLE tracks DROP COLUMN album_origin;
+    ALTER TABLE playback DROP COLUMN start_origin;
     PRAGMA user_version=1;
     INSERT INTO sessions(id,sender,started_ms,first_byte) VALUES(1,'a',100,1);
     INSERT INTO tracks(id,session_id,player,origin,observed_ms,first_byte,first_elapsed_ms,match_status)
@@ -698,8 +700,102 @@ test('upgrading a v1 history preserves old rows and never assigns a retrospectiv
     INSERT INTO playback(track_id,started_ms,start_byte) VALUES(1,200,2)`);
   const next = openHistory(root);
   await next.close(300, 3);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
   assert.deepEqual(Object.values(db.prepare('SELECT started_ms,start_byte,start_origin,ended_ms FROM playback').get()),
     [200,2,'legacy',null]);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+});
+
+function supplementHistory(t) {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-supplements-'));
+  const library = new DatabaseSync(join(root, 'library.sqlite'));
+  library.exec(`CREATE TABLE v_library_tracks(id,title,artist,album,duration_ms,bpm_x100,musical_key);
+    INSERT INTO v_library_tracks VALUES (1,'One','Artist','First',123000,12000,'C'),
+      (2,'Two','Artist','Other',123000,12000,'C'),(3,'Two','Artist','Third',123000,12000,'C')`);
+  library.close();
+  const history = openHistory(root, undefined, { info() {}, warn: assert.fail });
+  const db = new DatabaseSync(join(root, 'djay-osc-analysis.sqlite'), { readOnly: true });
+  t.after(async () => { await history.close(999, 999); db.close(); rmSync(root, { force: true, recursive: true }); });
+  const send = (player, ms, update, cache) => history.observe(player, update, cache, 'a', ms, ms, ms);
+  const last = player => db.prepare('SELECT * FROM v_track_metadata WHERE player=? ORDER BY id DESC LIMIT 1').get(player);
+  return { send, last, db };
+}
+
+test('library fields stay separate, yield to late OSC data and cannot change playback or leak to another load', t => {
+  const { send, last, db } = supplementHistory(t);
+  const song = { 'song/title': 'One', 'song/duration': 123, 'song/key': 0, 'song/bpm': 120, playing: 1 };
+  send(1, 1, song);
+  const row = last(1);
+  assert.deepEqual([row.artist, row.album, row.match_status, row.library_track_id], [null, null, 'incomplete', null]);
+  assert.deepEqual([row.effective_artist, row.effective_album, row.artist_source, row.album_source,
+    row.supplement_candidates, row.supplement_library_id], ['Artist', 'First', 'library', 'library', 1, 1]);
+  send(2, 2, { ...song, 'song/title': 'Two' });
+  assert.equal(last(2).effective_artist, 'Artist');
+  assert.equal(last(2).effective_album, null);
+  assert.equal(last(2).supplement_library_id, null);
+  send(1, 3, { bpm: 132, key: 1 });
+  assert.equal(last(1).effective_artist, 'Artist');
+  send(1, 4, { 'song/artist': 'Original' });
+  assert.equal(last(1).id, row.id);
+  assert.equal(last(1).artist_source, 'osc');
+  assert.equal(last(1).effective_album, null);
+  assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 2);
+  send(1, 5, { 'song/loaded': 0 });
+  send(1, 6, { ...song, 'song/title': 'One (Edit)' });
+  assert.equal(last(1).effective_artist, null);
+  assert.equal(last(2).supplement_candidates, 2);
+});
+
+test('the validated cache wins and a conflicting original key removes the suggestion', t => {
+  const { send, last } = supplementHistory(t);
+  send(1, 1, {}, { artist: 'Artist', title: 'One', duration: 123, baseBpm: 120 });
+  assert.equal(last(1).artist_source, 'cache');
+  assert.equal(last(1).effective_album, 'First');
+  send(1, 2, { 'song/key': 1 });
+  assert.equal(last(1).effective_album, null);
+  send(1, 3, { 'song/key': 0 });
+  assert.equal(last(1).effective_album, 'First');
+  send(1, 4, { 'song/album': 'Actual' });
+  assert.equal(last(1).effective_album, 'Actual');
+  assert.equal(last(1).album_source, 'osc');
+  assert.equal(last(1).supplement_candidates, null);
+});
+
+test('only the rapid zero BPM and duration unload sequence preserves a previous key match', t => {
+  const { send, last } = supplementHistory(t);
+  for (const player of [1, 2, 3]) {
+    send(player, 1, { 'song/title': 'One', 'song/duration': 123, 'song/bpm': 120, 'song/key': 0 });
+    send(player, 10, { 'song/key': 1 });
+    assert.equal(last(player).effective_artist, null);
+    if (player !== 2) send(player, 11, { 'song/bpm': 0, 'song/duration': 0 });
+    send(player, player === 3 ? 100 : 12, { 'song/loaded': 0 });
+    assert.equal(last(player).song_key, 1);
+    assert.equal(last(player).supplement_song_key, player === 1 ? 0 : null);
+    assert.equal(last(player).effective_artist, player === 1 ? 'Artist' : null);
+  }
+});
+
+test('v2 upgrade keeps previous incomplete tracks untouched and supplements only new observations', async t => {
+  const { root, db, history } = lockedHistory(t);
+  await history.close(0, 0);
+  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements;
+    ALTER TABLE tracks DROP COLUMN artist_origin; ALTER TABLE tracks DROP COLUMN album_origin;
+    PRAGMA user_version=2;
+    INSERT INTO sessions(id,sender,started_ms,first_byte) VALUES(1,'a',1,1);
+    INSERT INTO tracks(id,session_id,player,origin,observed_ms,first_byte,first_elapsed_ms,match_status,title,duration_ms,base_bpm)
+    VALUES(1,1,1,'osc',1,1,0,'incomplete','One',123000,120)`);
+  const library = new DatabaseSync(join(root, 'library.sqlite'));
+  library.exec(`CREATE TABLE v_library_tracks(id,title,artist,album,duration_ms,bpm_x100,musical_key);
+    INSERT INTO v_library_tracks VALUES (1,'One','Artist','First',123000,12000,'C')`);
+  library.close();
+  const next = openHistory(root, undefined, { info() {}, warn: assert.fail });
+  next.observe(1, { 'song/album': 'First' }, undefined, 'a', 100, 1, 10);
+  next.observe(1, { 'song/title': 'One', 'song/duration': 123, bpm: 120 }, undefined, 'a', 101, 2, 20);
+  assert.equal(db.prepare('SELECT count(*) n FROM track_supplements').get().n, 0);
+  next.observe(1, { 'song/bpm': 120 }, undefined, 'a', 102, 3, 30);
+  await next.close(200, 40);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.deepEqual(db.prepare('SELECT artist,effective_artist,album_source FROM v_track_metadata ORDER BY id')
+    .all().map(Object.values), [[null,null,null],[null,'Artist','osc']]);
   assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
 });
