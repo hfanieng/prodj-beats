@@ -1,7 +1,30 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { runDevelopment } from './dev-lifecycle.mjs';
+import { developmentOptions, runDevelopment } from './dev-lifecycle.mjs';
+
+test('only the explicit OSC flag skips the receiver', () => {
+  assert.equal(developmentOptions([]).oscOnly, false);
+  assert.throws(() => developmentOptions(['--osc-only', '--other']), /Use npm/);
+  assert.throws(() => developmentOptions(['--unknown']), /Use npm/);
+});
+
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  test(`OSC only skips bridge startup and shuts down on ${signal}`, async () => {
+    const signals = new EventEmitter();
+    let stopped = 0;
+    const running = runDevelopment({
+      ...developmentOptions(['--osc-only']), signals,
+      startWeb: async () => ({ stop: async () => { stopped++; } }),
+      startBridge: () => assert.fail('must not start')
+    });
+    await Promise.resolve();
+    signals.emit(signal);
+    assert.equal(await running, code);
+    assert.equal(stopped, 1);
+    assert.deepEqual(signals.eventNames(), []);
+  });
+}
 
 function fixture() {
   const signals = new EventEmitter();

@@ -19,12 +19,17 @@ export class DjayOscBrowserSource implements EventSource {
 
 export class WebSocketEventSource implements EventSource {
   constructor(
-    private readonly url = '/events',
+    private readonly url: string | null = '/events',
     private readonly createSocket = (url: string): WebSocket => new WebSocket(url),
     private readonly reconnectMs = 1500
   ) {}
 
   subscribe(observer: EventObserver): () => void {
+    const url = this.url;
+    if (url === null) {
+      observer.status('offline');
+      return () => {};
+    }
     let stopped = false;
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +37,7 @@ export class WebSocketEventSource implements EventSource {
       if (stopped) return;
       observer.status('connecting');
       let current: WebSocket;
-      try { current = this.createSocket(this.url); } catch (error) {
+      try { current = this.createSocket(url); } catch (error) {
         observer.error(error);
         observer.status('offline');
         timer = setTimeout(connect, this.reconnectMs);

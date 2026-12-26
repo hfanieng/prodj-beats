@@ -15,7 +15,7 @@ export default defineConfig({
       fs: {
         deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', ...privateFiles]
       },
-      proxy: { '/events': { target: 'ws://127.0.0.1:8787', ws: true } }
+      proxy: process.env.PUBLIC_PRODJ_OSC_ONLY === 'true' ? {} : { '/events': { target: 'ws://127.0.0.1:8787', ws: true } }
     }
   },
   output: 'static'

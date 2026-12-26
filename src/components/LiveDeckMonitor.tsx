@@ -43,7 +43,7 @@ export default function LiveDeckMonitor({ source, view = 'decks' }: { source?: E
     if (selection === null) return null;
     if (source) return source;
     if (selection === 'replay') return new ReplayEventSource(fixtureEvents, 1);
-    return selection === 'djay-osc' ? new DjayOscBrowserSource() : new WebSocketEventSource();
+    return selection === 'djay-osc' ? new DjayOscBrowserSource() : new WebSocketEventSource(import.meta.env.PUBLIC_PRODJ_OSC_ONLY === 'true' ? null : undefined);
   }, [source, selection]);
 
   useEffect(() => {

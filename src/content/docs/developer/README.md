@@ -473,6 +473,11 @@ same VS Code terminal. `Ctrl+C` or receiver failure closes both services.
 Changes to the receiver require restarting the combined command. Use the
 existing services for verification.
 
+Use `npm run dev -- --osc-only` to keep rekordbox open. The same starter
+runs Astro without spawning the receiver. It selects djay OSC for this
+process, disables the bridge WebSocket and proxy, and keeps OSC recording
+and Art-Net discovery available. Local environment files stay unchanged.
+
 ## Playback time
 
 The receiver maps the absolute beat in the latest deck status to the loaded

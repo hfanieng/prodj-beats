@@ -131,7 +131,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         response.setHeader('Cache-Control', 'no-store');
         response.end(JSON.stringify(lightingStatus()));
       });
-      const bridge = new CachedEventSource(new WebSocketEventSource('ws://127.0.0.1:8787/events'), async identity => lookup(identity));
+      const oscOnly = env.PUBLIC_PRODJ_OSC_ONLY === 'true';
+      const linkSource = new WebSocketEventSource(oscOnly ? null : 'ws://127.0.0.1:8787/events');
+      const bridge = new CachedEventSource(linkSource, async identity => lookup(identity));
       const sendOsc = input.source === 'djay-osc';
       const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
       const logSession = sessionLogger(line => server.config.logger.info(line, { timestamp: true }));
@@ -155,6 +157,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             return !sendOsc && fans.enable(client) ? 204 : 409;
           }
           if (command.type === 'prodj-link') {
+            if (oscOnly) return 503;
             try {
               const result = await fetch('http://127.0.0.1:8787/select', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -287,7 +290,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         });
       }, 1000 / 30);
       server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');
-      server.config.logger.info('[Connections] Gerätesuche für Pro DJ Link und Art-Net läuft.');
+      server.config.logger.info(oscOnly
+        ? '[Connections] OSC-Modus · Pro DJ Link deaktiviert · Art-Net-Gerätesuche läuft.'
+        : '[Connections] Gerätesuche für Pro DJ Link und Art-Net läuft.');
       server.config.logger.info(`[OSC] Empfangsadressen · ${oscEndpoints().join(' · ')} (UDP)`);
       const hardware = sink.status();
       server.config.logger.info(hardware.address

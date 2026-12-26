@@ -1,17 +1,22 @@
-// Astro runs in this process and the Pro DJ Link receiver is its only child.
-export async function runDevelopment({ startWeb, startBridge, signals = process, log = console.error }) {
+export function developmentOptions(args) {
+  if (!args.length) return { oscOnly: false };
+  if (args.length === 1 && args[0] === '--osc-only') return { oscOnly: true };
+  throw new Error('Use npm run dev or npm run dev -- --osc-only.');
+}
+
+export async function runDevelopment({ startWeb, startBridge, oscOnly = false, signals = process, log = console.error }) {
   const web = await startWeb();
   let bridge;
-  try { bridge = startBridge(); } catch (error) {
+  try { if (!oscOnly) bridge = startBridge(); } catch (error) {
     await web.stop();
     throw error;
   }
 
   return new Promise((resolve) => {
     let stopping = false;
-    let closed = false;
+    let closed = oscOnly;
     let closedResolve;
-    const bridgeClosed = new Promise((done) => { closedResolve = done; });
+    const bridgeClosed = oscOnly ? Promise.resolve() : new Promise((done) => { closedResolve = done; });
     const stop = async (code) => {
       if (stopping) return;
       stopping = true;
@@ -37,6 +42,7 @@ export async function runDevelopment({ startWeb, startBridge, signals = process,
     const terminate = () => { void stop(143); };
     signals.once('SIGINT', interrupt);
     signals.once('SIGTERM', terminate);
+    if (oscOnly) return;
     bridge.once('error', (error) => {
       log(error.message);
       closed = true;

@@ -604,6 +604,14 @@ npm run dev
 
 `npm run dev` startet Web-App und TypeScript-Empfänger gemeinsam im
 Vordergrund. `Ctrl+C` beendet beide Prozesse. `npm start` ist gleichwertig.
+
+Für djay Pro mit gleichzeitig geöffnetem rekordbox starte stattdessen
+`npm run dev -- --osc-only`. Die Web-App nutzt für diesen Start djay OSC als
+Standardquelle. Der Pro-DJ-Link-Empfänger bleibt aus und UDP 50000–50002
+bleiben für rekordbox verfügbar. OSC benötigt weiterhin UDP 10000.
+Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
+`npm run dev`, sobald die Pro-DJ-Link-Ports frei sind.
+
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
 Player 1 in der lokalen, von Git ignorierten `.env.local` ein, zum Beispiel
@@ -1269,6 +1277,13 @@ npm run dev
 
 `npm run dev` runs the web app and TypeScript receiver together in the
 foreground. `Ctrl+C` stops both processes. `npm start` is equivalent.
+
+To use djay Pro while rekordbox is open, run `npm run dev -- --osc-only`
+instead. The web app defaults to djay OSC for this session and skips the
+Pro DJ Link receiver, leaving UDP 50000–50002 available for rekordbox.
+OSC still requires UDP 10000. Press `Ctrl+C` to stop the web app. For the
+XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
+
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
 VS Code terminal. For automatic login, set the device MAC announced by
 player 1 in the ignored local `.env.local` file, for example

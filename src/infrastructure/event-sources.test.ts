@@ -5,6 +5,14 @@ import { observeSession, type EventObserver, type SourceStatus } from '../applic
 import { ReplayEventSource, WebSocketEventSource } from './event-sources';
 import { fixtureEvents } from './fixtures';
 
+test('a disabled bridge stays offline without opening a socket', () => {
+  const statuses: SourceStatus[] = [];
+  const source = new WebSocketEventSource(null, () => assert.fail('unexpected connection'));
+  const close = source.subscribe({ status: value => statuses.push(value), event: assert.fail, error: assert.fail });
+  assert.deepEqual(statuses, ['offline']);
+  close();
+});
+
 class FakeSocket extends EventTarget {
   closed = false;
   close() { this.closed = true; this.dispatchEvent(new Event('close')); }

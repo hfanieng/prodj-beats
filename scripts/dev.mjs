@@ -1,13 +1,16 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dev } from 'astro';
-import { runDevelopment } from './dev-lifecycle.mjs';
+import { developmentOptions, runDevelopment } from './dev-lifecycle.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 try {
-  if (process.argv.length > 2) throw new Error('Use npm run dev without arguments. Stop both services with Ctrl+C.');
+  const { oscOnly } = developmentOptions(process.argv.slice(2));
+  process.env.PUBLIC_PRODJ_OSC_ONLY = String(oscOnly);
+  if (oscOnly) process.env.PUBLIC_PRODJ_LIVE_SOURCE = 'djay-osc';
   process.exitCode = await runDevelopment({
+    oscOnly,
     // The Astro API stays in the foreground, including when invoked by an agent.
     startWeb: () => dev({ root }),
     startBridge: () => spawn(process.execPath, ['--import', 'tsx', 'scripts/prodj-link-receiver.ts'], {
