@@ -53,9 +53,18 @@ async function compareTracks() {
   if (args.includes('--json')) console.log(JSON.stringify(rows, null, 2));
   else {
     const done = rows.filter(r => r.status === 'analyzed');
+    const checks = rows.flatMap(r => r.tempoCheck ? [r.tempoCheck] : []);
     console.log(`${rows.length} Wiedergaben, ${done.length} analysiert, davon ${done.filter(r => r.grade === 'supplemented').length} ergänzt, ${done.filter(r => r.grade === 'provisional').length} vorläufig`);
+    console.log(`${checks.length} zusätzliche BPM-Prüfungen · ${checks.filter(c => c.passed).length} grid-verified · nur für diese Wiedergaben`);
     for (const r of rows) {
       console.log(`#${r.playback} Deck ${r.deck} · ${r.origin} · ${r.match} → ${r.grade} · ${r.reasons.join(', ') || '–'} · ${r.ending ?? '–'} · ${r.status}`);
+      if (r.tempoCheck) {
+        const c = r.tempoCheck;
+        console.log(`  BPM-Kandidat ${c.id} · Δ ${c.bpmDelta} · djay × ${c.factor} · Δ normalisiert ${c.normalizedDelta} · ${c.reason}`);
+        for (const g of c.checks) console.log('correctedP95Ms' in g
+          ? `    ${g.ratio} · ${g.pairs} Paare · P95 roh/korrigiert ${g.rawP95Ms}/${g.correctedP95Ms} ms · Taktversatz ${g.barOffsetBeats ?? '–'} · ${g.status}`
+          : `    ${g.status}`);
+      }
       for (const p of r.passages ?? []) {
         const b = p.beats, f = p.phrases;
         const pairing = 'ratio' in b

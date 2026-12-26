@@ -1,10 +1,11 @@
-import { crossingTime, initialAlignment, predictOffset, windowPairs, type BeatPoint } from './osc-comparison';
+import { crossingTime, initialAlignment, predictOffset, predictionP95, verificationLimitMs, verificationPairs, windowPairs, type BeatPoint } from './osc-comparison';
 
 type Sample = { ms: number; seconds: number; bar: number; beat: number; phase?: number };
 type Pair = { x: number; y: number; shift: number };
 export type GridStatus = {
   status: 'waiting' | 'calibrating' | 'validated' | 'outside-grid' | 'unsupported-ratio' | 'unstable';
   pairs: number;
+  verification?: { pairs: number; p95Ms?: number; passed: boolean };
   ratio?: string;
   offsetMs?: number;
   driftMsPerMinute?: number;
@@ -27,7 +28,11 @@ export class LiveBeatgrid {
   private result = empty('waiting');
   private correction?: { gridMs: number; offset: number; slope: number };
 
-  constructor(private readonly grid: BeatPoint[]) {}
+  private previousCrossing?: number;
+  private verificationErrors: number[] = [];
+  private verifiedPairs = 0;
+
+  constructor(private readonly grid: BeatPoint[], private readonly verifyIdentity = false) {}
 
   reset() {
     this.before = undefined;
@@ -38,6 +43,9 @@ export class LiveBeatgrid {
     this.alignment = undefined;
     this.correction = undefined;
     this.history = [];
+    this.previousCrossing = undefined;
+    this.verificationErrors = [];
+    this.verifiedPairs = 0;
     this.initial = [];
     this.result = empty(status);
   }
@@ -90,13 +98,25 @@ export class LiveBeatgrid {
 
   private pair(beat: BeatPoint) {
     const clock = this.alignment!;
+    const previous = this.previousCrossing;
+    this.previousCrossing = beat.ms;
     if (clock.skip > 0) { clock.skip--; return; }
     const ref = this.grid[clock.index];
     if (!ref) { this.clearAlignment('outside-grid'); return; }
+    const neighbour = this.grid[clock.index - 1] ?? this.grid[clock.index + 1];
     clock.index += clock.b;
     clock.skip = clock.a - 1;
     const point = { x: ref.ms, y: beat.ms - ref.ms, shift: (ref.barBeat - beat.barBeat + 4) % 4 };
     const h = this.history;
+    if (this.verifyIdentity) {
+      // Keep the original anchor even after the rolling fit has learned the offset.
+      const interval = Math.min(Math.abs(ref.ms - neighbour.ms), previous == null ? Infinity : beat.ms - previous);
+      if (Math.abs(point.y) * 2 >= interval ||
+          (clock.a === clock.b && h.length && h.at(-1)!.shift !== point.shift)) {
+        this.clearAlignment('unstable');
+        return;
+      }
+    }
     const ratio = clock.a + ':' + clock.b;
     this.result = { ...empty('calibrating'), ratio, pairs: Math.min(h.length + 1, windowPairs) };
     if (h.length >= 4) {
@@ -106,6 +126,10 @@ export class LiveBeatgrid {
         this.clearAlignment('unstable');
         return;
       }
+      if (this.verifyIdentity) {
+        this.verificationErrors.push(error);
+        if (this.verificationErrors.length > windowPairs) this.verificationErrors.shift();
+      }
       if (h.length >= 7) {
         const stableBar = clock.a === clock.b && h.slice(-7).every(p => p.shift === point.shift);
         this.correction = { gridMs: point.x, offset, slope };
@@ -113,6 +137,13 @@ export class LiveBeatgrid {
           driftMsPerMinute: round(slope * 60000), errorMs: round(error),
           barOffsetBeats: stableBar ? point.shift : null };
       }
+    }
+    if (this.verifyIdentity) {
+      // As in the offline 32-pair test, score the second half out of sample.
+      const pairs = this.verifiedPairs = Math.min(verificationPairs, this.verifiedPairs + 1);
+      const p95Ms = predictionP95(this.verificationErrors);
+      this.result.verification = { pairs, p95Ms, passed: pairs === verificationPairs &&
+        p95Ms != null && p95Ms <= verificationLimitMs && this.result.status === 'validated' };
     }
     h.push(point);
     if (h.length > windowPairs) h.shift();

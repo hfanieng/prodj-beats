@@ -667,10 +667,13 @@ für neue Aufzeichnungen aus der lokalen Bibliothek und zeigt die Herkunft
 je Feld. Die Live-Diagnose und `npm run osc:compare -- --matches` kennzeichnen
 eindeutig bestätigte Ergänzungen als `supplemented`. Dafür müssen unter anderem
 Originaltonart, Dauer und Originaltempo zum selben Eintrag passen.
-Bei `strict` und `supplemented` nutzt das Lighting die drei Frequenzbänder
+Bei abweichendem Originaltempo kann ein eindeutiger Kandidat nach mindestens
+32 zusammenhängenden Beatpaaren die Stufe `grid-verified` erreichen.
+Die Freigabe gilt pro Deck und erlischt bei einer Unterbrechung oder
+unzureichender Übereinstimmung. Für alle drei Stufen nutzt das Lighting die drei Frequenzbänder
 und ihre relative Energie aus der PWV7-Analyse an der aktuellen OSC-Position.
 Fehlen Analyse oder Position, bleibt die Frequenzanpassung neutral.
-Für beide Stufen vergleicht der Server je Deck die laufenden OSC-Beats mit
+Der Server vergleicht je Deck die laufenden OSC-Beats mit
 dem Beatgrid der Bibliothek. Unter `/api/lighting-output` zeigt
 `djayInput.decks[].beatgrid` die driftkorrigierte Position und bei stabiler
 1:1-Zuordnung den Taktversatz. Takt und Phrasen für das Licht kommen weiterhin
@@ -682,6 +685,9 @@ Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
 mit Beatgrids und Phrasen der lokalen Bibliothek. Der Bericht vergleicht die
 einmalige und die fortlaufende Driftkorrektur an denselben Beatpaaren.
 Er zeigt getrennt, wie oft Phrasenklassen und mögliche Lichtrollen übereinstimmen.
+Bei ungeklärten Wiedergaben prüft der Bericht zusätzlich, ob nach einer
+BPM-Normalisierung ein eindeutiger Kandidat zum Beatgrid passt. Das Ergebnis
+ändert weder die Zuordnung noch die Lichtsteuerung.
 Für den privaten Detailbericht
 verwende `npm run --silent osc:compare -- --json`.
 Mit `npm run osc:compare -- --matches` prüfst du alle erfassten Tracks auf
@@ -1323,10 +1329,13 @@ For new recordings, `v_track_metadata` supplements missing artist and album
 fields from the local library and reports the source of each field. Live
 diagnostics and `npm run osc:compare -- --matches` label verified unique
 matches as `supplemented`. The original key, duration and original tempo
-must agree with the same entry. For `strict` and `supplemented` matches,
+must agree with the same entry. When original tempos differ, a unique
+candidate can earn `grid-verified` after at least 32 consecutive beat pairs.
+This per-deck approval expires on interruptions or insufficient agreement.
+For all three grades,
 lighting uses the three PWV7 frequency bands and their relative energy at the
 current OSC position. Missing data or position leaves frequency gain neutral.
-For both grades, the server compares live OSC beats with the library grid per
+The server compares live OSC beats with the library grid per
 deck. See `djayInput.decks[].beatgrid` at `/api/lighting-output` for the
 drift-corrected position and, with stable 1:1 alignment, the beat offset
 within a bar. Lighting still uses djay timing and section cues.
@@ -1336,7 +1345,9 @@ See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).
 Run `npm run osc:compare` to compare completed playback intervals with local
 beatgrids and phrases offline. The report compares fixed and rolling drift
 correction on the same beat pairs. It scores phrase categories and proposed
-lighting roles separately. Use `npm run --silent osc:compare -- --json`
+lighting roles separately. For unresolved playbacks it also checks whether
+a unique candidate matches the beatgrid after BPM normalization. This check
+leaves track assignments and lighting unchanged. Use `npm run --silent osc:compare -- --json`
 for the private detailed report.
 Use `npm run osc:compare -- --matches` to review all observed tracks,
 including provisional matches and conflicting versions.

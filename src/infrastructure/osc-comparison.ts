@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { compareBeats, compareSections } from '../domain/osc-comparison';
+import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
 import { readBeatgrid } from './library/beatgrid';
 import { libraryOptions } from './library/osc-options';
-import { identifyTrack, type RecordedTrack } from '../domain/osc-identification';
-import { readPassages, type Interval } from './osc-passages';
+import { identifyTrack, tempoCandidate, type RecordedTrack } from '../domain/osc-identification';
+import { readPlayback, type Interval } from './osc-passages';
 
 type Track = RecordedTrack & { track: number; session_id: number; player: number };
 type Span = Interval & Track & { id: number };
@@ -30,8 +30,11 @@ function snapshot(directory: string) {
   } finally { db.close(); }
 }
 
-function assess(db: DatabaseSync, s: Track) {
-  const rows = s.title ? libraryOptions(db, s.title, s.artist) : [];
+function options(db: DatabaseSync, s: Track) {
+  return s.title ? libraryOptions(db, s.title, s.artist) : [];
+}
+
+function assess(s: Track, rows: ReturnType<typeof options>) {
   return { track: s.track, session: s.session_id, deck: s.player, origin: s.origin, match: s.match_status,
     ...identifyTrack(s, rows) };
 }
@@ -46,7 +49,7 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
     tracks = history.prepare(`SELECT ${columns} FROM ${table} t ORDER BY t.id`).all() as unknown as Track[];
   } finally { history.close(); }
   const db = new DatabaseSync(library, { readOnly: true });
-  try { return tracks.map(t => assess(db, t)); } finally { db.close(); }
+  try { return tracks.map(t => assess(t, options(db, t))); } finally { db.close(); }
 }
 
 export function reference(db: DatabaseSync, id: number) {
@@ -62,15 +65,37 @@ export function reference(db: DatabaseSync, id: number) {
   return { grid, phrases, omittedPhrases: rows.length - phrases.length };
 }
 
+async function checkTempo(db: DatabaseSync, path: string, span: Span, candidate: NonNullable<ReturnType<typeof tempoCandidate>>) {
+  const { confirms, ...tempo } = candidate;
+  const input = await readPlayback(path, span);
+  if (input.conflict || !confirms(input.originalBpm, input.originalKey)) {
+    return { ...tempo, passed: false, reason: 'song-evidence', checks: [] };
+  }
+  const grid = readBeatgrid(db, tempo.id);
+  if (!grid) return { ...tempo, passed: false, reason: 'no-grid', checks: [] };
+  const checks = input.passages.map(p => checkCandidateGrid(p.beats, grid));
+  const usable = checks.filter(c => c.status !== 'too-short');
+  const alignments = new Set(usable.map(c => 'ratio' in c ? [c.ratio, c.barOffsetBeats].join('/') : null));
+  const passed = alignments.size === 1 && usable.every(c => c.passed);
+  return { ...tempo, passed, reason: passed ? 'consistent' : 'grid-evidence', checks };
+}
+
 async function analyze(db: DatabaseSync, path: string, span: Span) {
-  const details = { passages: undefined, playback: span.id, ending: span.end_reason, ...assess(db, span) };
+  const rows = options(db, span);
+  const details = { passages: undefined, tempoCheck: undefined, playback: span.id, ending: span.end_reason, ...assess(span, rows) };
   if (span.ended_ms == null) return { ...details, status: 'open' };
   if (!['stop', 'unload'].includes(span.end_reason)) return { ...details, status: 'interrupted' };
-  if (details.selectedId == null) return { ...details, status: 'unverified' };
   try {
+    if (details.selectedId == null) {
+      const candidate = tempoCandidate(span, rows);
+      const tempoCheck = candidate ? await checkTempo(db, path, span, candidate) : undefined;
+      if (tempoCheck?.passed) return { ...details, status: 'grid-verified', tempoCheck,
+        metadataGrade: details.grade, grade: 'grid-verified' as const, selectedId: tempoCheck.id };
+      return { ...details, status: 'unverified', tempoCheck };
+    }
     const ref = reference(db, details.selectedId);
     if (!ref) return { ...details, status: 'no-grid' };
-    const passages = (await readPassages(path, span)).map(p => ({
+    const passages = (await readPlayback(path, span)).passages.map(p => ({
       startMs: Math.round(p.start), endMs: Math.round(p.end), oscBeats: p.beats.length,
       interpolated: p.phaseSamples, beats: compareBeats(p.beats, ref.grid), phrases: compareSections(p, ref.phrases, details.grade === 'strict')
     }));

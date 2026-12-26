@@ -22,11 +22,15 @@ const present = (v: string | null) => !!v?.trim() && v !== '[redacted]';
 
 type Evidence = Pick<RecordedTrack, 'album' | 'duration_ms' | 'base_bpm'> & { song_key?: number | null };
 
+function sameSongKey(code: number | null | undefined, musicalKey: string | null) {
+  const oscKey = djayKeyLabel(code);
+  const key = normalizeMusicalKey(musicalKey ?? '');
+  return key && oscKey ? oscKey === key.number + key.letter : null;
+}
+
 function compareOptions(s: Evidence, rows: LibraryOption[]) {
-  const oscKey = djayKeyLabel(s.song_key);
   return rows.map(r => {
-    const key = normalizeMusicalKey(r.musical_key ?? '');
-    const sameKey = key && oscKey ? oscKey === key.number + key.letter : null;
+    const sameKey = sameSongKey(s.song_key, r.musical_key);
     const durationDeltaMs = positive(s.duration_ms) && positive(r.duration_ms) ? s.duration_ms - r.duration_ms : null;
     const bpmDelta = positive(s.base_bpm) && positive(r.bpm_x100)
       ? (Math.round(s.base_bpm * 100) - r.bpm_x100) / 100 : null;
@@ -47,6 +51,35 @@ function compareOptions(s: Evidence, rows: LibraryOption[]) {
 
 function nearby(c: { durationDeltaMs: number | null }) {
   return c.durationDeltaMs == null || Math.abs(c.durationDeltaMs) <= collisionWindowMs;
+}
+
+// Preselection only. Callers supply exact full-title rows and confirm the
+// original song tempo and key before comparing grids.
+export function tempoCandidate(s: RecordedTrack | OscIdentity, rows: LibraryOption[]) {
+  if ('match_status' in s && (s.origin !== 'osc' || !['incomplete', 'conflict'].includes(s.match_status) ||
+      s.library_track_id != null || s.supplement_candidates != null ||
+      (s.artist_source != null && s.artist_source !== 'osc') ||
+      (s.album_source != null && s.album_source !== 'osc'))) return;
+  if (!present(s.title) || !present(s.album) || !positive(s.base_bpm) || !positive(s.duration_ms)) return;
+  const options = rows.filter(r => !present(s.artist) || r.artist === s.artist);
+  const near = compareOptions(s, options).filter(nearby);
+  if (near.length !== 1) return;
+  const c = near[0];
+  const row = options.find(r => r.id === c.id)!;
+  if (!present(row.artist ?? null) || !row.musical_key || !positive(row.bpm_x100) ||
+      c.durationDeltaMs == null || Math.abs(c.durationDeltaMs) > durationLimitMs ||
+      c.sameAlbum !== true || c.bpmDelta == null || Math.abs(c.bpmDelta) <= bpmLimit) return;
+
+  // Scale djay into the library's tempo units, independent of the actual grid ratio.
+  const bpm = Math.round(s.base_bpm * 100);
+  for (const factor of [1, 2, 0.5]) {
+    const delta = bpm * factor - row.bpm_x100;
+    if (Math.abs(delta) <= 15) return {
+      id: c.id, factor, bpmDelta: c.bpmDelta, normalizedDelta: delta / 100,
+      confirms: (originalBpm: number | null, originalKey: number | null) =>
+        positive(originalBpm) && Math.round(originalBpm * 100) === bpm && sameSongKey(originalKey, row.musical_key) === true
+    };
+  }
 }
 
 // Exact, unabridged title only. Nearby versions can veto a field but cannot grant a match.
@@ -131,9 +164,10 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
   return result('review', c.issues.length ? c.issues : ['no-stored-match']);
 }
 
-export type OscMatchGrade = ReturnType<typeof identifyTrack>['grade'];
+export type MetadataGrade = ReturnType<typeof identifyTrack>['grade'];
+export type OscMatchGrade = MetadataGrade | 'grid-verified';
 
 // Only live matches with a unique, confirmed identity may supply PWV7 and beatgrid data.
 export function allowsOscAnalysis(grade: OscMatchGrade) {
-  return grade === 'strict' || grade === 'supplemented';
+  return grade === 'strict' || grade === 'supplemented' || grade === 'grid-verified';
 }

@@ -90,7 +90,7 @@ function ending(path: string, span: Interval) {
   } finally { closeSync(fd); }
 }
 
-export async function readPassages(path: string, span: Interval) {
+export async function readPlayback(path: string, span: Interval) {
   if (![span.first_byte, span.start_byte, span.end_byte].every(Number.isSafeInteger) ||
       span.first_byte < 0 || span.first_byte > span.start_byte || span.start_byte >= span.end_byte) {
     throw new Error('Invalid recording range');
@@ -102,6 +102,10 @@ export async function readPassages(path: string, span: Interval) {
       !end.messages.some(m => m.address === prefix + marker && m.args[0] === 0)) throw new Error('End mismatch');
   const stream = createReadStream(path, { start: span.first_byte, end: span.end_byte - 1 });
   const reader = new PassageReader();
+  // Only trust the deck's original song fields before the validated end marker.
+  // Loading can refine BPM. A change during playback invalidates this evidence.
+  let originalBpm: number | null = null, originalKey: number | null = null;
+  let conflict = false;
   let offset = span.first_byte, started = false, previous = -Infinity;
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
@@ -118,6 +122,16 @@ export async function readPassages(path: string, span: Interval) {
       previous = at;
       const fields = new Map<string, unknown>();
       for (const m of packet.messages) {
+        const value = m.args[0];
+        if (m.address === prefix + 'song/key') {
+          if (started && originalKey != null && originalKey !== value) conflict = true;
+          originalKey = typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 23 ? value : null;
+        }
+        if (m.address === prefix + 'song/bpm') {
+          const bpm = typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+          if (started && originalBpm != null && (bpm == null || Math.round(bpm * 100) !== Math.round(originalBpm * 100))) conflict = true;
+          originalBpm = bpm;
+        }
         if (m.address.startsWith(prefix + 'playback/')) fields.set(m.address.slice(prefix.length + 9), m.args[0]);
       }
       if (fields.size) reader.accept(fields, at, started);
@@ -125,5 +139,5 @@ export async function readPassages(path: string, span: Interval) {
     }
   } finally { stream.destroy(); }
   if (!started || offset !== span.end_byte || !Number.isFinite(end.elapsedMs) || previous > end.elapsedMs) throw new Error('Incomplete recording');
-  return reader.passages;
+  return { passages: reader.passages, originalBpm, originalKey, conflict };
 }

@@ -434,6 +434,11 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   });
   assert.deepEqual(playback.identifyOsc({ ...missing, song_key: 0 }), { grade: 'incomplete', spectrum: undefined });
   assert.equal(playback.resolveOsc({ ...missing, song_key: null }), undefined);
+  const normalized = { ...osc, base_bpm: 62.75, song_key: 1 };
+  assert.equal(playback.resolveOsc(normalized), undefined);
+  assert.equal(playback.identifyOsc(normalized).grade, 'review');
+  assert.deepEqual(playback.identifyOsc(normalized).candidate?.spectrum, assets?.library.spectrum);
+  assert.equal(playback.identifyOsc({ ...normalized, song_key: 0 }).candidate, undefined);
   const bytes = library.prepare('SELECT data FROM beatgrids WHERE track_id=?').get(track.id)!.data;
   library.prepare('UPDATE beatgrids SET data=zeroblob(length(data)) WHERE track_id=?').run(track.id);
   assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: assets?.library.spectrum });

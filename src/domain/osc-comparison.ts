@@ -25,6 +25,11 @@ function period(beats: BeatPoint[]) {
 
 type BeatPair = { x: number; y: number; oscOne: boolean; rbOne: boolean };
 export const windowPairs = 16;
+export const verificationPairs = 32;
+export const verificationLimitMs = 20;
+export function predictionP95(errors: number[]) {
+  return absoluteStats(errors)?.p95Ms;
+}
 
 // Robust local line (Theil–Sen). The target's observed offset is deliberately
 // unavailable here. One late OSC packet should not pull the next beats with it.
@@ -86,18 +91,58 @@ export function initialAlignment(osc: BeatPoint[], grid: BeatPoint[]) {
 }
 
 // Establish the phase once. Repeating nearest-neighbour searches would hide drift by slipping a beat.
-export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
-  if (osc.length < 8 || grid.length < 4) return { status: 'too-short' };
+function pairedBeats(osc: BeatPoint[], grid: BeatPoint[]) {
+  if (osc.length < 8 || grid.length < 4) return { status: 'too-short' } as const;
   osc = osc.filter(b => b.ms >= grid[0].ms && b.ms <= grid.at(-1)!.ms);
-  if (osc.length < 8) return { status: 'outside-grid' };
+  if (osc.length < 8) return { status: 'outside-grid' } as const;
   const alignment = initialAlignment(osc, grid);
   if (alignment.status !== 'ok') return alignment;
   const { anchor, a, b, local } = alignment;
   const pairs = [];
+  const shifts = new Set<number>();
+  let rawSlips = 0;
   for (let i = anchor.osc, j = anchor.rb; i < osc.length && j < grid.length; i += a, j += b) {
-    pairs.push({ x: grid[j].ms - grid[anchor.rb].ms, y: osc[i].ms - grid[j].ms,
+    const delta = osc[i].ms - grid[j].ms;
+    const direction = delta < 0 ? -1 : 1;
+    const neighbour = grid[j + direction] ?? grid[j - direction];
+    const oscNeighbour = osc[i - direction] ?? osc[i + direction];
+    const interval = Math.min(Math.abs(neighbour.ms - grid[j].ms), Math.abs(oscNeighbour.ms - osc[i].ms));
+    if (Math.abs(delta) * 2 >= interval) rawSlips++;
+    shifts.add((grid[j].barBeat - osc[i].barBeat + 4) % 4);
+    pairs.push({ x: grid[j].ms - grid[anchor.rb].ms, y: delta,
       oscOne: osc[i].barBeat === 1, rbOne: grid[j].barBeat === 1 });
   }
+  const shift = a === b && shifts.size === 1 ? [...shifts][0] : null;
+  return { status: 'ok', pairs, a, b, local, osc, shift, rawSlips } as const;
+}
+
+// A small corrected error alone can also occur with an unrelated constant-tempo track.
+// Reject phase slips on the original timeline, including the calibration segment.
+export function checkCandidateGrid(osc: BeatPoint[], grid: BeatPoint[]) {
+  const aligned = pairedBeats(osc, grid);
+  if (aligned.status !== 'ok') return { status: aligned.status, passed: false };
+  const { pairs, a, b, shift, rawSlips } = aligned;
+  const info = { ratio: a + ':' + b, pairs: pairs.length, barOffsetBeats: shift, rawSlips };
+  if (pairs.length < verificationPairs) return { ...info, status: 'too-short', passed: false };
+  const n = calibrationSize(pairs);
+  if (n < 4) return { ...info, status: 'too-short', passed: false };
+  const rolling = rollingTest(pairs, n);
+  const status = rawSlips || rolling.halfIntervalExceeded ? 'phase-slip'
+    : a === b && shift == null ? 'bar-conflict'
+    : rolling.p95Ms > verificationLimitMs ? 'timing-error' : 'consistent';
+  return { ...info, status, passed: status === 'consistent', rawP95Ms: absoluteStats(pairs.map(p => p.y))!.p95Ms,
+    correctedP95Ms: rolling.p95Ms, tested: rolling.count, correctedSlips: rolling.halfIntervalExceeded };
+}
+
+function calibrationSize(pairs: BeatPair[]) {
+  return Math.min(Math.floor(pairs.length / 2), pairs.filter(p => p.x < 60000).length);
+}
+
+export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
+  const aligned = pairedBeats(osc, grid);
+  if (aligned.status !== 'ok') return aligned;
+  const { pairs, a, b, local } = aligned;
+  osc = aligned.osc;
   const info = {
     ratio: a + ':' + b, pairs: pairs.length, firstOffsetMs: round(pairs[0].y),
     lastOffsetMs: round(pairs.at(-1)!.y), raw: absoluteStats(pairs.map(p => p.y)),
@@ -106,7 +151,7 @@ export function compareBeats(osc: BeatPoint[], grid: BeatPoint[]) {
     rbDownbeats: local.filter(p => p.barBeat === 1).length
   };
   // Reserve at least half the pairs for an out-of-sample test on short passages.
-  const n = Math.min(Math.floor(pairs.length / 2), pairs.filter(p => p.x < 60000).length);
+  const n = calibrationSize(pairs);
   if (n < 4) return { ...info, status: 'too-short' };
   const fit = pairs.slice(0, n);
   const x = fit.reduce((s, p) => s + p.x, 0) / n;

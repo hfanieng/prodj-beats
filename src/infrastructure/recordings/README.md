@@ -119,7 +119,9 @@ followed by zero BPM, zero duration and unload within 40 ms, a previously
 supported suggestion can retain the prior key as `supplement_song_key`.
 The raw key remains intact. Suggestions never feed the cache or recorder match
 status. Live OSC independently validates direct observations before allowing
-`strict` or `supplemented` tracks to supply PWV7 bands and energy. Stored
+`strict` or `supplemented` tracks to supply PWV7 bands and energy. A separate
+[beatgrid check](#extended-bpm-candidate-check) can temporarily authorize
+`grid-verified` tracks for the same purpose. Stored
 suggestions alone cannot enable lighting. Both offline reports reassess the recorded evidence
 against the current library. No grade is written back to the history.
 
@@ -262,6 +264,42 @@ excluded. Candidate `eligible` reflects the original metadata limits. Only
   identifying metadata. `unmatched` indicates no matching title and artist or
   no close duration. `stale` flags a stored association that no longer holds.
   These grades select no ID. JSON lists alternatives and individual issues.
+
+### Extended BPM candidate check
+
+The default offline playback comparison reports an optional `tempoCheck`
+in JSON. The metadata-only `--matches` mode skips this check. A pass sets
+`grade` and playback status to `grid-verified` and identifies the candidate in
+`selectedId` for this playback only. The original assessment remains in
+`metadataGrade`. No library phrases are assigned or approvals stored.
+Even unrelated tracks can have similar beatgrids.
+
+Only completed, unassigned direct OSC playbacks with an original conflict
+or incomplete metadata qualify. The full title, observed artist if present,
+album and original song key must agree. The library must supply an artist.
+Duration must agree within 1,000 ms. Another possible edition within 2,000 ms
+or with unknown duration blocks the check. For differences above 0.10 BPM,
+the comparison multiplies djay tempo by 1, 2 or 0.5 and allows an absolute
+difference of up to 0.15 BPM. It verifies song BPM and key in the recording
+before stop or unload. Changes during playback invalidate this evidence.
+
+At least one continuous passage must provide 32 aligned beat pairs. Short
+passages are never pooled. All evaluated passages must agree on the measured
+OSC to library beat stride, independently of the tempo multiplier. At 1:1
+the bar offset must also be stable. At 1:2 or 2:1 it remains unknown.
+The rolling prediction must have a 95th percentile absolute error of at most
+20 ms. A half-beat slip before or after correction rejects the candidate.
+
+Live OSC checks the same metadata directly from the deck. Cached tracks
+cannot qualify. Each deck needs its own continuous run of 32 aligned pairs.
+The live fit predicts each new pair from up to 16 previous pairs. The P95
+limit applies to the most recent 16 predictions and is checked on every
+new pair. A higher error suspends approval until the window passes again.
+A seek, pause, sample gap over 250 ms, unstable alignment, changed identity
+or unload discards previous evidence. The shorter timing calibration alone
+cannot enable a candidate. See `djayInput.decks[].beatgrid.verification`
+for progress and `matchGrade` for the effective grade. Only PWV7 bands and
+relative energy are enabled. Timing and section cues stay with djay.
 
 ### Automix transitions
 

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
-import { allowsOscAnalysis, identifyTrack, type OscIdentity } from '../../domain/osc-identification';
+import { allowsOscAnalysis, identifyTrack, tempoCandidate, type OscIdentity } from '../../domain/osc-identification';
 import { samplePeaks } from '../../domain/waveform';
 import { readBeatgrid } from './beatgrid';
 import { libraryOptions } from './osc-options';
@@ -37,9 +37,18 @@ export function openPlaybackLibrary(path: string) {
     function identifyOsc(identity: OscIdentity) {
       db.exec('BEGIN');
       try {
-        const match = identifyTrack(identity, libraryOptions(db, identity.title, identity.artist));
+        const rows = libraryOptions(db, identity.title, identity.artist);
+        const match = identifyTrack(identity, rows);
         const { grade, selectedId } = match;
-        if (!allowsOscAnalysis(grade) || selectedId == null) return { grade, spectrum: undefined };
+        if (!allowsOscAnalysis(grade) || selectedId == null) {
+          const candidate = (grade === 'review' || grade === 'incomplete') && tempoCandidate(identity, rows);
+          if (candidate && candidate.confirms(identity.base_bpm, identity.song_key ?? null)) {
+            const grid = readBeatgrid(db, candidate.id);
+            // Keep candidate assets separate from approved spectrum and resolveOsc.
+            if (grid) return { grade, spectrum: undefined, candidate: { grid, spectrum: spectrum(candidate.id) } };
+          }
+          return { grade, spectrum: undefined };
+        }
         const bands = spectrum(selectedId);
         // A missing or invalid grid must not suppress independent frequency data.
         try {

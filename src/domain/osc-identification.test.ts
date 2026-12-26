@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { identifyTrack, supplementMetadata, type LibraryOption, type RecordedTrack } from './osc-identification';
+import { tempoCandidate, identifyTrack, supplementMetadata, type LibraryOption, type RecordedTrack } from './osc-identification';
 
 const track: RecordedTrack = {
   title: 'Title', artist: 'Artist', album: 'Release', duration_ms: 100000, base_bpm: 120, song_key: 0,
@@ -113,4 +113,37 @@ test('recorded evidence cannot rebind, confirm itself or bypass the collision wi
   }
   // An unload can reset the raw key. Only the recorder's validated pre-reset key counts.
   assert.equal(identifyTrack({ ...recorded, song_key: 1 }, [complete]).grade, 'supplemented');
+});
+
+test('offline BPM extension preserves the normal limit and compares in library tempo units', () => {
+  const row = { ...complete, album: 'Release', bpm_x100: 12000 };
+  for (const [base_bpm, factor, delta] of [[120.15, 1, 0.15], [119.89, 1, -0.11],
+    [60.07, 2, 0.14], [239.7, 0.5, -0.15]]) {
+    const input = { ...track, base_bpm };
+    const c = tempoCandidate(input, [row]);
+    assert.ok(c);
+    assert.deepEqual([c.factor, c.normalizedDelta], [factor, delta]);
+    assert.ok(c.confirms(base_bpm, 0));
+    assert.ok(!c.confirms(base_bpm, 1));
+    assert.ok(!c.confirms(base_bpm, null));
+    assert.ok(!c.confirms(base_bpm + 1, 0));
+    assert.equal(identifyTrack(input, [row]).selectedId, null);
+  }
+  for (const base_bpm of [120.1, 120.16, 59.92, 240.31, null, 0]) {
+    assert.equal(tempoCandidate({ ...track, base_bpm }, [row]), undefined);
+  }
+});
+
+test('album, origin, duration and nearby editions veto an extended candidate before grid scoring', () => {
+  const row = { ...complete, album: 'Release', bpm_x100: 12011 };
+  const input = { ...track, artist: null, match_status: 'incomplete' };
+  assert.ok(tempoCandidate(input, [row]));
+  for (const change of [{ album: null }, { album: 'Other' }, { origin: 'cache' }, { duration_ms: 100001 },
+    { album_source: 'library' as const }, { artist_source: 'cache' as const }, { match_status: 'ambiguous' },
+    { library_track_id: 1 }, { artist: 'Other' }]) {
+    assert.equal(tempoCandidate({ ...input, ...change }, [row]), undefined);
+  }
+  for (const duration_ms of [null, 102000]) {
+    assert.equal(tempoCandidate(input, [row, { ...row, artist: 'Other', id: 2, duration_ms }]), undefined);
+  }
 });

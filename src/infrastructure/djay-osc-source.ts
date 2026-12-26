@@ -2,7 +2,7 @@ import { LiveBeatgrid } from '../domain/live-beatgrid';
 import type { BeatPoint } from '../domain/osc-comparison';
 import { djayKeyLabel } from '../domain/djay-key';
 import { spectrumWindow, type Spectrum } from '../domain/frequency';
-import { allowsOscAnalysis, type OscIdentity, type OscMatchGrade } from '../domain/osc-identification';
+import { allowsOscAnalysis, type OscIdentity, type MetadataGrade } from '../domain/osc-identification';
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { DjayMix, BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
 import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
@@ -12,6 +12,7 @@ export interface DjayOscMessage { address: string; args: readonly unknown[] }
 type Event = BeatEvent | DeviceEvent | MasterEvent | PositionEvent | TrackEvent;
 type Sample = { bar: number; beat: number; seconds: number; ms: number; phase?: number; mix?: DjayMix };
 type Downbeat = { sample: Sample; section: string | null; next: string | null; peak?: number; cueOffset?: number; timer: ReturnType<typeof setTimeout> };
+type GridCandidate = { grid: BeatPoint[]; spectrum?: Spectrum };
 interface Deck {
   id?: number;
   loading?: boolean;
@@ -20,7 +21,8 @@ interface Deck {
   spectrum?: Spectrum;
   beatgrid?: LiveBeatgrid;
   identityKey?: string;
-  matchGrade?: OscMatchGrade;
+  matchGrade?: MetadataGrade;
+  candidate?: GridCandidate;
   originalKey?: number | null;
   tempo?: number | null;
   key?: number | null;
@@ -71,7 +73,7 @@ export class DjayOscEventSource implements EventSource {
   private autoLeader: number | null = null;
 
   constructor(private manualLeader: number | null,
-    private readonly identifyOsc?: (identity: OscIdentity) => { grade: OscMatchGrade; spectrum?: Spectrum; grid?: BeatPoint[] } | undefined) {}
+    private readonly identifyOsc?: (identity: OscIdentity) => { grade: MetadataGrade; spectrum?: Spectrum; grid?: BeatPoint[]; candidate?: GridCandidate } | undefined) {}
 
   get leader() { return this.manualLeader ?? this.autoLeader; }
   get leaderOverride() { return this.manualLeader; }
@@ -232,10 +234,13 @@ export class DjayOscEventSource implements EventSource {
       const transport = this.hasTransport(player, now) ? deck : undefined;
       const position = transport?.last;
       const freshPosition = position && now - position.ms < signalTimeoutMs ? position : undefined;
+      const beatgrid = transport?.beatgrid?.snapshot(now);
+      const matchGrade = transport?.candidate && beatgrid?.verification?.passed
+        ? 'grid-verified' as const : transport?.matchGrade;
       return { bar: freshPosition?.bar ?? null, beat: freshPosition?.beat ?? null, section: transport?.section ?? null,
         nextSection: transport?.next ?? null, lineFader: this.lineFaders.get(player)?.value ?? null,
-        ...(transport?.beatgrid ? { beatgrid: transport.beatgrid.snapshot(now) } : {}),
-        ...(transport?.matchGrade ? { matchGrade: transport.matchGrade } : {}),
+        ...(beatgrid ? { beatgrid } : {}),
+        ...(matchGrade ? { matchGrade } : {}),
         ...(transport?.observedSections ? { observedSections: transport.observedSections.map(section => ({ ...section })) } : {}) };
     });
     return {
@@ -260,6 +265,13 @@ export class DjayOscEventSource implements EventSource {
       return;
     }
     for (const [player, deck] of this.decks) {
+      if (deck.candidate && deck.last && now - deck.last.ms > 250 && now - deck.last.ms < signalTimeoutMs) {
+        deck.beatgrid?.reset();
+        if (deck.spectrum) {
+          deck.spectrum = undefined;
+          this.position(player, deck, now, deck.positionSeconds);
+        }
+      }
       if (!deck.last || now - deck.last.ms < signalTimeoutMs) continue;
       this.clearTrack(player, deck, now);
       this.decks.delete(player);
@@ -292,6 +304,7 @@ export class DjayOscEventSource implements EventSource {
     if (deck.identityKey === key) return;
     deck.identityKey = key;
     deck.matchGrade = undefined;
+    deck.candidate = undefined;
     deck.spectrum = undefined;
     deck.beatgrid = undefined;
     if (identity) {
@@ -301,6 +314,9 @@ export class DjayOscEventSource implements EventSource {
         if (match && allowsOscAnalysis(match.grade)) {
           deck.spectrum = match.spectrum;
           if (match.grid?.length) deck.beatgrid = new LiveBeatgrid(match.grid);
+        } else if (match?.candidate && (match.grade === 'review' || match.grade === 'incomplete')) {
+          deck.candidate = match.candidate;
+          deck.beatgrid = new LiveBeatgrid(match.candidate.grid, true);
         }
       } catch { /* Missing library data must not interrupt OSC reception. */ }
     }
@@ -425,6 +441,9 @@ export class DjayOscEventSource implements EventSource {
     if (deck.beatgrid) {
       if (deck.playing !== true || seek || loaded === 1) deck.beatgrid.reset();
       if (sample && deck.playing === true) deck.beatgrid.observe(sample);
+      if (deck.candidate) {
+        deck.spectrum = deck.beatgrid.snapshot(ms).verification?.passed ? deck.candidate.spectrum : undefined;
+      }
     }
     if (sample) deck.last = sample;
     if (newTrack || deck.spectrum !== previousSpectrum || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||

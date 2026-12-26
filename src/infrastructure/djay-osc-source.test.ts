@@ -524,3 +524,45 @@ test('live grids stay independent through metadata corrections, pause and unload
   send(source, 2, 4550, { 'song/loaded': 0 });
   assert.equal(grids()[1], undefined);
 });
+
+test('grid verification gates PWV7 per deck and clears energy on stale samples, pause or metadata change', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const candidate = {
+    grid: Array.from({ length: 160 }, (_, i) => ({ ms: i * 500, barBeat: i % 4 + 1 })),
+    spectrum: { sampleMs: 50 as const, levels: Array(1600).fill(0xff0000) }
+  };
+  const source = new DjayOscEventSource(null, identity => identity.song_key === 0
+    ? { grade: 'review', candidate } : { grade: 'incomplete' });
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  for (const deck of [1, 2]) send(source, deck, 0, {
+    'song/loaded': 1, 'song/title': 'Test', 'song/duration': 80, 'song/album': 'Album',
+    'song/key': 0, 'song/bpm': 60, 'playback/playing': 1
+  });
+  function play(start: number, end: number) {
+    for (let i = start; i <= end; i++) for (const deck of [1, 2]) {
+      beat(source, deck, i * 100, Math.floor(i / 20) + 1, Math.floor(i / 5) % 4 + 1, i / 10);
+    }
+  }
+  const grades = (now: number) => source.lightingInput(now).decks!.slice(0, 2).map(d => d.matchGrade);
+  const energy = (player: number, now: number) =>
+    musicalEnergy(session.snapshot().music.decks.find(d => d.player === player)!, now).energy;
+  play(0, 159);
+  assert.deepEqual(grades(15900), ['review', 'review']);
+  assert.equal(energy(1, 15900), null);
+  play(160, 161);
+  assert.deepEqual(grades(16100), ['grid-verified', 'grid-verified']);
+  assert.equal(energy(1, 16100), Math.sqrt(1 / 3));
+  assert.equal(energy(2, 16100), Math.sqrt(1 / 3));
+  send(source, 1, 16110, { 'song/key': 1 });
+  assert.equal(energy(1, 16110), null);
+  assert.deepEqual(grades(16110), ['incomplete', 'grid-verified']);
+  source.expire(16351);
+  assert.deepEqual(grades(16351), ['incomplete', 'review']);
+  assert.equal(energy(2, 16351), null);
+  play(164, 330);
+  assert.deepEqual(grades(33000), ['incomplete', 'grid-verified']);
+  send(source, 2, 33010, { 'playback/playing': 0 });
+  assert.equal(energy(2, 33010), null);
+  assert.deepEqual(grades(33010), ['incomplete', 'review']);
+});

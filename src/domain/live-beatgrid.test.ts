@@ -80,3 +80,21 @@ test('rolling correction follows a drift reversal without changing the paired ba
   assert.equal(result.barOffsetBeats, 3);
   assert.equal(result.correctedPositionMs, 22500);
 });
+
+test('identity requires 32 fixed pairs for each ratio and revokes on prediction error or seek', () => {
+  for (const period of [250, 500, 1000]) {
+    const live = new LiveBeatgrid(grid(period), true);
+    const end = period === 1000 ? 640 : 320;
+    assert.equal(play(live, 0, end - 10).verification?.passed, false);
+    assert.deepEqual(play(live, end - 9, end).verification, { pairs: 32, passed: true, p95Ms: 0 });
+    assert.equal(play(live, end + 1, end + 1, -1000).verification, undefined);
+  }
+  const live = new LiveBeatgrid(grid(), true);
+  assert.equal(play(live, 0, 329).verification?.passed, true);
+  assert.equal(play(live, 330, 330, 25).verification?.passed, false);
+  const shifted = grid();
+  shifted[33].barBeat = 4;
+  const unstable = new LiveBeatgrid(shifted, true);
+  assert.equal(play(unstable, 0, 329).verification?.passed, true);
+  assert.equal(play(unstable, 330, 330).status, 'unstable');
+});

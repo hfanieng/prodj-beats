@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { compareBeats, compareSections } from '../domain/osc-comparison';
+import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
 import { compareHistory, inspectMatches } from './osc-comparison';
 import { openHistory } from '../../scripts/djay-osc-history.mjs';
 import { PassageReader } from './osc-passages';
@@ -188,4 +188,74 @@ test('recorder evidence is rechecked for both reports without exposing library f
     db.exec("DELETE FROM v_library_tracks WHERE id=2; UPDATE v_library_tracks SET album='different'");
     assert.equal(inspectMatches(dir)[0].grade, 'stale');
   } finally { await history.close(3, 3); db.close(); }
+});
+
+test('candidate grids require continuous evidence and reject phase slips, unstable bars and jitter', () => {
+  const grid = beats(500);
+  assert.equal(checkCandidateGrid(beats(500, 31), grid).passed, false);
+  assert.equal(checkCandidateGrid(beats(500, 32), grid).passed, true);
+  for (const period of [250, 1000]) {
+    const check = checkCandidateGrid(beats(period, 80), grid);
+    assert.ok(check.passed && 'ratio' in check);
+    assert.equal(check.barOffsetBeats, null);
+  }
+  const drift = beats(501, 350);
+  assert.equal(checkCandidateGrid(drift, grid).status, 'phase-slip');
+  const shifted = beats(500, 64);
+  shifted[20].barBeat = 2;
+  assert.equal(checkCandidateGrid(shifted, grid).status, 'bar-conflict');
+  const noisy = beats(500, 80).map((b, i) => ({ ...b, ms: b.ms + (i % 5 === 0 ? 50 : 0) }));
+  assert.equal(checkCandidateGrid(noisy, grid).status, 'timing-error');
+});
+
+test('extended tempo report checks recorded song fields before stop and verifies only this playback', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'osc-tempo-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = new DatabaseSync(join(dir, 'library.sqlite'));
+  const grid = Buffer.alloc(80 * 8);
+  beats(500, 80).forEach(({ ms, barBeat }, i) => {
+    grid.writeUInt16BE(barBeat, i * 8);
+    grid.writeUInt16BE(12000, i * 8 + 2);
+    grid.writeUInt32BE(ms, i * 8 + 4);
+  });
+  db.exec(`CREATE TABLE v_library_tracks(id,artist,title,album,duration_ms,bpm_x100,musical_key);
+    INSERT INTO v_library_tracks VALUES (1,'private','title','album',40000,12000,'C');
+    CREATE TABLE beatgrids(track_id,encoding,beat_count,data)`);
+  db.prepare("INSERT INTO beatgrids VALUES(1,'PQTZ-BE-8',80,?)").run(grid);
+  db.close();
+  const history = openHistory(dir);
+  const path = join(dir, 'djay-osc.ndjson');
+  let log = '';
+  function append(ms: number, fields: Record<string, number>) {
+    const offset = Buffer.byteLength(log);
+    const messages = Object.entries(fields).map(([field, value]) => ({
+      address: '/djay/turntable2/' + field, args: [value]
+    }));
+    log += JSON.stringify({ sender: 'private', receivedAt: new Date(ms).toISOString(), elapsedMs: ms, messages }) + '\n';
+    return offset;
+  }
+  const first = append(0, { 'song/key': 0, 'song/bpm': 60 });
+  history.observe(2, { 'song/title': 'title', 'song/album': 'album', 'song/duration': 40,
+    'song/key': 0, 'song/bpm': 60 }, undefined, 'private', 0, 0, first);
+  const start = append(1, { 'playback/playing': 1 });
+  history.observe(2, { playing: 1 }, undefined, 'private', 1, 1, start);
+  for (let ms = 100; ms <= 20000; ms += 100) {
+    append(ms, { 'playback/time': ms / 1000, 'playback/bar': Math.floor(ms / 2000) + 1,
+      'playback/beat': Math.floor(ms / 500) % 4 + 1, 'playback/key': 1 });
+  }
+  const end = append(20100, { 'playback/playing': 0 });
+  history.observe(2, { playing: 0 }, undefined, 'private', 20100, 20100, end);
+  history.observe(2, { 'song/key': 1 }, undefined, 'private', 20101, 20101, end + 1);
+  await history.close(20200, end + 2);
+  writeFileSync(path, log);
+  const [r] = await compareHistory(dir);
+  assert.deepEqual([r.status, r.grade, r.selectedId], ['grid-verified', 'grid-verified', 1]);
+  assert.equal(r.tempoCheck?.factor, 2);
+  assert.equal(r.tempoCheck?.passed, true);
+  assert.equal(JSON.stringify(r).includes('private'), false);
+  writeFileSync(path, log.replace('"args":[0]', '"args":[1]'));
+  const [failed] = await compareHistory(dir);
+  assert.equal(failed.tempoCheck?.reason, 'song-evidence');
+  assert.equal(failed.selectedId, null);
+  assert.equal(failed.grade, 'incomplete');
 });
