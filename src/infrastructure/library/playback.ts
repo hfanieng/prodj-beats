@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
-import { identifyTrack, type OscIdentity } from '../../domain/osc-identification';
+import { allowsOscSpectrum, identifyTrack, type OscIdentity } from '../../domain/osc-identification';
 import { samplePeaks } from '../../domain/waveform';
 import { libraryOptions } from './osc-options';
 
@@ -37,7 +37,7 @@ export function openPlaybackLibrary(path: string) {
       db.exec('BEGIN');
       try {
         const match = identifyTrack(identity, libraryOptions(db, identity.title, identity.artist));
-        return { grade: match.grade, spectrum: match.grade === 'strict' && match.selectedId != null
+        return { grade: match.grade, spectrum: allowsOscSpectrum(match.grade) && match.selectedId != null
           ? spectrum(match.selectedId) : undefined };
       } finally { db.exec('ROLLBACK'); }
     }

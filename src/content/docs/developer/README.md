@@ -401,7 +401,9 @@ The recorder, offline comparison and live adapter share the full-title query
 and metadata checks. Live identification uses direct deck observations without
 reading the history. The optional `djayInput.decks[].matchGrade` in
 `/api/lighting-output` exposes the grade only. Changes to original metadata
-trigger reassessment. Only `strict` can supply a live spectrum. See the
+trigger reassessment. Only `strict` and `supplemented` with a unique library ID
+can supply a live spectrum. Each deck drops its window when the match is lost.
+Beat timing and section cues still come from djay. See the
 [offline grades](../../../infrastructure/recordings/README.md#offline-track-identification).
 
 ### Frequency and energy

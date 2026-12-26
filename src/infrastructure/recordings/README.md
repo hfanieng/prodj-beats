@@ -117,8 +117,10 @@ Only nonempty fields shared by all nearby versions are used. The view exposes
 single candidate. Late OSC values take precedence. If a changed song key is
 followed by zero BPM, zero duration and unload within 40 ms, a previously
 supported suggestion can retain the prior key as `supplement_song_key`.
-The raw key remains intact. Suggestions never feed the cache, recorder match
-status or live lighting. Both offline reports reassess the recorded evidence
+The raw key remains intact. Suggestions never feed the cache or recorder match
+status. Live OSC independently validates direct observations before allowing
+`strict` or `supplemented` tracks to supply PWV7 bands and energy. Stored
+suggestions alone cannot enable lighting. Both offline reports reassess the recorded evidence
 against the current library. No grade is written back to the history.
 
 The recorder saves metadata changes as they arrive. Keep the NDJSON for

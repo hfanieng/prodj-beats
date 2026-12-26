@@ -7,6 +7,8 @@ import { ProDjLinkSession } from '../application/session';
 import { EventParser } from '../domain/events';
 import { djayKeyLabel } from '../domain/djay-key';
 import { playbackTime } from '../domain/playback-time';
+import { musicalEnergy } from '../domain/lighting-music';
+import { playingBands } from '../domain/frequency';
 import { lightingFrame } from '../domain/lighting';
 import { encodeMonitorUniverse } from '../domain/lighting-patch';
 import { liveInputConfig } from '../domain/live-input';
@@ -370,7 +372,7 @@ test('Deck 1 preview and Art-Net share the section, finished-beat peak and finit
   await monitor.close();
 });
 
-test('only direct complete OSC metadata resolves a bounded position window and corrections clear it', t => {
+test('complete OSC metadata resolves a bounded position window and corrections clear it', t => {
   let calls = 0;
   const source = new DjayOscEventSource(1, identity => {
     calls++;
@@ -436,7 +438,7 @@ test('OSC uses playback key before song key, falls back on invalid codes and rep
   assert.deepEqual(downbeat(4), phrasePalette('chorus')[0]);
 });
 
-test('supplemented is a per-deck diagnostic only and follows original key corrections', t => {
+test('supplemented supplies per-deck bands and energy until an original key correction or unload', t => {
   const source = new DjayOscEventSource(null, identity => ({
     grade: identity.song_key === 0 ? 'supplemented' : 'incomplete',
     spectrum: { sampleMs: 50, levels: Array(500).fill(0xff0000) }
@@ -449,12 +451,42 @@ test('supplemented is a per-deck diagnostic only and follows original key correc
   send(source, 1, 100, { ...fields, 'song/key': 0 });
   send(source, 2, 100, fields);
   assert.deepEqual(grades(), ['supplemented', 'incomplete']);
-  assert.equal(session.snapshot().decks[0]?.spectrumWindow, undefined);
+  const music = (player: number) => session.snapshot().music.decks.find(d => d.player === player)!;
+  assert.deepEqual(playingBands(music(1).spectrum, 100), { bass: 1, mid: 0, high: 0 });
+  assert.equal(musicalEnergy(music(1), 100).energy, Math.sqrt(1 / 3));
+  assert.equal(musicalEnergy(music(2), 100).energy, null);
   send(source, 1, 110, { 'playback/key': 1, 'playback/bpm': 123 });
   assert.equal(grades()[0], 'supplemented');
+  assert.equal(music(1).spectrum?.startMs, 1000);
   send(source, 1, 120, { 'song/key': 1 });
   send(source, 2, 120, { 'song/key': 0 });
   assert.deepEqual(grades(), ['incomplete', 'supplemented']);
+  assert.equal(music(1).spectrum, undefined);
+  assert.equal(musicalEnergy(music(1), 120).energy, null);
+  assert.equal(musicalEnergy(music(2), 120).energy, Math.sqrt(1 / 3));
   send(source, 2, 130, { 'song/loaded': 0 });
   assert.equal(grades()[1], undefined);
+  assert.equal(music(2).spectrum, undefined);
+});
+
+test('supplemented lighting follows the current position and drops the spectrum on replacement', t => {
+  const source = new DjayOscEventSource(1, identity => ({
+    grade: identity.title === 'Title' ? 'supplemented' : 'ambiguous',
+    spectrum: { sampleMs: 50, levels: Array(500).fill(0xff0000) }
+  }));
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  send(source, 1, 100, { 'song/loaded': 1, 'song/title': 'Title', 'song/duration': 25,
+    'song/key': 0, 'song/bpm': 120, 'playback/bpm': 120, 'playback/playing': 1 });
+  assert.equal(session.snapshot().decks[0]?.spectrumWindow, undefined);
+  beat(source, 1, 110, 1, 1, 0);
+  beat(source, 1, 610, 1, 2, 0.5);
+  const scene = session.snapshot().lighting;
+  assert.equal(scene.spectrum?.startMs, 500);
+  const frame = lightingFrame(scene, 750);
+  const neutral = lightingFrame({ ...scene, spectrum: undefined }, 750);
+  assert.ok(frame.spots.some((spot, i) => spot.intensity < neutral.spots[i].intensity));
+  send(source, 1, 800, { 'song/title': 'Other' });
+  assert.equal(session.snapshot().lighting.spectrum, undefined);
+  assert.equal(session.snapshot().decks[0]?.spectrumWindow, undefined);
 });

@@ -1,6 +1,6 @@
 import { djayKeyLabel } from '../domain/djay-key';
 import { spectrumWindow, type Spectrum } from '../domain/frequency';
-import type { OscIdentity, OscMatchGrade } from '../domain/osc-identification';
+import { allowsOscSpectrum, type OscIdentity, type OscMatchGrade } from '../domain/osc-identification';
 import type { EventObserver, EventSource, SourceStatus } from '../application/event-source';
 import type { DjayMix, BeatEvent, DeviceEvent, MasterEvent, PositionEvent, TrackEvent } from '../domain/events';
 import type { DjayLightingInput, ObservedSongSection } from '../domain/lighting-output-status';
@@ -293,7 +293,7 @@ export class DjayOscEventSource implements EventSource {
       try {
         const match = this.identifyOsc(identity);
         deck.matchGrade = match?.grade;
-        if (match?.grade === 'strict') deck.spectrum = match.spectrum;
+        if (match && allowsOscSpectrum(match.grade)) deck.spectrum = match.spectrum;
       } catch { /* Missing library data must not interrupt OSC reception. */ }
     }
   }

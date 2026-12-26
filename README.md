@@ -667,7 +667,9 @@ für neue Aufzeichnungen aus der lokalen Bibliothek und zeigt die Herkunft
 je Feld. Die Live-Diagnose und `npm run osc:compare -- --matches` kennzeichnen
 eindeutig bestätigte Ergänzungen als `supplemented`. Dafür müssen unter anderem
 Originaltonart, Dauer und Originaltempo zum selben Eintrag passen.
-Diese Stufe beeinflusst die Live-Lichtsteuerung nicht.
+Bei `strict` und `supplemented` nutzt das Lighting die drei Frequenzbänder
+und ihre relative Energie aus der PWV7-Analyse an der aktuellen OSC-Position.
+Fehlen Analyse oder Position, bleibt die Frequenzanpassung neutral.
 Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
 und versucht automatisch erneut zu schreiben. Details stehen
 bei den [OSC-Aufzeichnungen](src/infrastructure/recordings/README.md#djay-pro-osc).
@@ -1316,7 +1318,9 @@ For new recordings, `v_track_metadata` supplements missing artist and album
 fields from the local library and reports the source of each field. Live
 diagnostics and `npm run osc:compare -- --matches` label verified unique
 matches as `supplemented`. The original key, duration and original tempo
-must agree with the same entry. This grade does not affect live lighting.
+must agree with the same entry. For `strict` and `supplemented` matches,
+lighting uses the three PWV7 frequency bands and their relative energy at the
+current OSC position. Missing data or position leaves frequency gain neutral.
 During SQLite locks the recorder buffers up to 8,192 deck updates and retries
 automatically.
 See [OSC recordings](src/infrastructure/recordings/README.md#djay-pro-osc).

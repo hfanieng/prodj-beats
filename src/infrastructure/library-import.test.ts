@@ -429,8 +429,9 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   const osc = { title: identity.title, artist: identity.artist, album: 'Album', duration_ms: identity.durationMs, base_bpm: 125.5 };
   assert.deepEqual(playback.resolveOsc(osc), assets?.library.spectrum);
   const missing = { ...osc, artist: null, album: null, song_key: 1 };
-  assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: undefined });
-  assert.equal(playback.identifyOsc({ ...missing, song_key: 0 }).grade, 'incomplete');
+  assert.deepEqual(playback.identifyOsc(missing), { grade: 'supplemented', spectrum: assets?.library.spectrum });
+  assert.deepEqual(playback.identifyOsc({ ...missing, song_key: 0 }), { grade: 'incomplete', spectrum: undefined });
+  assert.equal(playback.resolveOsc({ ...missing, song_key: null }), undefined);
   assert.equal(playback.resolveOsc({ ...osc, album: 'Other' }), undefined);
   assert.equal(playback.resolveOsc({ ...osc, base_bpm: 126 }), undefined);
   assert.equal(playback.resolve({ ...identity, durationMs: identity.durationMs + 1 }), null);
@@ -458,6 +459,7 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
       mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
   assert.equal(playback.resolve(identity), null);
   assert.equal(playback.resolveOsc(osc), undefined);
+  assert.deepEqual(playback.identifyOsc(missing), { grade: 'ambiguous', spectrum: undefined });
   library.exec(`DELETE FROM song_structures WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
     DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
     UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'`);
