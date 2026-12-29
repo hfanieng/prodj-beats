@@ -4,7 +4,7 @@ import { phrasePalette, phraseColors, lightingBankStyle, fadeSpotColor, switches
 import { musicalEnergy, type MusicalDeck, type MusicalMix } from './lighting-music';
 import type { DjayMix, ProDjLinkEvent } from './events';
 
-import { BACKTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
+import { BACKTRUSS_SPOT_IDS, FRONTTRUSS_SPOT_IDS, type LightOutput, type RGBW } from './light-output';
 export interface ParSpot extends LightOutput {
   id: string;
   side: 'left' | 'right' | 'back';
@@ -386,8 +386,8 @@ export class LightingPreview {
       ? 3 - ((bar % 2) * 2 + (this.beat === 3 ? 1 : 0)) : null;
     const synced = player !== null && this.beat !== null;
     const step = Math.max(0, this.effectStep);
-    const front: ParSpot[] = (['left', 'right'] as const).flatMap(side => Array.from({ length: 4 }, (_, index) => ({
-      id: `${side === 'left' ? 'L' : 'R'}${index + 1}`, side,
+    const front: ParSpot[] = (['left', 'right'] as const).flatMap(side => FRONTTRUSS_SPOT_IDS[side].map((id, index) => ({
+      id, side,
       color: this.colors[(side === 'left' ? 0 : 4) + index]!,
       intensity: synced ? frontIntensity(this.pattern, this.activePhrase, side, index, step) : 0
     })));

@@ -73,6 +73,9 @@ unbeteiligten Leuchten auf unerwartete Reaktionen prüfen.
 | Alle zwölf | L1–L4 und R1–R4 rot | B1–B4 warmweiß | offen |
 | Nullwerte und separater Blackout | dunkel | dunkel | offen |
 
+Das [Standard-Rig](../../../src/domain/rig.ts) ordnet den zwölf Lichtpositionen
+das vorhandene RGBW-Profil mit acht Kanälen und ihre DMX-Startadressen zu.
+Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 
