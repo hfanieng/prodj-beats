@@ -1,19 +1,21 @@
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { z } from 'zod';
 import { dmxControlSchema, type DmxCommand } from '../domain/dmx-control';
-import { MONITOR_PATCH } from '../domain/lighting-patch';
+import { maxRigFixtures, rigFixtureNameLimit } from '../domain/rig-patch-draft';
 import { RIG_POSITIONS } from '../domain/rig';
 
 const value16 = z.number().int().min(0).max(65535);
-const patchEntry = z.object({ id: z.enum(RIG_POSITIONS), startAddress: z.number().int().min(1).max(505) });
+const patchEntry = z.object({ id: z.string().min(1).max(rigFixtureNameLimit), startAddress: z.number().int().min(1).max(505) });
 const sentFrame = z.array(patchEntry.extend({ values: z.tuple([value16, value16, value16, value16]) }))
-  .max(MONITOR_PATCH.length).nullable();
+  .max(maxRigFixtures).nullable();
 const statusSchema = z.object({
   transport: z.enum(['art-net', 'usb']).default('art-net'),
   device: z.string(), address: z.string().nullable(), universe: z.number().int().min(0).max(32767),
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
-  lastFrame: sentFrame, patch: z.array(patchEntry).max(MONITOR_PATCH.length).optional(), frameStale: z.boolean().optional(),
+  lastFrame: sentFrame,
+  patch: z.array(patchEntry.extend({ sourceId: z.enum(RIG_POSITIONS).optional() })).max(maxRigFixtures).optional(),
+  frameStale: z.boolean().optional(),
   dmx: z.object({ control: dmxControlSchema, loopback: z.object({ lastFrame: sentFrame, failed: z.boolean() }) }).optional(),
   djayInput: z.object({
     deckLevelsDb: z.array(z.number().nullable()).length(4),

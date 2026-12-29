@@ -106,6 +106,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const live = import.meta.env.DEV && selection !== 'replay';
   const output = useOutputPreview(import.meta.env.DEV);
   const patch = output.patch ?? MONITOR_PATCH;
+  const customPositions = patch.filter(fixture => fixture.sourceId);
   const local = !live || output.source === 'local';
   const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
   const rendered = local && lighting ? lightingFrame(lighting, now) : undefined;
@@ -124,7 +125,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
               <h4>{side}</h4>
               <div class="lighting-spots">
-                {patch.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
+                {patch.filter(fixture => !fixture.sourceId && fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
                   <LightingSpot key={id} id={id} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
                 ))}
               </div>
@@ -135,11 +136,20 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       <section class="lighting-backtruss" aria-labelledby="lighting-backtruss-heading">
         <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
         <div class="lighting-spots">
-          {patch.filter(fixture => fixture.id.startsWith('B')).map(({ id, startAddress }) => (
+          {patch.filter(fixture => !fixture.sourceId && fixture.id.startsWith('B')).map(({ id, startAddress }) => (
             <LightingSpot key={id} id={id} showId={false} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
           ))}
         </div>
       </section>
+      {customPositions.length > 0 && <section aria-labelledby="lighting-custom-heading">
+        <h3 id="lighting-custom-heading" class="lighting-truss-heading">Weitere Positionen</h3>
+        <div class="lighting-spots">
+          {customPositions.map(({ id, sourceId, startAddress }) => (
+            <LightingSpot key={id} id={id} startAddress={startAddress}
+              values={valuesById.get(local ? sourceId ?? id : id) ?? darkSpot} />
+          ))}
+        </div>
+      </section>}
       {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
     </section>
   );

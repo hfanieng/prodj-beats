@@ -12,9 +12,9 @@ import { handleJsonCommand } from './dmx-control-api';
 type StoredState = RigPatchState & { catalog: readonly CatalogFixture[] };
 type Patch = RigPatchState['saved'];
 
-function legacyFixtureId(positionId: typeof RIG_POSITIONS[number]) {
+function legacyFixtureId(positionId: string) {
   // Existing patches identified fixtures by position. Keep the migration repeatable until the first write.
-  const key = String(RIG_POSITIONS.indexOf(positionId) + 1).padStart(12, '0');
+  const key = String(RIG_POSITIONS.findIndex(id => id === positionId) + 1).padStart(12, '0');
   return `00000000-0000-4000-8000-${key}`;
 }
 
@@ -54,10 +54,16 @@ export class RigPatchStore {
   }
 
   outputPatch(): LightingPatch {
-    return RIG_POSITIONS.flatMap(id => {
-      const fixture = this.state.active.fixtures.find(row => row.positionId === id);
+    const { trusses, fixtures } = this.state.active;
+    const standard: LightingPatch = RIG_POSITIONS.flatMap(id => {
+      const fixture = fixtures.find(row => row.positionId === id);
       return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
     });
+    const custom = trusses.flatMap(truss => (truss.positions ?? []).flatMap(({ id, sourceId }) => {
+      const fixture = fixtures.find(row => row.trussId === truss.id && row.positionId === id);
+      return fixture ? [{ id, sourceId, startAddress: Number(fixture.startAddress) }] : [];
+    }));
+    return [...standard, ...custom];
   }
 
   private sendJson(response: ServerResponse, payload: object) {

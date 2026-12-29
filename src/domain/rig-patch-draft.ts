@@ -12,8 +12,10 @@ export interface RigPatchFields {
 
 const channelCount = APE_LABS_RGBW_16.channelCount;
 export const rigFixtureNameLimit = 80;
+export const maxRigFixtures = 512 / channelCount;
 
-export interface RigTrussFields { id: string; name: string }
+export interface RigPositionFields { id: string; sourceId: typeof RIG_POSITIONS[number] }
+export interface RigTrussFields { id: string; name: string; positions?: RigPositionFields[] }
 export interface AssignedRigPatchFields extends RigPatchFields { trussId: string }
 
 export const defaultRigPatchFields = (): RigPatchState['saved'] => ({
@@ -23,23 +25,29 @@ export const defaultRigPatchFields = (): RigPatchState['saved'] => ({
   }))
 });
 
+const positionId = z.string().trim().min(1).max(rigFixtureNameLimit);
+const customPosition = z.object({ id: positionId, sourceId: z.enum(RIG_POSITIONS) });
 const fixtureFields = z.object({
   name: z.string().trim().min(1).max(rigFixtureNameLimit).optional(), fixtureId: fixtureIdSchema.optional(),
-  positionId: z.enum(RIG_POSITIONS),
+  positionId,
   startAddress: z.string().trim().transform(value => /^\d+$/.test(value) ? String(Number(value)) : value)
 });
 const trussId = z.string().min(1).max(80);
 const patchSchema = z.object({
-  trusses: z.array(z.object({ id: trussId, name: z.string().trim().min(1).max(rigFixtureNameLimit) })),
-  fixtures: z.array(fixtureFields.extend({ trussId })).max(RIG_POSITIONS.length)
+  trusses: z.array(z.object({ id: trussId, name: z.string().trim().min(1).max(rigFixtureNameLimit),
+    positions: z.array(customPosition).optional() })),
+  fixtures: z.array(fixtureFields.extend({ trussId })).max(maxRigFixtures)
 }).refine(({ trusses, fixtures }) => {
   const errors = validateRigDraft(trusses, fixtures);
-  return new Set(trusses.map(truss => truss.id)).size === trusses.length
+  const positions = [...RIG_POSITIONS, ...trusses.flatMap(truss => truss.positions?.map(position => position.id) ?? [])];
+  return new Set(positions.map(id => id.toLowerCase())).size === positions.length
+    && new Set(trusses.map(truss => truss.id)).size === trusses.length
     && errors.trusses.every(error => !error) && errors.fixtures.every(error => !Object.keys(error).length);
 });
 
 // Old files stored the fixtures directly under saved/active, without physical groups.
-const legacyPatch = z.array(fixtureFields).max(RIG_POSITIONS.length).transform((fixtures): z.input<typeof patchSchema> => ({
+const legacyPatch = z.array(fixtureFields.extend({ positionId: z.enum(RIG_POSITIONS) })).max(RIG_POSITIONS.length)
+  .transform((fixtures): z.input<typeof patchSchema> => ({
   trusses: DEFAULT_RIG.trusses.map(truss => ({ ...truss })),
   fixtures: fixtures.map(fixture => ({ ...fixture, trussId: defaultTrussId(fixture.positionId) }))
 })).pipe(patchSchema);
@@ -49,9 +57,13 @@ export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']
 export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch, catalog: fixtureCatalogSchema.optional() });
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
 
+export function rigPositionIds(truss?: RigTrussFields): string[] {
+  return [...RIG_POSITIONS, ...(truss?.positions?.map(position => position.id) ?? [])];
+}
+
 export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: readonly AssignedRigPatchFields[]) {
   const names = trusses.map(truss => truss.name.trim().toLowerCase());
-  const fixtureErrors = validateRigPatch(fixtures);
+  const fixtureErrors = validateRigPatch(fixtures, trusses);
   return {
     trusses: names.map((name, index) => {
       if (!name) return 'Gib der Traverse einen Namen.';
@@ -65,16 +77,18 @@ export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: r
   };
 }
 
-export function validateRigPatch(rows: readonly RigPatchFields[]) {
+export function validateRigPatch(rows: readonly (RigPatchFields & { trussId?: string })[], trusses: readonly RigTrussFields[] = []) {
   const addresses = rows.map(({ startAddress }) => parseApeLabsStartAddress(startAddress));
 
-  return rows.map(({ name, positionId, fixtureId }, index) => {
+  return rows.map(({ name, positionId, fixtureId, trussId }, index) => {
     const errors: Partial<Record<keyof RigPatchFields, string>> = {};
     if (fixtureId) {
       if (rows.some((row, other) => other !== index && row.fixtureId === fixtureId)) errors.fixtureId = 'Dieses Fixture ist bereits platziert.';
     } else if (!name?.trim()) errors.name = 'Gib der Leuchte einen Namen.';
     else if (name.trim().length > rigFixtureNameLimit) errors.name = `Maximal ${rigFixtureNameLimit} Zeichen.`;
-    if (!RIG_POSITIONS.some(position => position === positionId)) {
+    const standardPosition = RIG_POSITIONS.some(position => position === positionId);
+    const customPosition = fixtureId && trusses.find(truss => truss.id === trussId)?.positions?.some(position => position.id === positionId);
+    if (!standardPosition && !customPosition) {
       errors.positionId = 'Wähle eine Lichtposition.';
     } else if (rows.some((row, other) => other !== index && row.positionId === positionId)) {
       errors.positionId = 'Diese Lichtposition ist mehrfach zugeordnet.';

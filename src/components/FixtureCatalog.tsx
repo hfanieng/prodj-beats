@@ -5,8 +5,8 @@ import Icon from '@hfanieng/ui/icon';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
-import { rigPatchCommandSchema, rigPatchStateSchema, validateRigPatch, type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
-import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
+import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigPatch, type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
+import { riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
 
 interface FixtureEditor {
@@ -42,7 +42,7 @@ export default function FixtureCatalog() {
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
   const activePlacements = rig?.active.fixtures ?? [];
-  const placementOptions = rig?.saved.trusses.flatMap(truss => RIG_POSITIONS.map(positionId => {
+  const placementOptions = rig?.saved.trusses.flatMap(truss => rigPositionIds(truss).map(positionId => {
     const position = { trussId: truss.id, positionId };
     const area = riggingGroups(truss.id, [position]).areas.find(group => group.fixtures.length)?.label;
     return { position, key: positionKey(position), label: [truss.name, area, positionId].filter(Boolean).join(' / ') };
@@ -55,7 +55,8 @@ export default function FixtureCatalog() {
   const editedAddress = editor?.startAddress;
   const parsedAddress = editedAddress === undefined ? null : parseApeLabsStartAddress(editedAddress);
   const invalidAddress = editedAddress === undefined ? undefined : placementIndex >= 0
-    ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex ? { ...row, startAddress: editedAddress } : row))[placementIndex]?.startAddress
+    ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex ? { ...row, startAddress: editedAddress } : row),
+      rig?.saved.trusses)[placementIndex]?.startAddress
     : editedAddress.trim() && parsedAddress === null ? apeLabsStartAddressError : undefined;
 
   useEffect(() => {
@@ -209,7 +210,7 @@ export default function FixtureCatalog() {
       }
       const placement = { ...target, fixtureId: fixture.id, startAddress };
       rows = previous ? savedPlacements.map(row => row === previous ? placement : row) : [...rows, placement];
-      const rowError = validateRigPatch(rows)[rows.indexOf(placement)];
+      const rowError = validateRigPatch(rows, rig.saved.trusses)[rows.indexOf(placement)];
       const message = rowError.positionId ?? rowError.startAddress;
       if (message) {
         setPlacementFailure({ id: fixture.id, message });
