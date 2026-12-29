@@ -130,9 +130,34 @@ Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
   vorhandene Fixture nur im Testentwurf aus B4 gelöst wurde, war der Entwurf
   speicherbar. Ein Reload verwarf den Testentwurf und zeigte wieder B4 mit
   Startadresse 89. Das Test-Fixture wurde aus dem Katalog entfernt.
+- **Fixture-Liste.** `ListView` und `DataTable` aus dem gemeinsamen UI-Paket
+  zeigen die Aktionen links. In Safari auf dem Desktop und bei 768 px blieb die
+  bearbeitete Zeile beim Öffnen und Abbrechen im Blick, die Spaltenbreiten
+  blieben stabil.
+- **DMX-Startadresse in Fixtures.** In Safari nach Reload geprüft. Bei einem
+  platzierten Fixture zeigte Rigs die neue Adresse im Entwurf, während der aktive
+  Patch die bisherige Adresse behielt. Bei einem freien Test-Fixture blieb die
+  optionale Adresse im Katalog gespeichert. Eine Adressüberlappung wurde direkt
+  am Feld gemeldet.
+- **Venue und Rig-Position.** Venue zeigt einen Platzhalter. In Safari auf dem
+  Desktop öffnete der Positionslink das gewählte Fixture im Rig. Bei 768 px
+  wählte der Link ein freies Fixture vor. Beim Platzieren im Entwurf wurde seine
+  Katalogadresse übernommen. Der Testentwurf wurde per Reload verworfen.
+- **Dropdown für Rig-Position.** In Safari bei 1920 × 1080 füllte die Liste die
+  verfügbare Breite. Ein freies Fixture zeigte „–“. Eine geänderte Zuordnung
+  blieb nach dem Neuladen im gespeicherten Entwurf erhalten. Nach dem Zurücksetzen
+  entsprach der lokale Patch wieder dem Stand vor dem Test. Bei 768 px blieb die
+  Spalte erreichbar.
+- **Gemeinsame Listenfilter und Tabellenfuß.** In Safari auf dem Desktop
+  wurde nach der gespeicherten Rig-Position gefiltert und über das Plus im
+  Tabellenfuß ein Test-Fixture angelegt. Der aktive Filter blieb erhalten.
+  Bei 768 px wurden Namen, Geräteprofile und DMX-Startadressen gefiltert,
+  die Filter zurückgesetzt und der Testeintrag entfernt. Der Tabellenfuß blieb
+  auch bei null Treffern sichtbar.
 - **Stand nach dem Test.** Der Katalog enthielt wieder zwölf Fixtures, alle
-  zwölf waren in Rigs platziert. Die physische DMX-Ausgabe blieb deaktiviert.
-- **Automatisiert.** 396 Tests bestanden. `npm run check` und `npm run build`
+  zwölf waren in Rigs platziert. Die physische DMX-Ausgabe blieb bei der
+  ursprünglichen Katalogprüfung deaktiviert.
+- **Automatisiert.** 398 Tests bestanden. `npm run check` und `npm run build`
   waren erfolgreich.
 
 ## Leuchten einrichten

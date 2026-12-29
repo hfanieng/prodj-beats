@@ -38,7 +38,17 @@ export default function RigPatchTable() {
         if (!response.ok) throw new Error('Patch request failed');
         const state = rigPatchStateSchema.parse(await response.json());
         if (!active) return;
-        setRows(withRowIds(state.saved.fixtures));
+        const savedRows = withRowIds(state.saved.fixtures);
+        const fixtureId = location.hash.startsWith('#fixture-') ? location.hash.slice('#fixture-'.length) : '';
+        if (fixtureId && state.catalog?.some(fixture => fixture.id === fixtureId)) {
+          const row = savedRows.find(item => item.fixtureId === fixtureId);
+          if (row) nextFocus.current = `rig-fixture-summary-${row.id}`;
+          else {
+            setSelectedFixture(fixtureId);
+            nextFocus.current = 'rig-place-fixture';
+          }
+        }
+        setRows(savedRows);
         setTrusses(state.saved.trusses);
         setCatalog(state.catalog ?? []);
         expectedSaved.current = state.saved;
@@ -137,7 +147,7 @@ export default function RigPatchTable() {
         const label = positionId || name;
         return <li key={id}>
           <details class="rigging-fixture">
-            <summary>
+            <summary id={`rig-fixture-summary-${id}`}>
               <strong>{label}</strong>
               {name !== label && <span>{name}</span>}
               {startAddress && <span class="rigging-address">DMX {startAddress}</span>}
@@ -199,7 +209,7 @@ export default function RigPatchTable() {
           {available.map(fixture => <option key={fixture.id} value={fixture.id}>{fixture.name}</option>)}
         </CatalogSelect>
       </label>
-      <button type="button" disabled={locked || !selectedFixture} onClick={placeFixture}>Fixture platzieren</button>
+      <button id="rig-place-fixture" type="button" disabled={locked || !selectedFixture} onClick={placeFixture}>Fixture platzieren</button>
     </div>}
     {!trusses.length && <p class="rigging-empty">Lege eine Traverse an, um ihr Fixtures zuzuordnen.</p>}
     {trusses.map(({ id, name }, index) => {

@@ -754,6 +754,12 @@ DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adress
 optional und wird beim Platzieren in **Rigs** vorgeschlagen. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
+Die Spalte **Venue** ist ein Platzhalter. Im Dropdown **Rig-Position** wählst
+du Traverse und Lichtposition. „–“ steht für ein Fixture ohne Zuordnung und
+löst eine bestehende Zuordnung aus dem Entwurf. Neue Platzierungen benötigen
+eine DMX-Startadresse. Für die Ausgabe übernimmst du den Entwurf in **Rigs**.
+Die Listenfilter suchen nach Name, Geräteprofil, DMX-Startadresse und
+Rig-Position. **Fixture hinzufügen** steht am Ende der Liste.
 Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
 versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
@@ -1418,6 +1424,12 @@ Use the edit action to change the fixture's name and DMX start address in the
 same row. Unplaced fixtures can store an optional address that **Rigs** suggests
 when placing them. For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
+The **Venue** column is a placeholder. Use the **Rig-Position** dropdown to
+select a truss and lighting position. “–” means unassigned and clears an
+assignment in the draft. New placements need a DMX start address. Apply the
+draft in **Rigs** to use it for DMX output.
+The list filters by name, device profile, DMX start address and rig position.
+Add fixtures from the bottom of the list.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

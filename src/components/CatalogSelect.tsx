@@ -39,6 +39,7 @@ export default function CatalogSelect(props: JSX.IntrinsicElements['select']) {
 
   // Let Preact hydrate the native field before the shared enhancement inserts its trigger.
   return <span class="catalog-select" ref={field}>
-    <select key={enhance ? 'enhanced' : 'native'} {...props} ref={select} data-catalog-select={enhance ? '' : undefined} />
+    <select key={enhance ? 'enhanced' : 'native'} {...props} ref={select} data-catalog-select={enhance ? '' : undefined}
+      data-catalog-selection={typeof props.value === 'string' ? props.value : undefined} />
   </span>;
 }

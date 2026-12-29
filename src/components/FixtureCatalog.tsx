@@ -5,7 +5,8 @@ import Icon from '@hfanieng/ui/icon';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
-import { rigPatchStateSchema, validateRigPatch, type RigPatchState } from '../domain/rig-patch-draft';
+import { rigPatchCommandSchema, rigPatchStateSchema, validateRigPatch, type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
+import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
 
 interface FixtureEditor {
@@ -19,6 +20,8 @@ const profileLabels: Record<CatalogFixture['profileId'], string> = {
   [APE_LABS_RGBW_16.id]: `ApeLights · RGBW 16 Bit · ${APE_LABS_RGBW_16.channelCount} Kanäle`
 };
 const endpoint = '/api/fixture-catalog';
+const rigEndpoint = '/api/rig-patch';
+const positionKey = ({ trussId, positionId }: Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>) => JSON.stringify([trussId, positionId]);
 
 export default function FixtureCatalog() {
   const [fixtures, setFixtures] = useState<readonly CatalogFixture[]>([]);
@@ -27,15 +30,22 @@ export default function FixtureCatalog() {
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
   const [rig, setRig] = useState<RigPatchState>();
-  const [tableBody, setTableBody] = useState<HTMLElement | null>(null);
+  const [listElements, setListElements] = useState<{ rows: HTMLElement; actions: HTMLElement; editor: HTMLElement }>();
   const [addressFailure, setAddressFailure] = useState('');
+  const [placementFailure, setPlacementFailure] = useState<{ id: string; message: string }>();
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
-  const nextFocus = useRef<string | null>(null);
+  const nextFocus = useRef<{ id: string; stayInList?: boolean } | null>(null);
   const validation = fixtureCatalogFieldsSchema.safeParse(editor);
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
   const activePlacements = rig?.active.fixtures ?? [];
+  const placementOptions = rig?.saved.trusses.flatMap(truss => RIG_POSITIONS.map(positionId => {
+    const position = { trussId: truss.id, positionId };
+    const area = riggingGroups(truss.id, [position]).areas.find(group => group.fixtures.length)?.label;
+    return { position, key: positionKey(position), label: [truss.name, area, positionId].filter(Boolean).join(' / ') };
+  })) ?? [];
+  const positionOwners = new Map(savedPlacements.map(row => [row.positionId, row.fixtureId]));
   const placedIds = new Set([...savedPlacements, ...activePlacements].map(row => row.fixtureId));
   const placementIndex = savedPlacements.findIndex(row => row.fixtureId === editor?.id);
   const editedAddress = editor?.startAddress;
@@ -45,11 +55,14 @@ export default function FixtureCatalog() {
     : editedAddress.trim() && parsedAddress === null ? apeLabsStartAddressError : undefined;
 
   useEffect(() => {
-    setTableBody(document.getElementById('fixture-list-rows'));
+    const rows = document.getElementById('fixture-list-rows');
+    const actions = document.getElementById('fixture-list-actions');
+    const editor = document.getElementById('fixture-list-editor');
+    if (rows && actions && editor) setListElements({ rows, actions, editor });
     let active = true;
     void (async () => {
       try {
-        const response = await fetch('/api/rig-patch', { signal: AbortSignal.timeout(3000) });
+        const response = await fetch(rigEndpoint, { signal: AbortSignal.timeout(3000) });
         if (!response.ok) throw new Error('Catalog request failed');
         const state = rigPatchStateSchema.parse(await response.json());
         if (!active) return;
@@ -64,30 +77,35 @@ export default function FixtureCatalog() {
   }, []);
 
   useLayoutEffect(() => {
-    if (nextFocus.current) document.getElementById(nextFocus.current)?.focus();
+    const target = nextFocus.current;
     nextFocus.current = null;
+    if (target) document.getElementById(target.id)?.focus({ preventScroll: target.stayInList });
   }, [editor, fixtures]);
 
   function open(fixture?: CatalogFixture) {
     const startAddress = savedPlacements.find(row => row.fixtureId === fixture?.id)?.startAddress ?? fixture?.preferredStartAddress;
-    nextFocus.current = fixture && startAddress === undefined ? `fixture-address-${fixture.id}` : 'fixture-name';
+    nextFocus.current = {
+      id: fixture && startAddress === undefined ? `fixture-address-${fixture.id}` : 'fixture-name',
+      stayInList: Boolean(fixture)
+    };
     setShowErrors(false);
     setAddressFailure('');
+    setPlacementFailure(undefined);
     setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress) }
       : { name: '', profileId: '' });
   }
 
   function cancel() {
-    nextFocus.current = editor?.id ? `fixture-edit-${editor.id}` : 'fixture-add';
+    nextFocus.current = editor?.id ? { id: `fixture-edit-${editor.id}`, stayInList: true } : { id: 'fixture-add' };
     setEditor(null);
   }
 
-  async function persist(command: z.input<typeof fixtureCatalogCommandSchema>) {
+  async function persist(command: z.input<typeof fixtureCatalogCommandSchema> | (z.input<typeof rigPatchCommandSchema> & { action: 'save' })) {
     setPending(true);
     setFailure('');
     setNotice('');
     try {
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(command.action === 'save' ? rigEndpoint : endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(command), signal: AbortSignal.timeout(3000) });
       if (response.status === 409) {
         setFailure(command.action === 'remove' ? 'Fixture konnte nicht entfernt werden. Prüfe die Platzierung in Rigs und lade den Katalog neu.'
@@ -132,16 +150,50 @@ export default function FixtureCatalog() {
     setFixtures(current => editor.id ? current.map(item => item.id === fixture.id ? fixture : item) : [...current, fixture]);
     setNotice(address ? `${fixture.name} aktualisiert. Die neue Startadresse ist im Rig-Entwurf gespeichert. Für DMX in Rigs übernehmen.`
       : `${fixture.name} ${editor.id ? 'aktualisiert' : 'angelegt'}.`);
-    nextFocus.current = `fixture-edit-${fixture.id}`;
+    nextFocus.current = editor.id ? { id: `fixture-edit-${fixture.id}`, stayInList: true } : { id: 'fixture-add' };
     setEditor(null);
   }
 
   async function remove(fixture: CatalogFixture, index: number) {
     if (pending || placedIds.has(fixture.id) || !await persist({ action: 'remove', id: fixture.id })) return;
     const next = fixtures[index + 1] ?? fixtures[index - 1];
-    nextFocus.current = next ? `fixture-edit-${next.id}` : 'fixture-add';
+    nextFocus.current = next ? { id: `fixture-edit-${next.id}`, stayInList: true } : { id: 'fixture-add' };
     setFixtures(current => current.filter(item => item.id !== fixture.id));
     setNotice(`${fixture.name} entfernt.`);
+  }
+
+  async function assignPosition(fixture: CatalogFixture, key: string, previous: typeof savedPlacements[number] | undefined) {
+    if (!rig || pending || editor) return;
+    setPlacementFailure(undefined);
+    const target = placementOptions.find(option => option.key === key)?.position;
+    if ((key && !target) || (previous ? positionKey(previous) : '') === key) return;
+
+    let rows = savedPlacements.filter(row => row.fixtureId !== fixture.id);
+    if (target) {
+      const preference = fixture.preferredStartAddress;
+      const startAddress = previous?.startAddress ?? (preference === undefined ? undefined : String(preference))
+        ?? activePlacements.find(row => row.fixtureId === fixture.id)?.startAddress;
+      if (!startAddress) {
+        setPlacementFailure({ id: fixture.id, message: 'Trage zuerst über den Stift eine DMX-Startadresse ein.' });
+        return;
+      }
+      const placement = { ...target, fixtureId: fixture.id, startAddress };
+      rows = previous ? savedPlacements.map(row => row === previous ? placement : row) : [...rows, placement];
+      const rowError = validateRigPatch(rows)[rows.indexOf(placement)];
+      const message = rowError.positionId ?? rowError.startAddress;
+      if (message) {
+        setPlacementFailure({ id: fixture.id, message });
+        return;
+      }
+    }
+
+    const patch = { ...rig.saved, fixtures: rows };
+    if (!await persist({ action: 'save', patch, expectedSaved: rig.saved })) {
+      setPlacementFailure({ id: fixture.id, message: 'Zuordnung konnte nicht gespeichert werden. Lade den Katalog neu.' });
+      return;
+    }
+    setRig({ ...rig, saved: patch });
+    setNotice(`${fixture.name}: ${target ? 'Zuordnung gespeichert' : 'Zuordnung gelöst'}. Für DMX in Rigs übernehmen.`);
   }
 
   const nameInput = editor && <>
@@ -161,12 +213,15 @@ export default function FixtureCatalog() {
   </>;
 
   return <>
-    <div class="fixture-catalog-toolbar">
-      <button id="fixture-add" type="button" disabled={!loaded || pending || !!editor} onClick={() => open()}>Fixture hinzufügen</button>
+    <div class="fixture-catalog-toolbar" data-catalog-loaded={loaded ? '' : undefined}>
       <p role="status">{notice || (!loaded && !failure ? 'Lade den Fixture-Katalog …' : '')}</p>
       {failure && <p class="fixture-catalog-error" role="alert">{failure}</p>}
     </div>
-    {editor && <form id="fixture-editor" class={editor.id ? undefined : 'fixture-catalog-editor'} aria-label={editor.id ? 'Fixture bearbeiten' : 'Fixture anlegen'}
+    {listElements && createPortal(<button id="fixture-add" type="button" class="button button--secondary button--compact button--icon"
+      disabled={!loaded || pending || !!editor} aria-label="Fixture hinzufügen" title="Fixture hinzufügen" onClick={() => open()}>
+      <Icon name="plus" size={16} />
+    </button>, listElements.actions)}
+    {editor && listElements && createPortal(<form id="fixture-editor" class={editor.id ? undefined : 'fixture-catalog-editor'} aria-label={editor.id ? 'Fixture bearbeiten' : 'Fixture anlegen'}
       noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
       {!editor.id && <>
         <label>Name{nameInput}</label>
@@ -176,11 +231,14 @@ export default function FixtureCatalog() {
           <button type="button" disabled={pending} onClick={cancel}>Abbrechen</button>
         </div>
       </>}
-    </form>}
-    {tableBody && createPortal(fixtures.length ? fixtures.map((fixture, index) => {
+    </form>, listElements.editor)}
+    {listElements && createPortal(fixtures.map((fixture, index) => {
       const placed = placedIds.has(fixture.id);
       const saved = savedPlacements.find(row => row.fixtureId === fixture.id);
       const active = activePlacements.find(row => row.fixtureId === fixture.id);
+      const selection = saved ? positionKey(saved) : '';
+      const startAddress = saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress ?? '–';
+      const positionError = placementFailure?.id === fixture.id ? placementFailure.message : undefined;
       const editing = editor?.id === fixture.id;
       const rowError = (showErrors && invalidAddress) || addressFailure;
       const editLabel = `${fixture.name} bearbeiten, Zeile ${index + 1}`;
@@ -203,21 +261,41 @@ export default function FixtureCatalog() {
             aria-label={removeLabel} title={removeLabel} onClick={() => void remove(fixture, index)}><Icon name="delete" size={16} /></button>
           </>}
         </div></td>
-        <th scope="row">{editing ? nameInput : fixture.name}</th>
-        <td>{editing ? profileInput : profileLabels[fixture.profileId]}</td>
+        <th scope="row">{editing ? <><span hidden>{fixture.name}</span>{nameInput}</> : fixture.name}</th>
+        <td>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}</> : profileLabels[fixture.profileId]}</td>
         <td class="fixture-catalog-address">
           {editing && editedAddress !== undefined ? <>
+            <span hidden>{startAddress}</span>
             <input id={`fixture-address-${fixture.id}`} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
               placeholder="Startadresse"
               aria-label={`DMX-Startadresse für ${fixture.name}`} aria-invalid={Boolean(rowError)}
               aria-describedby={rowError ? 'fixture-address-error' : undefined}
               onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
             {rowError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{rowError}</span>}
-          </> : (saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress ?? '–')}
-          {!saved && <small>{active ? `Nur im aktiven Patch: ${active.startAddress}` : 'Nicht platziert'}</small>}
+          </> : startAddress}
+          {!saved && active && <small>Nur im aktiven Patch: {active.startAddress}</small>}
           {saved && saved.startAddress !== active?.startAddress && <small>{active ? `Aktiver Patch: ${active.startAddress}` : 'Nur im Entwurf'}</small>}
         </td>
+        <td><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
+        <td class="fixture-catalog-placement">
+          <CatalogSelect value={selection} aria-label={`Rig-Position für ${fixture.name}`} disabled={pending || !!editor}
+            aria-invalid={Boolean(positionError)} aria-describedby={positionError ? `fixture-placement-error-${fixture.id}` : undefined}
+            onChange={event => {
+              const key = event.currentTarget.value;
+              // Keep the dropdown on the saved position until the server confirms the change.
+              event.currentTarget.value = selection;
+              void assignPosition(fixture, key, saved);
+            }}>
+            <option value="">–</option>
+            {placementOptions.map(({ key, label, position }) => <option key={key} value={key}
+              disabled={positionOwners.has(position.positionId) && positionOwners.get(position.positionId) !== fixture.id}>
+              {label}
+            </option>)}
+          </CatalogSelect>
+          {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
+        </td>
+        <td hidden>{placementOptions.find(option => option.key === selection)?.label ?? 'Nicht platziert'}</td>
       </tr>;
-    }) : loaded && <tr><td colSpan={4}>Keine Fixtures angelegt.</td></tr>, tableBody)}
+    }), listElements.rows)}
   </>;
 }

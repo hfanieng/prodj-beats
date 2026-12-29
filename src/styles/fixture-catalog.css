@@ -1,13 +1,13 @@
-.fixture-catalog {
-  max-width: 64rem;
-  margin: 0.75rem auto;
-}
+.fixture-catalog { margin-block: 0.75rem; }
 
 .fixture-catalog-toolbar,
 .fixture-catalog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .fixture-catalog-toolbar { padding-block: 0.25rem; }
 .fixture-catalog-toolbar p { color: var(--color-text-subtle); }
 .fixture-catalog-toolbar p:empty { display: none; }
+.fixture-catalog:not(:has([data-catalog-loaded])) :is([data-list-empty], [data-table-filter-summary]) { display: none; }
+.fixture-catalog #fixture-list-actions { padding: 0.75rem; }
+.fixture-catalog #fixture-list-editor:empty { display: none; }
 .fixture-catalog-editor {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -17,9 +17,14 @@
   border-top: 1px solid var(--color-border);
 }
 .fixture-catalog-editor .fixture-catalog-actions { grid-column: 1 / -1; }
-.fixture-catalog table { min-width: 36rem; }
+.fixture-catalog table { min-width: 42rem; table-layout: fixed; }
+.fixture-catalog .data-table thead th:first-child { width: 7.5rem; }
+.fixture-catalog .data-table thead th:nth-child(2) { width: 14%; }
+.fixture-catalog .data-table thead .fixture-catalog-address { width: 17%; overflow-wrap: anywhere; }
+.fixture-catalog .data-table thead .fixture-catalog-venue { width: 4.5rem; }
+.fixture-catalog .data-table thead .fixture-catalog-placement { width: 22%; }
 .fixture-catalog .data-table :is(th, td) { vertical-align: middle; }
-.fixture-catalog .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; }
+.fixture-catalog .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; overflow-wrap: anywhere; }
 .fixture-catalog .data-table__actions .fixture-catalog-actions { flex-wrap: nowrap; }
 .fixture-catalog .data-table__actions .button { min-width: 44px; min-height: 44px; }
 .fixture-catalog-address input { max-width: 8rem; }

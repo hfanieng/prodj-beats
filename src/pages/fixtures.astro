@@ -4,6 +4,7 @@ import CatalogSelectEnhancement from '../components/CatalogSelectEnhancement.ast
 import FixtureCatalog from '../components/FixtureCatalog';
 import ListView from '@hfanieng/ui/list-view';
 import DataTable from '@hfanieng/ui/data-table';
+import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
 import '../styles/fixture-catalog.css';
 ---
@@ -11,18 +12,27 @@ import '../styles/fixture-catalog.css';
 <BaseLayout view="fixtures" title="ProDJ Beats | Fixtures"
   description="Gerätekatalog für Licht-Fixtures in ProDJ Beats.">
   <div class="fixture-catalog">
-    <ListView id="fixture-list" title="Fixture-Katalog" showHeader={false}>
+    <ListView id="fixture-list" title="Fixture-Katalog" showHeader={false} emptyMessage="Keine passenden Fixtures vorhanden.">
       <div slot="filters"><FixtureCatalog client:load /></div>
-      <DataTable slot="table" label="Fixtures">
+      <DataTable slot="table" label="Fixtures" filterLabelsAsPlaceholders filterActions filters={[
+        { column: 1, label: 'Name', minCharacters: 1 },
+        { column: 2, label: 'Geräteprofil' },
+        { column: 3, label: 'DMX-Startadresse', minCharacters: 1 },
+        { column: 6, label: 'Rig-Position', mode: 'terms', minCharacters: 1 },
+      ]}>
         <thead><tr>
           <th class="data-table__actions" scope="col">Aktionen</th>
           <th scope="col">Name</th>
           <th scope="col">Geräteprofil</th>
-          <th scope="col">DMX-Startadresse</th>
+          <th class="fixture-catalog-address" scope="col">DMX-Startadresse</th>
+          <th class="fixture-catalog-venue" scope="col">Venue</th>
+          <th class="fixture-catalog-placement" scope="col">Rig-Position</th>
+          <th hidden scope="col">Gespeicherte Rig-Position für den Filter</th>
         </tr></thead>
         <tbody id="fixture-list-rows"></tbody>
+        <TableFooter columns={6}><div id="fixture-list-actions"></div></TableFooter>
       </DataTable>
-      <Fragment slot="pagination" />
+      <div slot="pagination" id="fixture-list-editor"></div>
     </ListView>
   </div>
   <CatalogSelectEnhancement />
