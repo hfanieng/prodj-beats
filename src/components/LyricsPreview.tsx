@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { observeSession, type SourceStatus } from '../application/event-source';
 import { masterDeck, ProDjLinkSession } from '../application/session';
 import { formatTime } from '../domain/playback-time';
+import { currentLrcText } from '../domain/lrc';
 import { lrcMatchStatusSchema, type LrcMatchStatus } from '../domain/lrc-match';
 import { DjayOscBrowserSource } from '../infrastructure/event-sources';
 
@@ -47,8 +48,10 @@ export default function LyricsPreview() {
   }, [key, player, trackId]);
 
   const result = key && match?.key === key ? match.result : undefined;
+  const positionMs = deck?.positionMs ?? null;
+  const text = result?.status === 'matched' ? currentLrcText(result.lines, positionMs) : null;
   const notice = result?.status === 'matched'
-    ? `Lokale LRC-Datei zugeordnet · ${result.lineCount} Zeitmarken`
+    ? positionMs === null ? 'Warte auf die Wiedergabeposition.' : text === null ? 'Warte auf die erste Liedzeile.' : ''
     : result ? matchLabels[result.status] : key ? 'Suche eine lokale LRC-Datei …' : matchLabels.waiting;
 
   return <section class="deck-card lyrics-card" aria-labelledby="lyrics-track">
@@ -62,8 +65,9 @@ export default function LyricsPreview() {
     </header>
     {deck && <dl class="facts">
       <div><dt>Deck</dt><dd>{deck.player}</dd></div>
-      <div><dt>Trackposition</dt><dd>{formatTime(deck.positionMs ?? null)}</dd></div>
+      <div><dt>Trackposition</dt><dd>{formatTime(positionMs)}</dd></div>
     </dl>}
-    {track && <p class="lyrics-card__notice" role="status">{notice}</p>}
+    {track && notice && <p class="lyrics-card__notice" role="status">{notice}</p>}
+    {result?.status === 'matched' && <p class="lyrics-card__line" aria-live="polite" aria-atomic="true">{text}</p>}
   </section>;
 }

@@ -12,6 +12,7 @@ import { playingBands } from '../domain/frequency';
 import { lightingFrame } from '../domain/lighting';
 import { encodeMonitorUniverse } from '../domain/lighting-patch';
 import { liveInputConfig } from '../domain/live-input';
+import { currentLrcText } from '../domain/lrc';
 import { DjayOscEventSource } from './djay-osc-source';
 
 function send(source: DjayOscEventSource, player: number, ms: number, fields: Record<string, unknown>) {
@@ -23,6 +24,30 @@ function send(source: DjayOscEventSource, player: number, ms: number, fields: Re
 function beat(source: DjayOscEventSource, player: number, ms: number, bar: number, count: number, time: number) {
   send(source, player, ms, { 'playback/bar': bar, 'playback/beat': count, 'playback/time': time });
 }
+
+test('timed lines follow OSC positions between beats, during pause and after a backward scrub', () => {
+  const source = new DjayOscEventSource(1);
+  const session = new ProDjLinkSession();
+  const stop = observeSession(source, session, () => {}, () => {});
+  const lines = [{ timeMs: 50, text: 'Blau' }, { timeMs: 110, text: 'Weiß' }];
+  const deck = () => session.snapshot().decks[0]!;
+  const text = () => currentLrcText(lines, deck().positionMs);
+  send(source, 1, 1000, { 'song/loaded': 1, 'playback/playing': 1, 'playback/bar': 1,
+    'playback/beat': 1, 'playback/time': 0 });
+  assert.equal(text(), null);
+  beat(source, 1, 1050, 1, 1, 0.05);
+  assert.equal(deck().positionMs, 0);
+  beat(source, 1, 1120, 1, 1, 0.12);
+  assert.equal(text(), 'Weiß');
+  send(source, 1, 1140, { 'playback/playing': 0 });
+  assert.equal(deck().playbackStatus, 'paused');
+  assert.equal(text(), 'Weiß');
+  send(source, 1, 1150, { 'playback/time': 0.05 });
+  assert.equal(text(), 'Blau');
+  send(source, 1, 1160, { 'song/loaded': 0 });
+  assert.equal(text(), null);
+  stop();
+});
 
 test('restores both deck cards from matched cache entries and replaces stale metadata on track change', () => {
   const source = new DjayOscEventSource(1);

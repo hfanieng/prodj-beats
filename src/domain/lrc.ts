@@ -1,4 +1,4 @@
-interface LrcLine {
+export interface LrcLine {
   readonly timeMs: number;
   readonly text: string;
 }
@@ -11,6 +11,23 @@ export type LrcParseResult =
 
 const timestamp = /^\[(\d+):([0-5]\d)(?:[.:](\d{1,3}))?\]/;
 const metadataKeys = { ti: 'title', ar: 'artist', al: 'album' } as const;
+
+/** Select the latest cue at the reported position, preserving simultaneous lines. */
+export function currentLrcText(lines: readonly LrcLine[], positionMs: number | null): string | null {
+  if (positionMs === null) return null;
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lines[middle]!.timeMs <= positionMs) low = middle + 1;
+    else high = middle;
+  }
+  if (low === 0) return null;
+  const end = low;
+  const timeMs = lines[end - 1]!.timeMs;
+  while (low > 0 && lines[low - 1]!.timeMs === timeMs) low--;
+  return lines.slice(low, end).map(line => line.text).filter(Boolean).join('\n');
+}
 
 function timestampMs(match: RegExpExecArray): number {
   return (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number((match[3] ?? '').padEnd(3, '0'));

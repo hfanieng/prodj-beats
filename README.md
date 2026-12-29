@@ -627,7 +627,8 @@ eine lokale LRC-Datei anhand von `[ti:…]` und `[ar:…]` zu. Wenn beide Seiten
 Album oder Dauer kennen, werden abweichende Alben und Dauerunterschiede von
 mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
 `[al:…]` und `[length:MM:SS]`. Bei mehreren Treffern bleibt die Zuordnung offen.
-Die synchrone Zeilenanzeige folgt in Issue #16.
+Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
+OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
 
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
@@ -1354,7 +1355,8 @@ current OSC track to a local LRC file by title `[ti:…]` and artist `[ar:…]`.
 When both sides provide album or duration, different albums and duration
 differences over one second are excluded. The optional LRC tags are
 `[al:…]` and `[length:MM:SS]`. Multiple matches remain unresolved.
-Synchronized lyrics follow in issue #16.
+For a unique match, `/lyrics/` shows the line at the reported OSC playback
+position. Empty timed lines clear the display.
 
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
 VS Code terminal. For automatic login, set the device MAC announced by

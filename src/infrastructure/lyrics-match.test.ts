@@ -18,7 +18,7 @@ function loadTrack(source: DjayOscEventSource, title: string, ms: number) {
   })), ms);
 }
 
-test('the endpoint matches the identified OSC track and only returns the result and cue count', async t => {
+test('the endpoint returns timed lines for the identified OSC track without file paths or metadata', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'prodj-lrc-match-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const source = new DjayOscEventSource(null);
@@ -28,7 +28,7 @@ test('the endpoint matches the identified OSC track and only returns the result 
   const response = {
     setHeader(name: string, value: string) { headers[name] = value; },
     writeHead(status: number) { assert.equal(status, 200); return this; },
-    end(body: string) { assert.deepEqual(JSON.parse(body), { status: 'matched', lineCount: 1 }); }
+    end(body: string) { assert.deepEqual(JSON.parse(body), { status: 'matched', lines: [{ timeMs: 2500, text: 'Testsignal' }] }); }
   };
   await handleLyricsMatch({ method: 'GET', url: '/?player=1&trackId=1' } as IncomingMessage,
     response as unknown as ServerResponse, source, () => readLocalLrc({ PRODJ_LRC_DIR: directory }));

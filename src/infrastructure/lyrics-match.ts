@@ -20,7 +20,7 @@ export async function resolveLocalLyrics(trackFor: () => ReturnType<DjayOscEvent
   if (directory.status !== 'ready') return { status: directory.status };
 
   const matched = matchLrc(track, directory.files.filter(file => file.status === 'ready'));
-  return matched.status === 'matched' ? { status: 'matched', lineCount: matched.file.lines.length } : matched;
+  return matched.status === 'matched' ? { status: 'matched', lines: [...matched.file.lines] } : matched;
 }
 
 export async function handleLyricsMatch(request: IncomingMessage, response: ServerResponse,

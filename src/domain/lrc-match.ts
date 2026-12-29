@@ -29,7 +29,7 @@ export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: reado
 }
 
 export const lrcMatchStatusSchema = z.union([
-  z.object({ status: z.literal('matched'), lineCount: z.number().int().positive() }),
+  z.object({ status: z.literal('matched'), lines: z.array(z.object({ timeMs: z.number().int(), text: z.string() })).min(1) }),
   z.object({ status: z.enum(['waiting', 'ambiguous', 'not-found', 'missing', 'unreadable']) })
 ]);
 export type LrcMatchStatus = z.infer<typeof lrcMatchStatusSchema>;
