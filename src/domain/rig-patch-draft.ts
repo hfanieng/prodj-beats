@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { APE_LABS_RGBW_16 } from './fixture-profile';
+import { fixtureCatalogSchema, fixtureIdSchema } from './fixture-catalog';
 import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId } from './rig';
 
 export interface RigPatchFields {
-  name: string;
+  name?: string;
+  fixtureId?: string;
   positionId: string;
   startAddress: string;
 }
@@ -23,7 +25,8 @@ export const defaultRigPatchFields = (): RigPatchState['saved'] => ({
 });
 
 const fixtureFields = z.object({
-  name: z.string().trim().min(1).max(rigFixtureNameLimit), positionId: z.enum(RIG_POSITIONS),
+  name: z.string().trim().min(1).max(rigFixtureNameLimit).optional(), fixtureId: fixtureIdSchema.optional(),
+  positionId: z.enum(RIG_POSITIONS),
   startAddress: z.string().trim().transform(value => /^\d+$/.test(value) ? String(Number(value)) : value)
 });
 const trussId = z.string().min(1).max(80);
@@ -44,7 +47,7 @@ const legacyPatch = z.array(fixtureFields).max(RIG_POSITIONS.length).transform((
 
 const storedPatch = z.union([patchSchema, legacyPatch]);
 export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']), patch: patchSchema });
-export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch });
+export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch, catalog: fixtureCatalogSchema.optional() });
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
 
 export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: readonly AssignedRigPatchFields[]) {
@@ -70,9 +73,11 @@ export function validateRigPatch(rows: readonly RigPatchFields[]) {
     return /^\d+$/.test(text) && address >= 1 && address <= lastStartAddress ? address : null;
   });
 
-  return rows.map(({ name, positionId }, index) => {
+  return rows.map(({ name, positionId, fixtureId }, index) => {
     const errors: Partial<Record<keyof RigPatchFields, string>> = {};
-    if (!name.trim()) errors.name = 'Gib der Leuchte einen Namen.';
+    if (fixtureId) {
+      if (rows.some((row, other) => other !== index && row.fixtureId === fixtureId)) errors.fixtureId = 'Dieses Fixture ist bereits platziert.';
+    } else if (!name?.trim()) errors.name = 'Gib der Leuchte einen Namen.';
     else if (name.trim().length > rigFixtureNameLimit) errors.name = `Maximal ${rigFixtureNameLimit} Zeichen.`;
     if (!RIG_POSITIONS.some(position => position === positionId)) {
       errors.positionId = 'Wähle eine Lichtposition.';

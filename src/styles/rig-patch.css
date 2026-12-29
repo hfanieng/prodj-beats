@@ -19,6 +19,8 @@
 }
 
 .rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
+.rig-patch .rig-placement { position: static; align-items: end; }
+.rig-placement label { width: min(100%, 22rem); }
 .rigging-truss { padding: 0.75rem; }
 .rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
 .rigging-truss h2 { font-size: 1.15rem; }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
+import type { CatalogFixture } from '../domain/fixture-catalog';
 import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, validateRigDraft,
   type AssignedRigPatchFields, type RigTrussFields } from '../domain/rig-patch-draft';
 
@@ -13,15 +14,19 @@ const withRowIds = (fixtures: readonly AssignedRigPatchFields[]) => fixtures.map
 export default function RigPatchTable() {
   const [rows, setRows] = useState<PatchRow[]>(() => withRowIds(defaultRigPatchFields().fixtures));
   const [trusses, setTrusses] = useState<RigTrussFields[]>(() => defaultRigPatchFields().trusses);
+  const [catalog, setCatalog] = useState<readonly CatalogFixture[]>([]);
+  const [selectedFixture, setSelectedFixture] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('Lade den gespeicherten Patch …');
   const [failure, setFailure] = useState('');
   const nextTrussId = useRef(1);
+  const nextRowId = useRef(RIG_POSITIONS.length);
   const nextFocus = useRef<string | null>(null);
   const errors = validateRigDraft(trusses, rows);
   const locked = !loaded || pending;
   const invalid = errors.trusses.some(Boolean) || errors.fixtures.some(error => Object.keys(error).length > 0);
+  const available = catalog.filter(fixture => !rows.some(row => row.fixtureId === fixture.id));
 
   useEffect(() => {
     let active = true;
@@ -33,6 +38,7 @@ export default function RigPatchTable() {
         if (!active) return;
         setRows(withRowIds(state.saved.fixtures));
         setTrusses(state.saved.trusses);
+        setCatalog(state.catalog ?? []);
         setNotice(JSON.stringify(state.active) === JSON.stringify(state.saved)
           ? 'Der geladene Patch ist für DMX übernommen.' : 'Gespeicherter Entwurf geladen. Für DMX gilt der zuletzt übernommene Patch.');
         setLoaded(true);
@@ -75,6 +81,21 @@ export default function RigPatchTable() {
     setNotice('Ungespeicherte Änderungen.');
   }
 
+  function placeFixture() {
+    if (!available.some(fixture => fixture.id === selectedFixture)) return;
+    const id = nextRowId.current++;
+    nextFocus.current = `rig-trussId-${id}`;
+    setRows(current => [...current, { id, fixtureId: selectedFixture, trussId: '', positionId: '', startAddress: '' }]);
+    setSelectedFixture('');
+    setNotice('Wähle Traverse, Lichtposition und DMX-Startadresse.');
+  }
+
+  function unplaceFixture(id: number) {
+    nextFocus.current = 'rig-catalog-fixture';
+    setRows(current => current.filter(row => row.id !== id));
+    setNotice('Fixture aus dem Rig-Entwurf gelöst.');
+  }
+
   function update(id: number, field: 'trussId' | 'positionId' | 'startAddress', value: string) {
     if (field !== 'startAddress') nextFocus.current = `rig-${field}-${id}`;
     setRows(current => current.map(row => row.id === id ? { ...row, [field]: value } : row));
@@ -100,8 +121,9 @@ export default function RigPatchTable() {
   function renderFixtures(fixtures: readonly PatchRow[], emptyMessage = 'Keine Fixtures platziert.') {
     if (!fixtures.length) return <p class="rigging-empty">{emptyMessage}</p>;
     return <ul class="rigging-fixtures">
-      {fixtures.map(({ id, name, trussId, positionId, startAddress }) => {
+      {fixtures.map(({ id, name: legacyName, fixtureId, trussId, positionId, startAddress }) => {
         const error = errors.fixtures[rows.findIndex(row => row.id === id)];
+        const name = catalog.find(fixture => fixture.id === fixtureId)?.name ?? legacyName ?? 'Fixture';
         const label = positionId || name;
         return <li key={id}>
           <details class="rigging-fixture">
@@ -139,6 +161,8 @@ export default function RigPatchTable() {
                   onInput={event => update(id, 'startAddress', event.currentTarget.value)} />
                 {error.startAddress && <span id={`rig-address-error-${id}`} class="rig-patch-error">{error.startAddress}</span>}
               </label>
+              <button type="button" disabled={locked} aria-label={`${label} aus dem Rig lösen`}
+                onClick={() => unplaceFixture(id)}>Aus Rig lösen</button>
             </div>
           </details>
         </li>;
@@ -156,6 +180,17 @@ export default function RigPatchTable() {
       <p role="status">{notice}</p>
       {failure && <p class="rig-patch-error" role="alert">{failure}</p>}
     </div>
+    {loaded && <div class="rig-patch-toolbar rig-placement" role="group" aria-label="Fixture platzieren">
+      <label>
+        Fixture aus dem Katalog
+        <select id="rig-catalog-fixture" value={selectedFixture} disabled={locked || !available.length}
+          onChange={event => setSelectedFixture(event.currentTarget.value)}>
+          <option value="">{available.length ? 'Fixture auswählen' : 'Keine unplatzierten Fixtures'}</option>
+          {available.map(fixture => <option key={fixture.id} value={fixture.id}>{fixture.name}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={locked || !selectedFixture} onClick={placeFixture}>Fixture platzieren</button>
+    </div>}
     {!trusses.length && <p class="rigging-empty">Lege eine Traverse an, um ihr Fixtures zuzuordnen.</p>}
     {trusses.map(({ id, name }, index) => {
       const fixtures = rows.filter(row => row.trussId === id);

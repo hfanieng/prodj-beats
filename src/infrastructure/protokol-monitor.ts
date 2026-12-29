@@ -118,6 +118,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       server.middlewares.use('/api/rig-patch', (request, response) => {
         void rigPatch.handle(request, response, patch => control.setPatch(patch));
       });
+      server.middlewares.use('/api/fixture-catalog', (request, response) => {
+        void rigPatch.handleCatalog(request, response);
+      });
       const lightingStatus = () => {
         const output = sink.status();
         const now = Date.now();

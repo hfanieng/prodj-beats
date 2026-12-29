@@ -1,0 +1,57 @@
+.fixture-catalog {
+  max-width: 64rem;
+  margin: 0.75rem auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-panel);
+}
+
+.fixture-catalog-toolbar,
+.fixture-catalog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.fixture-catalog-toolbar, .fixture-catalog-empty { padding: 0.6rem 0.75rem; }
+.fixture-catalog-toolbar p, .fixture-catalog-empty { color: var(--color-text-subtle); }
+.fixture-catalog-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+.fixture-catalog-editor .fixture-catalog-actions { grid-column: 1 / -1; }
+.fixture-catalog-scroll { overflow-x: auto; }
+.fixture-catalog table { width: 100%; min-width: 32rem; border-collapse: collapse; }
+.fixture-catalog :is(th, td) { padding: 0.25rem 0.75rem; border-top: 1px solid var(--color-border); text-align: left; }
+.fixture-catalog th { overflow-wrap: anywhere; }
+.fixture-catalog thead { color: var(--color-text-subtle); }
+.fixture-catalog td:last-child { width: 1%; }
+.fixture-catalog td .fixture-catalog-actions { flex-wrap: nowrap; }
+
+.fixture-catalog :is(button, input, select) {
+  min-height: 44px;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+  color: inherit;
+  font: inherit;
+}
+.fixture-catalog :is(input, select) { display: block; width: 100%; }
+.fixture-catalog select {
+  appearance: none;
+  padding-inline-end: 1.65rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.9rem center, right 0.6rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+.fixture-catalog button:enabled { cursor: pointer; }
+.fixture-catalog button:enabled:hover { border-color: var(--color-accent); }
+.fixture-catalog :disabled { opacity: 0.6; }
+.fixture-catalog :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.fixture-catalog [aria-invalid='true'] { border-color: var(--color-danger); }
+.fixture-catalog-error { display: block; color: var(--color-danger); font-size: 0.875rem; }
+
+@media (max-width: 34rem) {
+  .fixture-catalog-editor { grid-template-columns: 1fr; }
+}

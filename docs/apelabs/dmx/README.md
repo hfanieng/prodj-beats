@@ -81,7 +81,13 @@ Bereichen **Links** (L1–L4) und **Rechts** (R1–R4). Die Positionen B1–B4 l
 direkt unter **Backtruss**. Das gilt auch beim Laden des bisherigen Standard-Patches.
 Die Einträge lassen sich aufklappen, um Traverse, Lichtposition und DMX-Startadresse
 einer bereits platzierten ApeLight zu bearbeiten. Das Anlegen und Verwalten von
-Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13).
+Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13)
+unter `/fixtures/`. Der Dev-Server lädt die bisherigen Fixtures beim ersten
+Aufruf anhand ihrer Lichtposition in den Katalog. Im Standard-Rig sind das
+zwölf ApeLights. Neue oder umbenannte Fixtures werden zusammen mit den
+Rig-Entwürfen unter `.local/rig-patch.json` gespeichert. Eine Platzierung
+verweist auf den Fixture-Schlüssel, sodass eine Namensänderung die DMX-Adresse
+erhält. **Fixture platzieren** bietet die freien Einträge aus dem Katalog an.
 Zum Entfernen einer belegten Traverse zuerst ihre ApeLights umordnen.
 Die Lichtposition bestimmt weiter die Zuordnung zur bestehenden Lichtlogik.
 Die Feldprüfung meldet fehlende Werte,

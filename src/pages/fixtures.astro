@@ -1,6 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import FixtureCatalog from '../components/FixtureCatalog';
+import '../styles/fixture-catalog.css';
 ---
 
 <BaseLayout view="fixtures" title="ProDJ Beats | Fixtures"
-  description="Gerätekatalog für Licht-Fixtures in ProDJ Beats." />
+  description="Gerätekatalog für Licht-Fixtures in ProDJ Beats.">
+  <FixtureCatalog client:load />
+</BaseLayout>

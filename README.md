@@ -742,6 +742,12 @@ Interpret und Titel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffn
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
 Direkt danach öffnet **Fixtures** (`/fixtures/`) die Katalogseite. Es folgt
 **Rigs** (`/rigs/`) für den Lichtaufbau.
+Im Katalog kannst du Fixtures mit Namen und Geräteprofil anlegen, bearbeiten
+und entfernen. Änderungen speichert der Dev-Server lokal und lädt sie beim
+nächsten Aufruf. Der Katalog übernimmt beim ersten Laden die vorhandenen
+Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
+Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
+Rig, bevor du das Fixture aus dem Katalog löschst.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
@@ -1393,6 +1399,11 @@ the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
 The next tab, **Fixtures** (`/fixtures/`), opens the catalog page. **Rigs**
 (`/rigs/`) follows for the lighting rig.
+Add, edit and remove named fixtures with a device profile in the catalog.
+The dev server saves catalog changes locally and loads them on the next visit.
+The catalog starts with the existing fixtures from the rig. Place unused fixtures
+from the catalog in **Rigs**. Remove the placement from both the saved and active
+rig before deleting the fixture from the catalog.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also
