@@ -45,14 +45,16 @@ function SpotLens({ address, levels }: { address: number; levels: readonly numbe
   );
 }
 
-function LightingSpot({ id, startAddress, values, showId = true }: { id: string; startAddress: number; values: Rgbw16; showId?: boolean }) {
+function LightingSpot({ id, label = id, startAddress, values, showId = true }: {
+  id: string; label?: string; startAddress: number; values: Rgbw16; showId?: boolean
+}) {
   const { center, levels } = apeLabsSpotPreview(values);
   return (
     <div class="lighting-spot" data-spot={id} data-rgbw={values.join(',')} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
       style={{ '--spot-color': `rgb(${center.join(',')})` }}>
       <SpotLens address={startAddress} levels={levels} />
       <span class={showId ? undefined : 'sr-only'}>
-        {showId && id}<span class={showId ? 'sr-only' : undefined}>
+        {showId && label}<span class={showId ? 'sr-only' : undefined}>
           {showId && ', '}DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(levels[index]! * 100)} Prozent`).join(', ')}
         </span>
       </span>
@@ -144,8 +146,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       {customPositions.length > 0 && <section aria-labelledby="lighting-custom-heading">
         <h3 id="lighting-custom-heading" class="lighting-truss-heading">Weitere Positionen</h3>
         <div class="lighting-spots">
-          {customPositions.map(({ id, sourceId, startAddress }) => (
-            <LightingSpot key={id} id={id} startAddress={startAddress}
+          {customPositions.map(({ id, sourceId, positionName, startAddress }) => (
+            <LightingSpot key={id} id={id} label={positionName} startAddress={startAddress}
               values={valuesById.get(local ? sourceId ?? id : id) ?? darkSpot} />
           ))}
         </div>

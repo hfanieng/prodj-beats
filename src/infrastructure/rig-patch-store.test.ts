@@ -35,32 +35,37 @@ const linkedPatch = { trusses: patch.trusses, fixtures: [{
   fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
 }] };
 
-test('a custom truss position survives reload and uses its selected light signal only after explicit apply', async t => {
+test('fixtures sharing a custom truss position keep separate DMX addresses after explicit apply', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'rig-patch.json');
   const warn = (message: string) => assert.fail(message);
   const store = new RigPatchStore(path, warn);
   const control = new DmxControl(store.outputPatch());
-  const position = { id: 'M1', sourceId: 'B1' };
+  const position = { id: 'Mitte', sourceId: 'B1' };
+  const first = { ...linkedPatch.fixtures[0], positionId: position.id, startAddress: '161' };
+  const second = { ...first, fixtureId: '00000000-0000-4000-8000-000000000002', startAddress: '169' };
   const custom = {
     trusses: [{ ...linkedPatch.trusses[0], positions: [position] }, { id: 'other', name: 'Weitere Traverse' }],
-    fixtures: [{ ...linkedPatch.fixtures[0], positionId: 'M1' }]
+    fixtures: [first, second]
   };
-  const wrongTruss = { ...custom, fixtures: [{ ...custom.fixtures[0], trussId: 'other' }] };
-  const duplicate = { ...custom, trusses: [{ ...custom.trusses[0], positions: [position, { ...position, id: 'm1' }] }] };
-  for (const invalid of [wrongTruss, duplicate]) {
+  const wrongTruss = { ...custom, fixtures: [first, { ...second, trussId: 'other' }] };
+  const duplicate = { ...custom, trusses: [{ ...custom.trusses[0], positions: [position, { ...position, id: 'mitte' }] }] };
+  const overlapping = { ...custom, fixtures: [first, { ...second, startAddress: '168' }] };
+  for (const invalid of [wrongTruss, duplicate, overlapping]) {
     assert.equal((await request(store, control, { action: 'save', patch: invalid })).status, 400);
   }
   assert.equal((await request(store, control, { action: 'save', patch: custom })).status, 204);
   const reloaded = new RigPatchStore(path, warn);
   const { saved, active } = rigPatchStateSchema.parse((await request(reloaded, control)).body);
   assert.deepEqual(saved, custom);
-  assert.ok(active.fixtures.every(fixture => fixture.positionId !== 'M1'));
+  assert.ok(active.fixtures.every(fixture => fixture.positionId !== position.id));
   assert.equal((await request(reloaded, control, { action: 'apply', patch: saved })).status, 204);
-  assert.deepEqual(control.patch, [{ ...position, startAddress: 105 }]);
+  assert.deepEqual(control.patch, [first, second].map(fixture => ({
+    id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
+  })));
   const frame = control.frame(() => ({ spots: [{ id: 'B1', intensity: 1, color: [0, 1, 0, 0] }] }));
-  assert.deepEqual([...frame.subarray(104, 112)], [0, 0, 255, 255, 0, 0, 0, 0]);
+  assert.deepEqual([...frame.subarray(160, 176)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
 });
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {

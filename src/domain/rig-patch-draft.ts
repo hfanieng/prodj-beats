@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from './fixture-profile';
 import { fixtureCatalogSchema, fixtureIdSchema } from './fixture-catalog';
-import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId } from './rig';
+import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId, isStandardRigPosition } from './rig';
 
 export interface RigPatchFields {
   name?: string;
@@ -86,11 +86,11 @@ export function validateRigPatch(rows: readonly (RigPatchFields & { trussId?: st
       if (rows.some((row, other) => other !== index && row.fixtureId === fixtureId)) errors.fixtureId = 'Dieses Fixture ist bereits platziert.';
     } else if (!name?.trim()) errors.name = 'Gib der Leuchte einen Namen.';
     else if (name.trim().length > rigFixtureNameLimit) errors.name = `Maximal ${rigFixtureNameLimit} Zeichen.`;
-    const standardPosition = RIG_POSITIONS.some(position => position === positionId);
+    const standardPosition = isStandardRigPosition(positionId);
     const customPosition = fixtureId && trusses.find(truss => truss.id === trussId)?.positions?.some(position => position.id === positionId);
     if (!standardPosition && !customPosition) {
       errors.positionId = 'Wähle eine Lichtposition.';
-    } else if (rows.some((row, other) => other !== index && row.positionId === positionId)) {
+    } else if (standardPosition && rows.some((row, other) => other !== index && row.positionId === positionId)) {
       errors.positionId = 'Diese Lichtposition ist mehrfach zugeordnet.';
     }
 

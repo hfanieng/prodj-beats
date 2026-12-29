@@ -59,10 +59,11 @@ export class RigPatchStore {
       const fixture = fixtures.find(row => row.positionId === id);
       return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
     });
-    const custom = trusses.flatMap(truss => (truss.positions ?? []).flatMap(({ id, sourceId }) => {
-      const fixture = fixtures.find(row => row.trussId === truss.id && row.positionId === id);
-      return fixture ? [{ id, sourceId, startAddress: Number(fixture.startAddress) }] : [];
-    }));
+    const custom = fixtures.flatMap(row => {
+      const position = trusses.find(truss => truss.id === row.trussId)?.positions?.find(item => item.id === row.positionId);
+      return position && row.fixtureId ? [{ id: row.fixtureId, sourceId: position.sourceId,
+        positionName: position.id, startAddress: Number(row.startAddress) }] : [];
+    });
     return [...standard, ...custom];
   }
 

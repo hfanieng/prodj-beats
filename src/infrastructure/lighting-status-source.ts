@@ -14,7 +14,9 @@ const statusSchema = z.object({
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
   lastFrame: sentFrame,
-  patch: z.array(patchEntry.extend({ sourceId: z.enum(RIG_POSITIONS).optional() })).max(maxRigFixtures).optional(),
+  patch: z.array(patchEntry.extend({
+    sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional()
+  })).max(maxRigFixtures).optional(),
   frameStale: z.boolean().optional(),
   dmx: z.object({ control: dmxControlSchema, loopback: z.object({ lastFrame: sentFrame, failed: z.boolean() }) }).optional(),
   djayInput: z.object({

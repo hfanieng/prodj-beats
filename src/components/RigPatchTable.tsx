@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
+import { RIG_POSITIONS, isStandardRigPosition, riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
 import CatalogSelect from './CatalogSelect';
 import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft,
@@ -10,7 +10,16 @@ interface PatchRow extends AssignedRigPatchFields {
 }
 
 const endpoint = '/api/rig-patch';
+const addTrussOption = '__add_truss__';
 const withRowIds = (fixtures: readonly AssignedRigPatchFields[]) => fixtures.map((fields, id) => ({ ...fields, id }));
+
+function focusRigField(id: string) {
+  const field = document.getElementById(id);
+  const details = field?.closest('details');
+  if (details) details.open = true;
+  const trigger = field?.closest('.catalog-select')?.querySelector<HTMLButtonElement>('.searchable-select__trigger');
+  (trigger ?? field)?.focus();
+}
 
 export default function RigPatchTable() {
   const [rows, setRows] = useState<PatchRow[]>(() => withRowIds(defaultRigPatchFields().fixtures));
@@ -25,6 +34,7 @@ export default function RigPatchTable() {
   const nextTrussId = useRef(1);
   const nextRowId = useRef(RIG_POSITIONS.length);
   const nextFocus = useRef<string | null>(null);
+  const fixtureForNewTruss = useRef<{ trussId: string; rowId: number }>();
   const expectedSaved = useRef<RigPatchState['saved']>();
   const errors = validateRigDraft(trusses, rows);
   const locked = !loaded || pending;
@@ -66,26 +76,54 @@ export default function RigPatchTable() {
   }, []);
 
   useLayoutEffect(() => {
-    if (nextFocus.current) {
-      const field = document.getElementById(nextFocus.current);
-      const details = field?.closest('details');
-      if (details) details.open = true;
-      field?.focus();
-    }
+    if (nextFocus.current) focusRigField(nextFocus.current);
     nextFocus.current = null;
   }, [rows, trusses, newPosition?.rowId]);
 
-  function addTruss() {
+  function addTruss(rowId?: number) {
     let id = `truss-${nextTrussId.current++}`;
     while (trusses.some(truss => truss.id === id)) id = `truss-${nextTrussId.current++}`;
+    if (rowId !== undefined) {
+      update(rowId, 'trussId', id);
+      fixtureForNewTruss.current = { trussId: id, rowId };
+    }
     nextFocus.current = `rig-truss-${id}`;
     setTrusses(current => [...current, { id, name: '' }]);
-    setNotice('Traverse im Entwurf angelegt. Gib ihr einen Namen und speichere den Entwurf.');
+    setNotice(rowId === undefined
+      ? 'Traverse im Entwurf angelegt. Gib ihr einen Namen und speichere den Entwurf.'
+      : 'Fixture der neuen Traverse zugeordnet. Gib der Traverse einen Namen und prüfe die Lichtposition.');
   }
 
   function renameTruss(id: string, name: string) {
     setTrusses(current => current.map(truss => truss.id === id ? { ...truss, name } : truss));
     setNotice('Ungespeicherte Änderungen.');
+  }
+
+  function startPosition(rowId: number) {
+    const field = `rig-new-position-${rowId}`;
+    if (newPosition?.rowId === rowId) {
+      focusRigField(field);
+      return;
+    }
+    nextFocus.current = field;
+    setNewPosition({ rowId, name: '', source: '' });
+  }
+
+  function confirmTrussName(truss: RigTrussFields) {
+    const origin = fixtureForNewTruss.current;
+    const fixture = rows.find(row => row.trussId === truss.id && origin?.trussId === truss.id && row.id === origin.rowId)
+      ?? rows.find(row => row.trussId === truss.id && !row.positionId);
+    if (!fixture) return;
+    const freePosition = rigPositionIds(truss).some(position => canAssignPosition(fixture.id, position));
+    if (!freePosition && fixture.fixtureId) {
+      startPosition(fixture.id);
+      return;
+    }
+    focusRigField(`rig-positionId-${fixture.id}`);
+  }
+
+  function canAssignPosition(rowId: number, position: string) {
+    return !isStandardRigPosition(position) || !rows.some(row => row.id !== rowId && row.positionId === position);
   }
 
   function removeTruss(id: string) {
@@ -182,9 +220,14 @@ export default function RigPatchTable() {
                 Traverse
                 <CatalogSelect id={`rig-trussId-${id}`} value={trussId} aria-label={`Traverse für ${label}`} required disabled={locked}
                   aria-invalid={Boolean(error.trussId)} aria-describedby={error.trussId ? `rig-fixture-truss-error-${id}` : undefined}
-                  onChange={event => update(id, 'trussId', event.currentTarget.value)}>
+                  onChange={event => {
+                    const value = event.currentTarget.value;
+                    if (value === addTrussOption) addTruss(id);
+                    else update(id, 'trussId', value);
+                  }}>
                   <option value="">Traverse auswählen</option>
                   {trusses.map(truss => <option key={truss.id} value={truss.id}>{truss.name.trim() || 'Unbenannte Traverse'}</option>)}
+                  <option value={addTrussOption}>Traverse hinzufügen …</option>
                 </CatalogSelect>
                 {error.trussId && <span id={`rig-fixture-truss-error-${id}`} class="rig-patch-error">{error.trussId}</span>}
               </label>
@@ -195,7 +238,7 @@ export default function RigPatchTable() {
                   onChange={event => update(id, 'positionId', event.currentTarget.value)}>
                   <option value="">Position auswählen</option>
                   {rigPositionIds(truss).map(position => <option key={position} value={position}
-                    disabled={rows.some(row => row.id !== id && row.positionId === position)}>{position}</option>)}
+                    disabled={!canAssignPosition(id, position)}>{position}</option>)}
                 </CatalogSelect>
                 {error.positionId && <span id={`rig-position-error-${id}`} class="rig-patch-error">{error.positionId}</span>}
               </label>
@@ -210,10 +253,7 @@ export default function RigPatchTable() {
                 onClick={() => unplaceFixture(id)}>Aus Rig lösen</button>
               {truss && fixtureId && !positionDraft && <button type="button" disabled={locked}
                 aria-label={`Position auf ${truss.name} für ${name} hinzufügen`}
-                onClick={() => {
-                  nextFocus.current = `rig-new-position-${id}`;
-                  setNewPosition({ rowId: id, name: '', source: '' });
-                }}>Position hinzufügen</button>}
+                onClick={() => startPosition(id)}>Position hinzufügen</button>}
             </div>
             {positionDraft && truss && <form class="rigging-fields" aria-label="Neue Traversenposition"
               onSubmit={event => {
@@ -248,7 +288,7 @@ export default function RigPatchTable() {
 
   return <section class="rig-patch" aria-label="Rigging">
     <div class="rig-patch-toolbar">
-      <button id="rig-add-truss" type="button" disabled={locked} onClick={addTruss}>Traverse hinzufügen</button>
+      <button id="rig-add-truss" type="button" disabled={locked} onClick={() => addTruss()}>Traverse hinzufügen</button>
       <button type="button" disabled={locked || invalid} onClick={() => void submit('save')}>Entwurf speichern</button>
       <button type="button" disabled={locked || invalid} onClick={() => void submit('apply')}>Für DMX übernehmen</button>
       <p role="status">{notice}</p>
@@ -266,7 +306,8 @@ export default function RigPatchTable() {
       <button id="rig-place-fixture" type="button" disabled={locked || !selectedFixture} onClick={placeFixture}>Fixture platzieren</button>
     </div>}
     {!trusses.length && <p class="rigging-empty">Lege eine Traverse an, um ihr Fixtures zuzuordnen.</p>}
-    {trusses.map(({ id, name }, index) => {
+    {trusses.map((truss, index) => {
+      const { id, name } = truss;
       const fixtures = rows.filter(row => row.trussId === id);
       const groups = riggingGroups(id, fixtures);
       const error = errors.trusses[index];
@@ -280,7 +321,12 @@ export default function RigPatchTable() {
               Traversenname
               <input id={`rig-truss-${id}`} value={name} required disabled={locked} maxLength={rigFixtureNameLimit}
                 aria-invalid={Boolean(error)} aria-describedby={error ? `rig-truss-error-${id}` : undefined}
-                onInput={event => renameTruss(id, event.currentTarget.value)} />
+                onInput={event => renameTruss(id, event.currentTarget.value)}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' || event.isComposing) return;
+                  event.preventDefault();
+                  if (!error) confirmTrussName(truss);
+                }} />
               {error && <span id={`rig-truss-error-${id}`} class="rig-patch-error">{error}</span>}
             </label>
             <div>

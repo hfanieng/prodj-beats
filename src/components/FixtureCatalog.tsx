@@ -6,7 +6,7 @@ import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFi
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
 import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigPatch, type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
-import { riggingGroups } from '../domain/rig';
+import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
 
 interface FixtureEditor {
@@ -47,7 +47,8 @@ export default function FixtureCatalog() {
     const area = riggingGroups(truss.id, [position]).areas.find(group => group.fixtures.length)?.label;
     return { position, key: positionKey(position), label: [truss.name, area, positionId].filter(Boolean).join(' / ') };
   })) ?? [];
-  const positionOwners = new Map(savedPlacements.map(row => [row.positionId, row.fixtureId]));
+  const positionOwners = new Map(savedPlacements.filter(row => isStandardRigPosition(row.positionId))
+    .map(row => [row.positionId, row.fixtureId]));
   const placedIds = new Set([...savedPlacements, ...activePlacements].map(row => row.fixtureId));
   const unlinkPlacement = unlinkFixture && savedPlacements.find(row => row.fixtureId === unlinkFixture.id);
   const unlinkActive = unlinkFixture && activePlacements.some(row => row.fixtureId === unlinkFixture.id);

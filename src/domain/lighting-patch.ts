@@ -4,7 +4,10 @@ import type { LightOutput } from './light-output';
 import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 
 const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
-export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'> & { sourceId?: typeof RIG_POSITIONS[number] }>[];
+export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'> & {
+  sourceId?: typeof RIG_POSITIONS[number];
+  positionName?: string;
+}>[];
 export const MONITOR_PATCH: LightingPatch = Object.freeze(
   DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => Object.freeze({ id: positionId, startAddress }))
 );

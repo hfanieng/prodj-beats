@@ -88,6 +88,11 @@ zwölf ApeLights. Neue oder umbenannte Fixtures werden zusammen mit den
 Rig-Entwürfen unter `.local/rig-patch.json` gespeichert. Eine Platzierung
 verweist auf den Fixture-Schlüssel, sodass eine Namensänderung die DMX-Adresse
 erhält. **Fixture platzieren** bietet die freien Einträge aus dem Katalog an.
+Im Feld **Traverse** legt **Traverse hinzufügen …** eine neue Traverse im
+Entwurf an, ordnet das Fixture direkt zu und öffnet das Namensfeld.
+Enter im gültigen Traversenname führt zur Lichtposition des Fixtures.
+Sind alle vorhandenen Positionen belegt, öffnet sich das Formular für eine
+neue Position.
 Zum Entfernen einer belegten Traverse zuerst ihre ApeLights umordnen.
 Nach der Auswahl einer Traverse lässt sich im Fixture-Eintrag über
 **Position hinzufügen** eine neue Lichtposition anlegen und direkt zuordnen.
@@ -95,8 +100,11 @@ Der Positionsname ist im Rig eindeutig. Unter **Lichtsignal übernehmen von**
 wird festgelegt, welche Standardposition das Lichtsignal für die zusätzliche
 Position liefert. Die neue Position steht nach dem Speichern im
 Rig-Positionsdropdown unter **Fixtures** zur Verfügung.
-Die Feldprüfung meldet fehlende Werte,
-doppelte Positionen, Startadressen außerhalb von 1–505 und überlappende Kanäle.
+Eine neu angelegte Position kann mehrere Fixtures aufnehmen. Sie nutzen
+dasselbe Lichtsignal und behalten ihre eigenen DMX-Startadressen.
+Die zwölf Standardpositionen bleiben jeweils einzeln belegbar.
+Die Feldprüfung meldet fehlende Werte, Eindeutigkeitsfehler bei Standardpositionen,
+Startadressen außerhalb von 1–505 und überlappende Kanäle.
 **Entwurf speichern** legt einen gültigen Entwurf auf dem Dev-Server unter
 `.local/rig-patch.json` ab. Beim Neuladen lädt Rigs den gespeicherten Entwurf.
 **Für DMX übernehmen** speichert ihn und schaltet den gemeinsamen Patch für
