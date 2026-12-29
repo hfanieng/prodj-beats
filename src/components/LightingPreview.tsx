@@ -14,7 +14,6 @@ const channels = [
   { name: 'Warmweiß', color: '#ffedd3' }
 ];
 const darkSpot: Rgbw16 = [0, 0, 0, 0];
-const backtrussPatch = MONITOR_PATCH.filter(fixture => fixture.id.startsWith('B'));
 
 function SpotLens({ address, levels }: { address: number; levels: readonly number[] }) {
   return (
@@ -83,12 +82,12 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
   );
 }
 
-function useOutputPreview(live: boolean) {
+function useOutputPreview(enabled: boolean) {
   const [preview, setPreview] = useState(() => outputPreview(undefined));
   useEffect(() => {
-    if (!live) return;
+    if (!enabled) return;
     return observePreview(observeLightingOutput, setPreview);
-  }, [live]);
+  }, [enabled]);
   return preview;
 }
 
@@ -105,7 +104,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
   const live = import.meta.env.DEV && selection !== 'replay';
-  const output = useOutputPreview(live);
+  const output = useOutputPreview(import.meta.env.DEV);
+  const patch = output.patch ?? MONITOR_PATCH;
   const local = !live || output.source === 'local';
   const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
   const rendered = local && lighting ? lightingFrame(lighting, now) : undefined;
@@ -124,7 +124,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
               <h4>{side}</h4>
               <div class="lighting-spots">
-                {MONITOR_PATCH.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
+                {patch.filter(fixture => fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
                   <LightingSpot key={id} id={id} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
                 ))}
               </div>
@@ -135,7 +135,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       <section class="lighting-backtruss" aria-labelledby="lighting-backtruss-heading">
         <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
         <div class="lighting-spots">
-          {backtrussPatch.map(({ id, startAddress }) => (
+          {patch.filter(fixture => fixture.id.startsWith('B')).map(({ id, startAddress }) => (
             <LightingSpot key={id} id={id} showId={false} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
           ))}
         </div>

@@ -76,6 +76,15 @@ unbeteiligten Leuchten auf unerwartete Reaktionen prüfen.
 Das [Standard-Rig](../../../src/domain/rig.ts) ordnet den zwölf Lichtpositionen
 das vorhandene RGBW-Profil mit acht Kanälen und ihre DMX-Startadressen zu.
 Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
+Unter **Rigs** (`/rigs/`) lässt sich ein Entwurf mit Name, Lichtposition und
+DMX-Startadresse je ApeLight bearbeiten. Die Feldprüfung meldet fehlende Werte,
+doppelte Positionen, Startadressen außerhalb von 1–505 und überlappende Kanäle.
+**Entwurf speichern** legt einen gültigen Entwurf auf dem Dev-Server unter
+`.local/rig-patch.json` ab. Beim Neuladen lädt Rigs den gespeicherten Entwurf.
+**Für DMX übernehmen** speichert ihn und schaltet den gemeinsamen Patch für
+Vorschau, DMX Control und Ausgabe um. Der zuletzt übernommene Patch wird auch
+nach einem Serverneustart geladen. Die physische Ausgabe wird in **Connections**
+freigegeben. Die Acht-Kanal-Belegung der Leuchten muss zum Patch passen.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 

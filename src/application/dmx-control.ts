@@ -1,6 +1,6 @@
 import { dmxTargetIndices, type DmxCommand, type DmxControlState } from '../domain/dmx-control';
 import type { LightOutput } from '../domain/light-output';
-import { encodeMonitorUniverse, MONITOR_PATCH } from '../domain/lighting-patch';
+import { encodeMonitorUniverse, MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
 
 /** Manual levels belong to the sender so every browser controls the same output. */
 export class DmxControl {
@@ -9,6 +9,15 @@ export class DmxControl {
     spots: MONITOR_PATCH.map(() => ({ red: 0, green: 0, blue: 0, white: 0, intensity: 100 }))
   };
   private manualFrame: Uint8Array | undefined;
+
+  constructor(private currentPatch: LightingPatch = MONITOR_PATCH) {}
+
+  get patch(): LightingPatch { return this.currentPatch; }
+
+  setPatch(patch: LightingPatch) {
+    this.currentPatch = patch;
+    this.manualFrame = undefined;
+  }
 
   snapshot(): DmxControlState {
     return structuredClone(this.state);
@@ -33,12 +42,12 @@ export class DmxControl {
   frame(automatic: () => { spots: readonly (LightOutput & { id: string })[] }): Uint8Array {
     if (this.state.blackout) return new Uint8Array(512);
     const master = this.state.master / 100;
-    if (this.state.mode === 'automatic') return encodeMonitorUniverse(automatic(), master);
+    if (this.state.mode === 'automatic') return encodeMonitorUniverse(automatic(), master, this.patch);
     return this.manualFrame ??= encodeMonitorUniverse({
       spots: MONITOR_PATCH.map(({ id }, index) => {
         const { red, green, blue, white, intensity } = this.state.spots[index]!;
         return { id, color: [red / 100, green / 100, blue / 100, white / 100], intensity: intensity / 100 };
       })
-    }, master);
+    }, master, this.patch);
   }
 }

@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DEFAULT_RIG } from './rig';
+import { validateRigPatch } from './rig-patch-draft';
+
+const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
+  name: positionId, positionId, startAddress: String(startAddress)
+}));
+
+test('the default patch and adjacent eight-channel blocks are valid up to channel 512', () => {
+  assert.deepEqual(validateRigPatch(defaultRows), defaultRows.map(() => ({})));
+  assert.deepEqual(validateRigPatch([
+    { ...defaultRows[0], startAddress: '497' },
+    { ...defaultRows[1], startAddress: '505' }
+  ]), [{}, {}]);
+});
+
+test('blank fields, unknown positions and invalid start addresses receive field errors', () => {
+  const [blank] = validateRigPatch([{ name: ' ', positionId: '', startAddress: '' }]);
+  assert.deepEqual(Object.keys(blank), ['name', 'positionId', 'startAddress']);
+  for (const startAddress of ['0', '506', '-1', '1.5', '1e2', 'Infinity']) {
+    const [error] = validateRigPatch([{ ...defaultRows[0], positionId: 'L5', startAddress }]);
+    assert.deepEqual(Object.keys(error), ['positionId', 'startAddress']);
+  }
+});
+
+test('overlapping blocks and duplicate positions mark both affected rows and clear when resolved', () => {
+  const first = defaultRows[0];
+  const second = { ...defaultRows[1], positionId: first.positionId, startAddress: '8' };
+  const third = defaultRows[2];
+  const conflicts = validateRigPatch([first, second, third]);
+  assert.deepEqual(conflicts.map(error => Object.keys(error)), [['positionId', 'startAddress'], ['positionId', 'startAddress'], []]);
+  assert.deepEqual(validateRigPatch([first, { ...second, startAddress: '9', positionId: 'L2' }, third]), [{}, {}, {}]);
+  assert.deepEqual(validateRigPatch([second, third]), [{}, {}]);
+});

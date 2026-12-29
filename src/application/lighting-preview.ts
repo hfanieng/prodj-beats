@@ -8,21 +8,22 @@ export const previewTimeoutMs = 1000;
 export function outputPreview(output: LightingOutputStatus | null | undefined) {
   if (output === undefined) return { source: 'waiting', label: 'Warte auf Senderstatus' } as const;
   if (!output) return { source: 'missing', label: 'Senderstatus fehlt' } as const;
-  if (output.state === 'disabled') return { source: 'local', label: 'Lokale Vorschau' } as const;
-  if (output.state === 'ready') return { source: 'waiting', label: 'Warte auf ersten DMX-Frame' } as const;
-  if (output.state !== 'sending') return { source: 'missing', label: 'Ausgabe unterbrochen' } as const;
-  if (output.frameStale) return { source: 'stale', label: 'DMX-Frame veraltet' } as const;
+  const patch = output.patch ?? MONITOR_PATCH;
+  if (output.state === 'disabled') return { source: 'local', label: 'Lokale Vorschau', patch } as const;
+  if (output.state === 'ready') return { source: 'waiting', label: 'Warte auf ersten DMX-Frame', patch } as const;
+  if (output.state !== 'sending') return { source: 'missing', label: 'Ausgabe unterbrochen', patch } as const;
+  if (output.frameStale) return { source: 'stale', label: 'DMX-Frame veraltet', patch } as const;
   const frame = output.lastFrame;
-  if (!frame || output.lastSentMs == null || !output.sentFrames || frame.length !== MONITOR_PATCH.length) {
-    return { source: 'missing', label: 'DMX-Frame fehlt' } as const;
+  if (!frame || output.lastSentMs == null || !output.sentFrames || frame.length !== patch.length) {
+    return { source: 'missing', label: 'DMX-Frame fehlt', patch } as const;
   }
   const values = new Map<string, Rgbw16>();
-  for (const { id, startAddress } of MONITOR_PATCH) {
+  for (const { id, startAddress } of patch) {
     const spot = frame.find(item => item.startAddress === startAddress);
-    if (spot?.id !== id) return { source: 'missing', label: 'DMX-Patch stimmt nicht überein' } as const;
+    if (spot?.id !== id) return { source: 'missing', label: 'DMX-Patch stimmt nicht überein', patch } as const;
     values.set(id, spot.values);
   }
-  return { source: 'sent', label: output.transport === 'art-net' ? 'Art-Net · gesendet' : 'USB · gesendet', values } as const;
+  return { source: 'sent', label: output.transport === 'art-net' ? 'Art-Net · gesendet' : 'USB · gesendet', values, patch } as const;
 }
 
 type Subscribe = (receive: (output: LightingOutputStatus | null) => void) => () => void;

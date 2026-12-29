@@ -1,6 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import RigPatchTable from '../components/RigPatchTable';
+import '../styles/rig-patch.css';
 ---
 
 <BaseLayout view="rigs" title="ProDJ Beats | Rigs"
-  description="Ansicht für den Lichtaufbau in ProDJ Beats." />
+  description="ApeLights-Patch in ProDJ Beats bearbeiten.">
+  <RigPatchTable client:load />
+</BaseLayout>

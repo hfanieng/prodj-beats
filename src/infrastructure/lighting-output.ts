@@ -1,7 +1,7 @@
 import { isIPv4 } from 'node:net';
 import type { MonitorSink } from '../application/lighting-monitor';
 import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
-import { decodeMonitorUniverse } from '../domain/lighting-patch';
+import { decodeMonitorUniverse, MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
 import { ArtNetAdapter, type ArtNetDestination } from './art-net';
 
 type NetworkTarget = { device: string; address: string; localAddress: string; universe: number };
@@ -18,15 +18,15 @@ export class LightingOutput implements MonitorSink {
   private readonly monitor = { lastFrame: null as SentFixture[] | null, failed: false };
 
   private constructor(private readonly loopback: MonitorSink, address: string | null, private readonly open: OpenSink,
-    private readonly openUsb?: OpenUsb) {
+    private readonly openUsb: OpenUsb | undefined, private readonly readPatch: () => LightingPatch) {
     this.state = { transport: 'art-net', device: address ? 'Showtec NET-2' : 'Art-Net', address, universe: 1, state: 'disabled',
       sentFrames: 0, lastSentMs: null, error: null, lastFrame: null };
   }
 
   static async open(env: Record<string, string | undefined>, open: OpenSink = destination => ArtNetAdapter.open(destination),
-    openUsb?: OpenUsb) {
+    openUsb?: OpenUsb, readPatch = (): LightingPatch => MONITOR_PATCH) {
     const output = new LightingOutput(await open({ address: '127.0.0.1', localAddress: '127.0.0.1', localPort: 0 }),
-      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open, openUsb);
+      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open, openUsb, readPatch);
     if (env.ARTNET_SHOWTEC_ENABLED !== 'true') return output;
     await output.select({ device: 'Showtec NET-2', address: output.state.address ?? '', universe: 1,
       localAddress: env.ARTNET_LOCAL_ADDRESS?.trim() ?? '' });
@@ -83,13 +83,13 @@ export class LightingOutput implements MonitorSink {
     }
   }
 
-  status(): LightingOutputStatus { return structuredClone(this.state); }
+  status(): LightingOutputStatus { return structuredClone({ ...this.state, patch: this.readPatch() }); }
 
   monitorStatus() { return structuredClone(this.monitor); }
 
   async send(portAddress: number, data: Uint8Array): Promise<void> {
     if (this.closed) throw new Error('Lighting output is closed');
-    const frame = decodeMonitorUniverse(data);
+    const frame = decodeMonitorUniverse(data, this.readPatch());
     // A monitor failure must not prevent the hardware destination (and vice versa).
     const loopbackSend = this.loopback.send(portAddress, data);
     this.sending = this.hardware && this.state.state !== 'error'

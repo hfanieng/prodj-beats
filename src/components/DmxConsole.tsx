@@ -89,7 +89,7 @@ export default function DmxConsole() {
           ))}
         </header>
         <section class="dmx-spot-grid" aria-label="Spots">
-          {MONITOR_PATCH.map(({ id, startAddress }) => (
+          {(status?.patch ?? MONITOR_PATCH).map(({ id, startAddress }) => (
             <FixtureControls key={id} target={id} title={id} address={startAddress} control={control} disabled={!manual} send={send} />
           ))}
         </section>

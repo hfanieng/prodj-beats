@@ -8,7 +8,7 @@ export function handleDmxControl(request: IncomingMessage, response: ServerRespo
 }
 
 export async function handleJsonCommand<T>(request: IncomingMessage, response: ServerResponse, schema: z.ZodType<T>,
-  apply: (command: T) => number | Promise<number>) {
+  apply: (command: T) => number | Promise<number>, bodyLimit = 1024) {
   const finish = (status: number) => {
     response.writeHead(status, { 'Cache-Control': 'no-store' });
     response.end();
@@ -29,7 +29,7 @@ export async function handleJsonCommand<T>(request: IncomingMessage, response: S
     request.setEncoding('utf8');
     for await (const chunk of request.iterator({ destroyOnReturn: false })) {
       body += chunk;
-      if (body.length > 1024) {
+      if (body.length > bodyLimit) {
         request.resume();
         return finish(413);
       }
