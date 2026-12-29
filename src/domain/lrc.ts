@@ -1,0 +1,57 @@
+interface LrcLine {
+  readonly timeMs: number;
+  readonly text: string;
+}
+
+type LrcMetadata = Partial<Record<'title' | 'artist' | 'album', string>>;
+
+export type LrcParseResult =
+  | { status: 'ready'; metadata: LrcMetadata; lines: readonly LrcLine[] }
+  | { status: 'invalid'; reason: 'no-timestamps' | 'timestamp' | 'offset'; line?: number };
+
+const timestamp = /^\[(\d+):([0-5]\d)(?:[.:](\d{1,3}))?\]/;
+const metadataKeys = { ti: 'title', ar: 'artist', al: 'album' } as const;
+
+export function parseLrc(source: string): LrcParseResult {
+  const lines: LrcLine[] = [];
+  const metadata: LrcMetadata = {};
+  let offsetMs = 0;
+  let offsetLine: number | undefined;
+
+  for (const [index, rawLine] of source.split(/\r\n|\n|\r/).entries()) {
+    let remaining = rawLine.trim();
+    const tag = /^\[(ti|ar|al|offset):([^\]]*)\]\s*$/i.exec(remaining);
+    if (tag) {
+      const key = tag[1]!.toLowerCase();
+      const value = tag[2]!.trim();
+      if (key === 'offset') {
+        offsetMs = Number(value);
+        offsetLine = index + 1;
+        if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(offsetMs)) {
+          return { status: 'invalid', reason: 'offset', line: offsetLine };
+        }
+      } else if (value) {
+        metadata[metadataKeys[key as keyof typeof metadataKeys]] = value;
+      }
+      continue;
+    }
+
+    const times: number[] = [];
+    for (let match = timestamp.exec(remaining); match; match = timestamp.exec(remaining)) {
+      const timeMs = (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number((match[3] ?? '').padEnd(3, '0'));
+      if (!Number.isSafeInteger(timeMs)) return { status: 'invalid', reason: 'timestamp', line: index + 1 };
+      times.push(timeMs);
+      remaining = remaining.slice(match[0].length).trimStart();
+    }
+    if (/^\[\d+:/.test(remaining)) return { status: 'invalid', reason: 'timestamp', line: index + 1 };
+    for (const timeMs of times) lines.push({ timeMs, text: remaining });
+  }
+
+  if (!lines.length) return { status: 'invalid', reason: 'no-timestamps' };
+  // A positive LRC offset makes the line appear earlier. Preserve cues before zero.
+  const adjusted = lines.map(({ timeMs, text }) => ({ timeMs: timeMs - offsetMs, text }));
+  if (adjusted.some(line => !Number.isSafeInteger(line.timeMs))) {
+    return { status: 'invalid', reason: 'offset', line: offsetLine };
+  }
+  return { status: 'ready', metadata, lines: adjusted.sort((a, b) => a.timeMs - b.timeMs) };
+}
