@@ -748,6 +748,10 @@ nächsten Aufruf. Der Katalog übernimmt beim ersten Laden die vorhandenen
 Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
 Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
 Rig, bevor du das Fixture aus dem Katalog löschst.
+Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
+`@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
+versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
+Dropdown-Dateien stimmen mit `packages/ui` in Compliance Tools überein.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.

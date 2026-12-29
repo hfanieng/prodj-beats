@@ -1,0 +1,14 @@
+---
+import SearchableSelectEnhancement from '@hfanieng/ui/searchable-select-enhancement';
+---
+
+<script is:inline>
+  if (typeof HTMLElement.prototype.showPopover === 'function') {
+    document.documentElement.dataset.catalogSelects = '';
+  }
+</script>
+<SearchableSelectEnhancement scope="main" selector="html[data-catalog-selects] select[data-catalog-select]" />
+
+<style is:global>
+  .catalog-select { display: block; min-width: 0; --color-status-critical: var(--color-danger); }
+</style>

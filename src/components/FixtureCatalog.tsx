@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, fixtureCatalogStateSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
+import CatalogSelect from './CatalogSelect';
 
 interface FixtureEditor {
   id?: string;
@@ -124,12 +125,12 @@ export default function FixtureCatalog() {
       </label>
       <label>
         Geräteprofil
-        <select id="fixture-profile" value={editor.profileId} required disabled={pending}
+        <CatalogSelect id="fixture-profile" value={editor.profileId} aria-label="Geräteprofil" required disabled={pending}
           aria-invalid={Boolean(errors.profileId)} aria-describedby={errors.profileId ? 'fixture-profile-error' : undefined}
           onChange={event => setEditor({ ...editor, profileId: event.currentTarget.value })}>
           <option value="">Geräteprofil wählen</option>
           {FIXTURE_CATALOG_PROFILES.map(profile => <option key={profile.id} value={profile.id}>{profileLabels[profile.id]}</option>)}
-        </select>
+        </CatalogSelect>
         {errors.profileId && <span id="fixture-profile-error" class="fixture-catalog-error">{errors.profileId[0]}</span>}
       </label>
       <div class="fixture-catalog-actions">

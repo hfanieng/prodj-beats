@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
+import CatalogSelect from './CatalogSelect';
 import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, validateRigDraft,
   type AssignedRigPatchFields, type RigTrussFields } from '../domain/rig-patch-draft';
 
@@ -136,22 +137,22 @@ export default function RigPatchTable() {
             <div class="rigging-fields">
               <label>
                 Traverse
-                <select id={`rig-trussId-${id}`} value={trussId} aria-label={`Traverse für ${label}`} required disabled={locked}
+                <CatalogSelect id={`rig-trussId-${id}`} value={trussId} aria-label={`Traverse für ${label}`} required disabled={locked}
                   aria-invalid={Boolean(error.trussId)} aria-describedby={error.trussId ? `rig-fixture-truss-error-${id}` : undefined}
                   onChange={event => update(id, 'trussId', event.currentTarget.value)}>
                   <option value="">Traverse auswählen</option>
                   {trusses.map(truss => <option key={truss.id} value={truss.id}>{truss.name.trim() || 'Unbenannte Traverse'}</option>)}
-                </select>
+                </CatalogSelect>
                 {error.trussId && <span id={`rig-fixture-truss-error-${id}`} class="rig-patch-error">{error.trussId}</span>}
               </label>
               <label>
                 Lichtposition
-                <select id={`rig-positionId-${id}`} value={positionId} aria-label={`Lichtposition für ${label}`} required disabled={locked}
+                <CatalogSelect id={`rig-positionId-${id}`} value={positionId} aria-label={`Lichtposition für ${label}`} required disabled={locked}
                   aria-invalid={Boolean(error.positionId)} aria-describedby={error.positionId ? `rig-position-error-${id}` : undefined}
                   onChange={event => update(id, 'positionId', event.currentTarget.value)}>
                   <option value="">Position auswählen</option>
                   {RIG_POSITIONS.map(position => <option key={position} value={position}>{position}</option>)}
-                </select>
+                </CatalogSelect>
                 {error.positionId && <span id={`rig-position-error-${id}`} class="rig-patch-error">{error.positionId}</span>}
               </label>
               <label>
@@ -183,11 +184,11 @@ export default function RigPatchTable() {
     {loaded && <div class="rig-patch-toolbar rig-placement" role="group" aria-label="Fixture platzieren">
       <label>
         Fixture aus dem Katalog
-        <select id="rig-catalog-fixture" value={selectedFixture} disabled={locked || !available.length}
+        <CatalogSelect id="rig-catalog-fixture" value={selectedFixture} aria-label="Fixture aus dem Katalog" disabled={locked || !available.length}
           onChange={event => setSelectedFixture(event.currentTarget.value)}>
           <option value="">{available.length ? 'Fixture auswählen' : 'Keine unplatzierten Fixtures'}</option>
           {available.map(fixture => <option key={fixture.id} value={fixture.id}>{fixture.name}</option>)}
-        </select>
+        </CatalogSelect>
       </label>
       <button type="button" disabled={locked || !selectedFixture} onClick={placeFixture}>Fixture platzieren</button>
     </div>}

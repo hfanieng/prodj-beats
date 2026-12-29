@@ -36,15 +36,6 @@
   font: inherit;
 }
 .fixture-catalog :is(input, select) { display: block; width: 100%; }
-.fixture-catalog select {
-  appearance: none;
-  padding-inline-end: 1.65rem;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 0.9rem center, right 0.6rem center;
-  background-size: 0.3rem 0.3rem;
-  background-repeat: no-repeat;
-}
 .fixture-catalog button:enabled { cursor: pointer; }
 .fixture-catalog button:enabled:hover { border-color: var(--color-accent); }
 .fixture-catalog :disabled { opacity: 0.6; }

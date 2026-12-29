@@ -115,6 +115,26 @@ Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
   Standard-Patch wurde wiederhergestellt und die erzeugte Testdatei entfernt.
   Die Prüfung am NET-2 und an den Leuchten bleibt offen.
 
+### Teststand · Issue #13
+
+- **Safari auf dem Desktop.** Test-Fixture mit dem ApeLights-Profil für acht
+  Kanäle angelegt und umbenannt. Nach dem Neuladen waren der neue Name und das
+  Profil im Katalog vorhanden. In `/rigs/` ließ sich das Fixture unter dem
+  neuen Namen auswählen und die Aktion **Fixture platzieren** wurde aktiv.
+- **Safari im Modus für responsives Design (768 px).** Fixture in Rigs
+  gefiltert und ausgewählt. Anschließend den Testeintrag im Katalog entfernt.
+  Nach dem Neuladen war er im Katalog und in der Rigs-Auswahl verschwunden.
+- **Nachprüfung in Safari auf dem Desktop.** Ein neues Test-Fixture im
+  Rig-Entwurf auf Backtruss/B4 platziert und die DMX-Startadresse von 97 auf
+  105 geändert. Die doppelte Belegung blockierte das Speichern. Nachdem das
+  vorhandene Fixture nur im Testentwurf aus B4 gelöst wurde, war der Entwurf
+  speicherbar. Ein Reload verwarf den Testentwurf und zeigte wieder B4 mit
+  Startadresse 89. Das Test-Fixture wurde aus dem Katalog entfernt.
+- **Stand nach dem Test.** Der Katalog enthielt wieder zwölf Fixtures, alle
+  zwölf waren in Rigs platziert. Die physische DMX-Ausgabe blieb deaktiviert.
+- **Automatisiert.** 396 Tests bestanden. `npm run check` und `npm run build`
+  waren erfolgreich.
+
 ## Leuchten einrichten
 
 1. CONNECT in der App-Steuerung starten und die Ape Labs App verbinden.

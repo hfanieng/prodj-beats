@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import CatalogSelectEnhancement from '../components/CatalogSelectEnhancement.astro';
 import RigPatchTable from '../components/RigPatchTable';
 import '../styles/rig-patch.css';
 ---
@@ -7,4 +8,5 @@ import '../styles/rig-patch.css';
 <BaseLayout view="rigs" title="ProDJ Beats | Rigs"
   description="ApeLights-Patch in ProDJ Beats bearbeiten.">
   <RigPatchTable client:load />
+  <CatalogSelectEnhancement />
 </BaseLayout>
