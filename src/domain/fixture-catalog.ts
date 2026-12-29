@@ -20,7 +20,11 @@ export const fixtureCatalogSchema = z.array(fixtureCatalogEntrySchema)
 export type CatalogFixture = z.infer<typeof fixtureCatalogEntrySchema>;
 
 export const fixtureCatalogCommandSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['create', 'update']), fixture: fixtureCatalogEntrySchema }),
+  z.object({ action: z.literal('create'), fixture: fixtureCatalogEntrySchema }),
+  z.object({ action: z.literal('update'), fixture: fixtureCatalogEntrySchema }),
+  z.object({ action: z.literal('update-address'), fixture: fixtureCatalogEntrySchema, address: z.object({
+    previous: z.string(), value: z.string()
+  }) }),
   z.object({ action: z.literal('remove'), id: fixtureIdSchema })
 ]);
 

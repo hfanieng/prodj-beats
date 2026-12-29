@@ -167,3 +167,33 @@ test('the local catalog seeds existing fixtures and protects saved and active pl
   assert.equal((await request(reloaded, control, { action: 'apply', patch: placement })).status, 409);
   assert.deepEqual(await catalog(new RigPatchStore(path, warn)), initial);
 });
+
+test('editing a catalog fixture updates only its saved DMX address and rejects invalid or stale changes', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const original = store.outputPatch();
+  const control = new DmxControl(original);
+  const state = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = state.catalog![0];
+  const update = (previous: string, value: string) => request(store, control, {
+    action: 'update-address', fixture: { ...fixture, name: 'Neue Bezeichnung' }, address: { previous, value }
+  }, true);
+
+  assert.equal((await update('1', '9')).status, 422);
+  assert.equal((await update('1', '506')).status, 422);
+  assert.equal((await update('2', '105')).status, 409);
+  assert.deepEqual(rigPatchStateSchema.parse((await request(store, control)).body), state);
+  assert.equal((await update('1', '0105')).status, 204);
+  assert.equal((await update('1', '113')).status, 409);
+
+  const reloaded = new RigPatchStore(path, warn);
+  const persisted = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(persisted.active, state.active);
+  assert.deepEqual(reloaded.outputPatch(), original);
+  assert.deepEqual(persisted.catalog?.[0], { ...fixture, name: 'Neue Bezeichnung' });
+  assert.deepEqual(persisted.saved.fixtures[0], { ...state.saved.fixtures[0], startAddress: '105' });
+  assert.deepEqual(persisted.saved.fixtures.slice(1), state.saved.fixtures.slice(1));
+});

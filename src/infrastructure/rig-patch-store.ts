@@ -119,10 +119,21 @@ export class RigPatchStore {
       if (command.action === 'create' ? exists : !exists) return 409;
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
 
+      let saved = this.state.saved;
+      if (command.action === 'update-address') {
+        const { previous, value } = command.address;
+        const placement = saved.fixtures.find(row => row.fixtureId === id);
+        if (!placement || placement.startAddress !== previous) return 409;
+        const fixtures = saved.fixtures.map(row => row === placement ? { ...row, startAddress: value } : row);
+        const parsed = rigPatchCommandSchema.safeParse({ action: 'save', patch: { ...saved, fixtures } });
+        if (!parsed.success) return 422;
+        saved = parsed.data.patch;
+      }
+
       const catalog = command.action === 'remove' ? fixtures.filter(fixture => fixture.id !== id)
         : command.action === 'create' ? [...fixtures, command.fixture]
           : fixtures.map(fixture => fixture.id === id ? command.fixture : fixture);
-      return this.save({ ...this.state, catalog }) ? 204 : 500;
+      return this.save({ ...this.state, saved, catalog }) ? 204 : 500;
     }, 32768);
   }
 }

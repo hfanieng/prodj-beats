@@ -1,14 +1,13 @@
 .fixture-catalog {
   max-width: 64rem;
   margin: 0.75rem auto;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-panel);
 }
 
 .fixture-catalog-toolbar,
 .fixture-catalog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
-.fixture-catalog-toolbar, .fixture-catalog-empty { padding: 0.6rem 0.75rem; }
-.fixture-catalog-toolbar p, .fixture-catalog-empty { color: var(--color-text-subtle); }
+.fixture-catalog-toolbar { padding-block: 0.25rem; }
+.fixture-catalog-toolbar p { color: var(--color-text-subtle); }
+.fixture-catalog-toolbar p:empty { display: none; }
 .fixture-catalog-editor {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -18,15 +17,15 @@
   border-top: 1px solid var(--color-border);
 }
 .fixture-catalog-editor .fixture-catalog-actions { grid-column: 1 / -1; }
-.fixture-catalog-scroll { overflow-x: auto; }
-.fixture-catalog table { width: 100%; min-width: 32rem; border-collapse: collapse; }
-.fixture-catalog :is(th, td) { padding: 0.25rem 0.75rem; border-top: 1px solid var(--color-border); text-align: left; }
-.fixture-catalog th { overflow-wrap: anywhere; }
-.fixture-catalog thead { color: var(--color-text-subtle); }
-.fixture-catalog td:last-child { width: 1%; }
-.fixture-catalog td .fixture-catalog-actions { flex-wrap: nowrap; }
+.fixture-catalog table { min-width: 36rem; }
+.fixture-catalog .data-table :is(th, td) { vertical-align: middle; }
+.fixture-catalog .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; }
+.fixture-catalog .data-table__actions .fixture-catalog-actions { flex-wrap: nowrap; }
+.fixture-catalog .data-table__actions .button { min-width: 44px; min-height: 44px; }
+.fixture-catalog-address input { max-width: 8ch; }
+.fixture-catalog-address small { display: block; color: var(--color-text-subtle); }
 
-.fixture-catalog :is(button, input, select) {
+.fixture-catalog :is(button:not(.button), input, select) {
   min-height: 44px;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--color-border);
