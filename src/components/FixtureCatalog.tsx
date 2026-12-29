@@ -69,10 +69,10 @@ export default function FixtureCatalog() {
   }, [editor, fixtures]);
 
   function open(fixture?: CatalogFixture) {
-    nextFocus.current = 'fixture-name';
+    const startAddress = savedPlacements.find(row => row.fixtureId === fixture?.id)?.startAddress ?? fixture?.preferredStartAddress;
+    nextFocus.current = fixture && startAddress === undefined ? `fixture-address-${fixture.id}` : 'fixture-name';
     setShowErrors(false);
     setAddressFailure('');
-    const startAddress = savedPlacements.find(row => row.fixtureId === fixture?.id)?.startAddress ?? fixture?.preferredStartAddress;
     setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress) }
       : { name: '', profileId: '' });
   }
@@ -208,6 +208,7 @@ export default function FixtureCatalog() {
         <td class="fixture-catalog-address">
           {editing && editedAddress !== undefined ? <>
             <input id={`fixture-address-${fixture.id}`} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
+              placeholder="Startadresse"
               aria-label={`DMX-Startadresse für ${fixture.name}`} aria-invalid={Boolean(rowError)}
               aria-describedby={rowError ? 'fixture-address-error' : undefined}
               onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
