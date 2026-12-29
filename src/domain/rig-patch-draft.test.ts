@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_RIG } from './rig';
+import { DEFAULT_RIG, riggingGroups } from './rig';
 import { defaultRigPatchFields, validateRigDraft, validateRigPatch } from './rig-patch-draft';
 
 const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
@@ -27,6 +27,19 @@ test('default trusses group the existing positions and draft validation rejects 
   assert.equal(errors.trusses[1], undefined);
   assert.ok(errors.trusses[2]);
   assert.ok(errors.fixtures[0].trussId);
+});
+
+test('rigging shows ordered left and right areas at the front and direct positions at the back', () => {
+  const front = DEFAULT_RIG.fixtures.filter(fixture => fixture.trussId === 'front').reverse();
+  const back = DEFAULT_RIG.fixtures.filter(fixture => fixture.trussId === 'back');
+  const groups = riggingGroups('front', front);
+  assert.deepEqual(groups.areas.map(area => [area.label, area.fixtures.map(fixture => fixture.positionId)]), [
+    ['Links', ['L1', 'L2', 'L3', 'L4']], ['Rechts', ['R1', 'R2', 'R3', 'R4']]
+  ]);
+  assert.deepEqual(groups.direct, []);
+  assert.deepEqual(riggingGroups('back', back), { areas: [], direct: back });
+  assert.deepEqual(riggingGroups('front', [...front, back[0]]).direct, [back[0]]);
+  assert.deepEqual(riggingGroups('side', [front[0]]), { areas: [], direct: [front[0]] });
 });
 
 test('blank fields, unknown positions and invalid start addresses receive field errors', () => {

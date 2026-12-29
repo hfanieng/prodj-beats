@@ -3,13 +3,22 @@ import { BACKTRUSS_SPOT_IDS, FRONTTRUSS_SPOT_IDS } from './light-output';
 
 export const RIG_POSITIONS = [...FRONTTRUSS_SPOT_IDS.left, ...FRONTTRUSS_SPOT_IDS.right, ...BACKTRUSS_SPOT_IDS] as const;
 
-export const DEFAULT_TRUSSES = Object.freeze([
+const DEFAULT_TRUSSES = Object.freeze([
   Object.freeze({ id: 'front', name: 'Fronttruss' }),
   Object.freeze({ id: 'back', name: 'Backtruss' })
 ] as const);
 
 export function defaultTrussId(positionId: typeof RIG_POSITIONS[number]) {
   return positionId.startsWith('B') ? 'back' : 'front';
+}
+
+export function riggingGroups<T extends { positionId: string }>(trussId: string, fixtures: readonly T[]) {
+  if (trussId !== DEFAULT_TRUSSES[0].id) return { direct: fixtures, areas: [] };
+
+  const areas = ([['Links', FRONTTRUSS_SPOT_IDS.left], ['Rechts', FRONTTRUSS_SPOT_IDS.right]] as const)
+    .map(([label, positions]) => ({ label, fixtures: positions.flatMap(position =>
+      fixtures.filter(fixture => fixture.positionId === position)) }));
+  return { areas, direct: fixtures.filter(fixture => !areas.some(area => area.fixtures.includes(fixture))) };
 }
 
 interface RigFixture {

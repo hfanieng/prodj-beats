@@ -6,37 +6,44 @@
 }
 
 .rig-patch-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.4rem 1rem;
   padding: 0.6rem 0.75rem;
   border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
-.rig-trusses { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--color-border); }
-.rig-trusses-header { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
-.rig-trusses h2 { font-size: 1rem; }
-.rig-trusses ul { margin: 0; padding: 0; list-style: none; }
-.rig-trusses li {
-  display: grid;
-  grid-template-columns: minmax(0, 20rem) max-content max-content;
-  align-items: start;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
+.rigging-truss { padding: 0.75rem; }
+.rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
+.rigging-truss h2 { font-size: 1.15rem; }
+.rigging-area { margin: 0.5rem 0 0.5rem 0.3rem; padding-inline-start: 0.8rem; border-inline-start: 1px solid var(--color-border); }
+.rigging-area h3 { font-size: 1rem; }
+.rigging-fixtures { margin: 0; padding: 0; list-style: none; }
+.rigging-fixtures li { border-bottom: 1px solid var(--color-border); }
+.rigging-fixtures li:last-child { border-bottom: 0; }
+.rigging-truss summary {
+  min-height: 44px;
+  padding: 0.45rem 0.25rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.rig-trusses li > span { color: var(--color-text-subtle); align-self: center; }
-.rig-patch-scroll { overflow-x: auto; }
-.rig-patch table { width: 100%; min-width: 42rem; table-layout: fixed; border-collapse: collapse; }
-.rig-patch :is(th, td) { padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
-.rig-patch thead { color: var(--color-text-subtle); }
-.rig-patch tr { border-bottom: 1px solid var(--color-border); }
-.rig-patch tbody tr:last-child { border-bottom: 0; }
-.rig-patch th:nth-child(1) { width: 22%; }
-.rig-patch th:nth-child(2) { width: 25%; }
-.rig-patch th:nth-child(3) { width: 21%; }
-.rig-patch th:last-child { width: 7rem; }
+.rigging-fixture summary span { margin-inline-start: 0.65rem; }
+.rigging-address,
+.rigging-empty,
+.rigging-settings p { color: var(--color-text-subtle); }
+.rigging-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+  padding: 0.25rem 0.5rem 0.75rem;
+}
 
 .rig-patch :is(button, input, select) {
   min-height: 44px;
@@ -64,3 +71,4 @@
 .rig-patch :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .rig-patch [aria-invalid='true'] { border-color: var(--color-danger); }
 .rig-patch-error { display: block; color: var(--color-danger); font-size: 0.875rem; }
+.rig-patch summary .rig-patch-error { display: inline; }

@@ -76,11 +76,13 @@ unbeteiligten Leuchten auf unerwartete Reaktionen prüfen.
 Das [Standard-Rig](../../../src/domain/rig.ts) ordnet den zwölf Lichtpositionen
 das vorhandene RGBW-Profil mit acht Kanälen und ihre DMX-Startadressen zu.
 Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
-Unter **Rigs** (`/rigs/`) lassen sich Traversen anlegen und benennen. Jede
-ApeLight erhält eine Traverse, eine Lichtposition und eine DMX-Startadresse.
-Der Standardaufbau und ältere gespeicherte Patches verwenden **Fronttruss**
-für L1–L4 und R1–R4 sowie **Backtruss** für B1–B4. Zum Entfernen einer belegten
-Traverse zuerst ihre ApeLights umordnen. Die Traverse beschreibt den Aufbau.
+Unter **Rigs** (`/rigs/`) zeigt die Hierarchie den **Fronttruss** mit den
+Bereichen **Links** (L1–L4) und **Rechts** (R1–R4). Die Positionen B1–B4 liegen
+direkt unter **Backtruss**. Das gilt auch beim Laden des bisherigen Standard-Patches.
+Die Einträge lassen sich aufklappen, um Traverse, Lichtposition und DMX-Startadresse
+einer bereits platzierten ApeLight zu bearbeiten. Das Anlegen und Verwalten von
+Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13).
+Zum Entfernen einer belegten Traverse zuerst ihre ApeLights umordnen.
 Die Lichtposition bestimmt weiter die Zuordnung zur bestehenden Lichtlogik.
 Die Feldprüfung meldet fehlende Werte,
 doppelte Positionen, Startadressen außerhalb von 1–505 und überlappende Kanäle.
