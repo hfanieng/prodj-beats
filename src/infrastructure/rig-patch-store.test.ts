@@ -188,6 +188,7 @@ test('editing a catalog fixture updates only its saved DMX address and rejects i
   assert.deepEqual(rigPatchStateSchema.parse((await request(store, control)).body), state);
   assert.equal((await update('1', '0105')).status, 204);
   assert.equal((await update('1', '113')).status, 409);
+  assert.equal((await request(store, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 409);
 
   const reloaded = new RigPatchStore(path, warn);
   const persisted = rigPatchStateSchema.parse((await request(reloaded, control)).body);

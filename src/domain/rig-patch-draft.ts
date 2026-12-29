@@ -46,7 +46,7 @@ const legacyPatch = z.array(fixtureFields).max(RIG_POSITIONS.length).transform((
 })).pipe(patchSchema);
 
 const storedPatch = z.union([patchSchema, legacyPatch]);
-export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']), patch: patchSchema });
+export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']), patch: patchSchema, expectedSaved: patchSchema.optional() });
 export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch, catalog: fixtureCatalogSchema.optional() });
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
 

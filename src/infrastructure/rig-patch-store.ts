@@ -91,7 +91,8 @@ export class RigPatchStore {
   handle(request: IncomingMessage, response: ServerResponse, applyPatch: (patch: LightingPatch) => void) {
     if (request.method === 'GET') return this.sendJson(response, this.state);
 
-    return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, patch }) => {
+    return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, patch, expectedSaved }) => {
+      if (expectedSaved && JSON.stringify(expectedSaved) !== JSON.stringify(rigPatchStateSchema.parse(this.state).saved)) return 409;
       const fixtures = patch.fixtures.map(({ name: _legacyName, ...placement }) => ({
         ...placement,
         fixtureId: placement.fixtureId ?? this.state.saved.fixtures.find(row =>

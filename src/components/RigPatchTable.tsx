@@ -3,7 +3,7 @@ import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
 import CatalogSelect from './CatalogSelect';
 import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, validateRigDraft,
-  type AssignedRigPatchFields, type RigTrussFields } from '../domain/rig-patch-draft';
+  type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
 interface PatchRow extends AssignedRigPatchFields {
   id: number;
@@ -24,6 +24,7 @@ export default function RigPatchTable() {
   const nextTrussId = useRef(1);
   const nextRowId = useRef(RIG_POSITIONS.length);
   const nextFocus = useRef<string | null>(null);
+  const expectedSaved = useRef<RigPatchState['saved']>();
   const errors = validateRigDraft(trusses, rows);
   const locked = !loaded || pending;
   const invalid = errors.trusses.some(Boolean) || errors.fixtures.some(error => Object.keys(error).length > 0);
@@ -40,6 +41,7 @@ export default function RigPatchTable() {
         setRows(withRowIds(state.saved.fixtures));
         setTrusses(state.saved.trusses);
         setCatalog(state.catalog ?? []);
+        expectedSaved.current = state.saved;
         setNotice(JSON.stringify(state.active) === JSON.stringify(state.saved)
           ? 'Der geladene Patch ist für DMX übernommen.' : 'Gespeicherter Entwurf geladen. Für DMX gilt der zuletzt übernommene Patch.');
         setLoaded(true);
@@ -104,7 +106,7 @@ export default function RigPatchTable() {
   }
 
   async function submit(action: 'save' | 'apply') {
-    const command = rigPatchCommandSchema.safeParse({ action, patch: { trusses, fixtures: rows } });
+    const command = rigPatchCommandSchema.safeParse({ action, patch: { trusses, fixtures: rows }, expectedSaved: expectedSaved.current });
     if (locked || !command.success) return;
     setPending(true);
     setNotice('');
@@ -112,7 +114,12 @@ export default function RigPatchTable() {
     try {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(command.data), signal: AbortSignal.timeout(3000) });
+      if (response.status === 409) {
+        setFailure('Der gespeicherte Patch oder der Fixture-Katalog wurde inzwischen geändert. Lade Rigs neu.');
+        return;
+      }
       if (!response.ok) throw new Error('Patch request failed');
+      expectedSaved.current = command.data.patch;
       setNotice(action === 'apply' ? 'Patch gespeichert und für DMX übernommen.' : 'Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
     } catch {
       setFailure('Der Dev-Server hat die Änderung nicht bestätigt. Lade die Seite neu, um den gespeicherten Stand zu prüfen.');
