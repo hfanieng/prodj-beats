@@ -29,7 +29,8 @@
 .fixture-catalog .data-table__actions .fixture-catalog-actions { flex-wrap: nowrap; }
 .fixture-catalog .data-table__actions .button { min-width: 44px; min-height: 44px; }
 .fixture-catalog-address input { max-width: 8rem; }
-.fixture-catalog-address small { display: block; color: var(--color-text-subtle); }
+.fixture-catalog-address small,
+.fixture-catalog-draft { display: block; color: var(--color-text-subtle); }
 
 .fixture-catalog :is(button:not(.button, .table-sort), input, select) {
   min-height: 44px;

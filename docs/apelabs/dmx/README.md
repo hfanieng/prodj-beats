@@ -114,7 +114,11 @@ nach einem Serverneustart geladen. Die physische Ausgabe wird in **Connections**
 freigegeben. Die Acht-Kanal-Belegung der Leuchten muss zum Patch passen.
 Die Lighting-Vorschau zeigt die konfigurierte Midtruss zwischen Front- und
 Backtruss. Platzierungen, die nur im gespeicherten Entwurf stehen, sind als
-solche gekennzeichnet.
+solche gekennzeichnet. Die geöffnete Vorschau lädt Änderungen am Rig nach,
+auch wenn die ausgegebenen DMX-Adressen gleich bleiben. In **Fixtures** ist
+ein Wechsel von Traverse oder Lichtposition bis zur Übernahme als **Nur im
+Entwurf** gekennzeichnet. Bei einer zwischenzeitlichen Umbenennung meldet
+die Adressbearbeitung einen Konflikt.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 

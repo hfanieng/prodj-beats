@@ -5,7 +5,8 @@ import Icon from '@hfanieng/ui/icon';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
-import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigPatch, type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
+import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, sameRigPosition, validateRigPatch,
+  type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
 import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
 
@@ -164,9 +165,11 @@ export default function FixtureCatalog() {
       setNotice(`Für ${fixture.name} wurden keine Änderungen eingegeben.`);
       return;
     }
-    const command = address ? { action: 'update-address', fixture, address } as const
-      : preferenceChanged ? { action: 'update-preferred-address', fixture, previous: previousPreference } as const
-      : { action: editor.id ? 'update' : 'create', fixture } as const;
+    const expectedFields = original && { name: original.name, profileId: original.profileId };
+    const command = !expectedFields ? { action: 'create', fixture } as const
+      : address ? { action: 'update-address', fixture, expectedFields, address } as const
+      : preferenceChanged ? { action: 'update-preferred-address', fixture, expectedFields, previous: previousPreference } as const
+      : { action: 'update', fixture, expectedFields } as const;
     if (!await persist(command)) return;
     if (address) setRig(current => current && ({ ...current, saved: { ...current.saved, fixtures: current.saved.fixtures.map(row =>
       row.fixtureId === fixture.id ? { ...row, startAddress: address.value } : row) } }));
@@ -290,6 +293,7 @@ export default function FixtureCatalog() {
       const placed = placedIds.has(fixture.id);
       const saved = savedPlacements.find(row => row.fixtureId === fixture.id);
       const active = activePlacements.find(row => row.fixtureId === fixture.id);
+      const positionChanged = saved && active && !sameRigPosition(saved, active);
       const selection = saved ? positionKey(saved) : '';
       const startAddress = saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress;
       const positionLabel = placementOptions.find(option => option.key === selection)?.label;
@@ -348,6 +352,7 @@ export default function FixtureCatalog() {
               {label}
             </option>)}
           </CatalogSelect>
+          {positionChanged && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
           {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
         </td>
         <td hidden>{positionLabel ?? 'Nicht platziert'}</td>

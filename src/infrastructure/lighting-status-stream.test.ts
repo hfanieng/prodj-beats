@@ -83,6 +83,9 @@ test('browser SSE validates frames, clears disconnected data, resumes and closes
   const deliver = (data: string) => message.call(source as EventSource, { data } as MessageEvent);
   deliver(JSON.stringify(status));
   assert.equal(updates.at(-1)!.sentFrames, 1);
+  const rigRevision = '00000000-0000-4000-8000-000000000001';
+  deliver(JSON.stringify({ ...status, rigRevision }));
+  assert.equal(updates.at(-1)?.rigRevision, rigRevision);
   const djayInput = { deckLevelsDb: [-9, -300, null, null], crossfader: 0.75, deck1: { section: 'Verse', nextSection: 'Chorus' } };
   deliver(JSON.stringify({ ...status, djayInput }));
   assert.deepEqual(updates.at(-1)?.djayInput, djayInput);
@@ -122,16 +125,19 @@ test('preview accepts complete snapshots on late join and rejects stale or misma
 test('preview expires without new sends, reconnects and cleans up its timer', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const updates: string[] = [];
+  const revisions: string[] = [];
   let receive!: (value: LightingOutputStatus | null) => void;
   let closed = false;
   const stop = observePreview(callback => {
     receive = callback;
     return () => { closed = true; };
-  }, preview => updates.push(preview.source));
-  receive(status);
+  }, preview => updates.push(preview.source), revision => revisions.push(revision));
+  receive({ ...status, rigRevision: 'initial' });
   t.mock.timers.tick(previewTimeoutMs - 1);
-  receive({ ...status });
+  receive({ ...status, rigRevision: 'new-layout' });
+  receive({ ...status, rigRevision: 'new-layout' });
   assert.deepEqual(updates, ['sent']);
+  assert.deepEqual(revisions, ['initial', 'new-layout']);
   t.mock.timers.tick(1);
   receive(status);
   assert.deepEqual(updates, ['sent', 'stale']);

@@ -121,7 +121,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         const output = sink.status();
         const now = Date.now();
         return {
-          ...output, frameStale: output.lastSentMs !== null && now - output.lastSentMs >= previewTimeoutMs,
+          ...output, rigRevision: rigPatch.revision,
+          frameStale: output.lastSentMs !== null && now - output.lastSentMs >= previewTimeoutMs,
           dmx: { control: control.snapshot(), loopback: sink.monitorStatus() },
           djayInput: source.lightingInput(now)
         };

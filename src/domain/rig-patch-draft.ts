@@ -18,6 +18,12 @@ export interface RigPositionFields { id: string; sourceId: typeof RIG_POSITIONS[
 export interface RigTrussFields { id: string; name: string; positions?: RigPositionFields[] }
 export interface AssignedRigPatchFields extends RigPatchFields { trussId: string }
 
+type RigPositionRef = Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>;
+
+export function sameRigPosition(first: RigPositionRef, second: RigPositionRef): boolean {
+  return first.trussId === second.trussId && first.positionId === second.positionId;
+}
+
 export const defaultRigPatchFields = (): RigPatchState['saved'] => ({
   trusses: DEFAULT_RIG.trusses.map(truss => ({ ...truss })),
   fixtures: DEFAULT_RIG.fixtures.map(({ positionId, trussId, startAddress }) => ({

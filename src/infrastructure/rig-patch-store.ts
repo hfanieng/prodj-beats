@@ -40,6 +40,7 @@ export class RigPatchStore {
   private state: StoredState;
   private savedContent?: string;
   private writeBlocked = false;
+  private currentRevision = randomUUID();
 
   constructor(private readonly path: string, private readonly warn: (message: string) => void) {
     try {
@@ -67,6 +68,8 @@ export class RigPatchStore {
     return [...standard, ...custom];
   }
 
+  get revision() { return this.currentRevision; }
+
   private sendJson(response: ServerResponse, payload: object) {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify(payload));
@@ -92,6 +95,7 @@ export class RigPatchStore {
     }
     this.state = next;
     this.savedContent = content;
+    this.currentRevision = randomUUID();
     return true;
   }
 
@@ -126,6 +130,8 @@ export class RigPatchStore {
       const existing = fixtures.find(fixture => fixture.id === id);
       if (command.action === 'create' ? existing : !existing) return 409;
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
+      if ('expectedFields' in command && (existing?.name !== command.expectedFields.name
+        || existing.profileId !== command.expectedFields.profileId)) return 409;
 
       let saved = this.state.saved;
       if (command.action === 'update-address') {

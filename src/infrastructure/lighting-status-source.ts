@@ -17,6 +17,7 @@ const statusSchema = z.object({
   patch: z.array(patchEntry.extend({
     sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional()
   })).max(maxRigFixtures).optional(),
+  rigRevision: z.uuid().optional(),
   frameStale: z.boolean().optional(),
   dmx: z.object({ control: dmxControlSchema, loopback: z.object({ lastFrame: sentFrame, failed: z.boolean() }) }).optional(),
   djayInput: z.object({

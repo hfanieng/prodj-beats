@@ -50,10 +50,16 @@ export function outputPreview(output: LightingOutputStatus | null | undefined) {
 
 type Subscribe = (receive: (output: LightingOutputStatus | null) => void) => () => void;
 
-export function observePreview(subscribe: Subscribe, setPreview: (preview: ReturnType<typeof outputPreview>) => void) {
+export function observePreview(subscribe: Subscribe, setPreview: (preview: ReturnType<typeof outputPreview>) => void,
+  onRigRevision?: (revision: string) => void) {
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let lastSentMs: number | null = null;
+  let lastRigRevision: string | undefined;
   const stop = subscribe(output => {
+    if (output?.rigRevision && lastRigRevision !== output.rigRevision) {
+      lastRigRevision = output.rigRevision;
+      onRigRevision?.(lastRigRevision);
+    }
     const next = outputPreview(output);
     // Repeated snapshots (e.g. OSC updates) must not extend a frozen frame.
     if (next.source === 'sent' && output && output.lastSentMs === lastSentMs) return;

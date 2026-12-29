@@ -87,14 +87,15 @@ function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: 
 
 function useOutputPreview(enabled: boolean) {
   const [preview, setPreview] = useState(() => outputPreview(undefined));
+  const [rigRevision, setRigRevision] = useState<string>();
   useEffect(() => {
     if (!enabled) return;
-    return observePreview(observeLightingOutput, setPreview);
+    return observePreview(observeLightingOutput, setPreview, setRigRevision);
   }, [enabled]);
-  return preview;
+  return { preview, rigRevision };
 }
 
-function useRigLayout(patchKey: string) {
+function useRigLayout(revision: string | undefined) {
   const [rig, setRig] = useState<RigPatchState>();
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -118,7 +119,7 @@ function useRigLayout(patchKey: string) {
       request?.abort();
       document.removeEventListener('visibilitychange', refreshVisible);
     };
-  }, [patchKey]);
+  }, [revision]);
   return rig;
 }
 
@@ -135,9 +136,9 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }, [eventMs, timeScale, running]);
   const now = Math.max(eventMs, time);
   const live = import.meta.env.DEV && selection !== 'replay';
-  const output = useOutputPreview(import.meta.env.DEV);
+  const { preview: output, rigRevision } = useOutputPreview(import.meta.env.DEV);
   const patch = output.patch ?? MONITOR_PATCH;
-  const rig = useRigLayout(JSON.stringify(patch));
+  const rig = useRigLayout(rigRevision);
   const midtruss = midtrussPreview(rig);
   const otherSpots = patch.filter(spot => !midtruss?.active.some(item => item.id === spot.id));
   const customPositions = otherSpots.filter(fixture => fixture.sourceId);

@@ -190,7 +190,9 @@ test('the local catalog seeds existing fixtures and protects saved and active pl
   assert.equal((await request(reloaded, control, { action: 'save', patch: placement })).status, 204);
   assert.equal((await request(reloaded, control, erase, true)).status, 409);
   assert.equal((await request(reloaded, control, { action: 'apply', patch: placement })).status, 204);
-  assert.equal((await request(reloaded, control, { action: 'update', fixture: { ...fixture, name: 'Reserve' } }, true)).status, 204);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: { ...fixture, name: 'Reserve' }, expectedFields: fixture
+  }, true)).status, 204);
   assert.equal((await catalog(reloaded)).fixtures.at(-1)?.name, 'Reserve');
   assert.equal(rigPatchStateSchema.parse((await request(reloaded, control)).body).active.fixtures[0]?.fixtureId, fixture.id);
   assert.equal((await request(reloaded, control, { action: 'save', patch: saved })).status, 204);
@@ -211,8 +213,8 @@ test('editing a catalog fixture updates only its saved DMX address and rejects i
   const control = new DmxControl(original);
   const state = rigPatchStateSchema.parse((await request(store, control)).body);
   const fixture = state.catalog![0];
-  const update = (previous: string, value: string) => request(store, control, {
-    action: 'update-address', fixture: { ...fixture, name: 'Neue Bezeichnung' }, address: { previous, value }
+  const update = (previous: string, value: string, expectedFields = fixture) => request(store, control, {
+    action: 'update-address', fixture: { ...fixture, name: 'Neue Bezeichnung' }, expectedFields, address: { previous, value }
   }, true);
 
   assert.equal((await update('1', '9')).status, 422);
@@ -220,7 +222,7 @@ test('editing a catalog fixture updates only its saved DMX address and rejects i
   assert.equal((await update('2', '105')).status, 409);
   assert.deepEqual(rigPatchStateSchema.parse((await request(store, control)).body), state);
   assert.equal((await update('1', '0105')).status, 204);
-  assert.equal((await update('1', '113')).status, 409);
+  assert.equal((await update('1', '113', { ...fixture, name: 'Neue Bezeichnung' })).status, 409);
   assert.equal((await request(store, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 409);
 
   const reloaded = new RigPatchStore(path, warn);
@@ -230,6 +232,53 @@ test('editing a catalog fixture updates only its saved DMX address and rejects i
   assert.deepEqual(persisted.catalog?.[0], { ...fixture, name: 'Neue Bezeichnung' });
   assert.deepEqual(persisted.saved.fixtures[0], { ...state.saved.fixtures[0], startAddress: '105' });
   assert.deepEqual(persisted.saved.fixtures.slice(1), state.saved.fixtures.slice(1));
+});
+
+test('a concurrent rename blocks stale address edits without changing the saved or active patch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-rename-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new RigPatchStore(join(dir, 'rig-patch.json'), message => assert.fail(message));
+  const control = new DmxControl(store.outputPatch());
+  const initial = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = initial.catalog![0];
+  const renamed = { ...fixture, name: 'Neuer Name' };
+  assert.equal((await request(store, control, {
+    action: 'update', fixture: renamed, expectedFields: fixture
+  }, true)).status, 204);
+  const stale = { action: 'update-address', fixture, expectedFields: fixture, address: { previous: '1', value: '161' } };
+  assert.equal((await request(store, control, stale, true)).status, 409);
+  const unchanged = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.deepEqual(unchanged.saved, initial.saved);
+  assert.deepEqual(unchanged.active, initial.active);
+  assert.deepEqual(unchanged.catalog?.[0], renamed);
+
+  assert.equal((await request(store, control, { ...stale, fixture: renamed, expectedFields: renamed }, true)).status, 204);
+  const updated = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.equal(updated.saved.fixtures[0].startAddress, '161');
+  assert.deepEqual(updated.active, initial.active);
+  assert.deepEqual(updated.catalog?.[0], renamed);
+});
+
+test('saving and applying a layout-only change advances the preview revision even with identical DMX addresses', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-revision-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new RigPatchStore(join(dir, 'rig-patch.json'), message => assert.fail(message));
+  const control = new DmxControl(store.outputPatch());
+  const activeOutput = store.outputPatch();
+  const initial = rigPatchStateSchema.parse((await request(store, control)).body);
+  const patch = {
+    trusses: [...initial.saved.trusses, { id: 'middle', name: 'Midtruss' }],
+    fixtures: [{ ...initial.saved.fixtures[0], trussId: 'middle' }, ...initial.saved.fixtures.slice(1)]
+  };
+  const initialRevision = store.revision;
+  assert.equal((await request(store, control, { action: 'save', patch })).status, 204);
+  const draftRevision = store.revision;
+  assert.notEqual(draftRevision, initialRevision);
+  assert.equal((await request(store, control, { action: 'save', patch })).status, 204);
+  assert.equal(store.revision, draftRevision);
+  assert.equal((await request(store, control, { action: 'apply', patch })).status, 204);
+  assert.notEqual(store.revision, draftRevision);
+  assert.deepEqual(store.outputPatch(), activeOutput);
 });
 
 test('an unplaced fixture retains its optional start address and name across reloads without changing the patch', async t => {
@@ -244,7 +293,7 @@ test('an unplaced fixture retains its optional start address and name across rel
   assert.equal((await catalogCommand({ action: 'create', fixture })).status, 204);
   const before = rigPatchStateSchema.parse((await request(store, control)).body);
   const renamed = { ...fixture, name: 'Reserve', preferredStartAddress: 105 };
-  const setAddress = { action: 'update-preferred-address', fixture: renamed, previous: null };
+  const setAddress = { action: 'update-preferred-address', fixture: renamed, expectedFields: fixture, previous: null };
   assert.equal((await catalogCommand({ ...setAddress, fixture: { ...renamed, preferredStartAddress: 506 } })).status, 400);
   assert.equal((await catalogCommand(setAddress)).status, 204);
   assert.equal((await catalogCommand(setAddress)).status, 409);
@@ -255,10 +304,10 @@ test('an unplaced fixture retains its optional start address and name across rel
   assert.deepEqual(after.catalog?.at(-1), renamed);
 
   const nameOnly = { ...fixture, name: 'Reserve links' };
-  assert.equal((await catalogCommand({ action: 'update', fixture: nameOnly })).status, 204);
+  assert.equal((await catalogCommand({ action: 'update', fixture: nameOnly, expectedFields: renamed })).status, 204);
   const withPreference = rigPatchStateSchema.parse((await request(store, control)).body);
   assert.deepEqual(withPreference.catalog?.at(-1), { ...nameOnly, preferredStartAddress: 105 });
-  assert.equal((await catalogCommand({ action: 'update-preferred-address', fixture: nameOnly, previous: 105 })).status, 204);
+  assert.equal((await catalogCommand({ action: 'update-preferred-address', fixture: nameOnly, expectedFields: nameOnly, previous: 105 })).status, 204);
   const cleared = rigPatchStateSchema.parse((await request(store, control)).body);
   assert.deepEqual(cleared.catalog?.at(-1), nameOnly);
 
