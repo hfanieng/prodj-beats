@@ -81,6 +81,10 @@ export default function FixtureCatalog() {
   }, []);
 
   useLayoutEffect(() => {
+    listElements?.rows.closest('[data-filterable-table]')?.dispatchEvent(new Event('table-rows-change'));
+  }, [listElements, fixtures, rig]);
+
+  useLayoutEffect(() => {
     const target = nextFocus.current;
     nextFocus.current = null;
     if (target) document.getElementById(target.id)?.focus({ preventScroll: target.stayInList });
@@ -171,7 +175,7 @@ export default function FixtureCatalog() {
     setEditor(null);
   }
 
-  async function remove(fixture: CatalogFixture, index: number) {
+  async function remove(fixture: CatalogFixture) {
     if (pending || editor) return;
     if (placedIds.has(fixture.id)) {
       setNotice('');
@@ -180,8 +184,10 @@ export default function FixtureCatalog() {
       return;
     }
     if (!await persist({ action: 'remove', id: fixture.id })) return;
-    const next = fixtures[index + 1] ?? fixtures[index - 1];
-    nextFocus.current = next ? { id: `fixture-edit-${next.id}`, stayInList: true } : { id: 'fixture-add' };
+    const visibleRows = Array.from(listElements?.rows.querySelectorAll<HTMLElement>('[data-fixture-id]:not([hidden])') ?? []);
+    const index = visibleRows.findIndex(row => row.dataset.fixtureId === fixture.id);
+    const next = (visibleRows[index + 1] ?? visibleRows[index - 1])?.dataset.fixtureId;
+    nextFocus.current = next ? { id: `fixture-edit-${next}`, stayInList: true } : { id: 'fixture-add' };
     setFixtures(current => current.filter(item => item.id !== fixture.id));
     setNotice(`${fixture.name} entfernt.`);
   }
@@ -283,7 +289,8 @@ export default function FixtureCatalog() {
       const saved = savedPlacements.find(row => row.fixtureId === fixture.id);
       const active = activePlacements.find(row => row.fixtureId === fixture.id);
       const selection = saved ? positionKey(saved) : '';
-      const startAddress = saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress ?? '–';
+      const startAddress = saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress;
+      const positionLabel = placementOptions.find(option => option.key === selection)?.label;
       const positionError = placementFailure?.id === fixture.id ? placementFailure.message : undefined;
       const editing = editor?.id === fixture.id;
       const rowError = (showErrors && invalidAddress) || addressFailure;
@@ -291,7 +298,7 @@ export default function FixtureCatalog() {
       const removeLabel = placed ? `Löschoptionen für ${fixture.name}, Zeile ${index + 1}` : `${fixture.name} entfernen, Zeile ${index + 1}`;
       const saveLabel = `Änderungen für ${fixture.name} speichern`;
       const cancelLabel = `Bearbeitung von ${fixture.name} abbrechen`;
-      return <tr key={fixture.id}>
+      return <tr key={fixture.id} data-fixture-id={fixture.id}>
         <td class="data-table__actions"><div class="fixture-catalog-actions" role="group" aria-label={`Aktionen für ${fixture.name}`}>
           {editing ? <>
             <button type="submit" form="fixture-editor" class="button button--primary button--compact button--icon"
@@ -305,12 +312,12 @@ export default function FixtureCatalog() {
           </button>
           <button id={`fixture-remove-${fixture.id}`} class="button button--secondary button--compact button--icon" type="button"
             disabled={!!editor || pending} aria-haspopup={placed ? 'dialog' : undefined}
-            aria-label={removeLabel} title={removeLabel} onClick={() => void remove(fixture, index)}><Icon name="delete" size={16} /></button>
+            aria-label={removeLabel} title={removeLabel} onClick={() => void remove(fixture)}><Icon name="delete" size={16} /></button>
           </>}
         </div></td>
-        <th scope="row">{editing ? <><span hidden>{fixture.name}</span>{nameInput}</> : fixture.name}</th>
-        <td>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}</> : profileLabels[fixture.profileId]}</td>
-        <td class="fixture-catalog-address">
+        <th scope="row" data-sort-value={fixture.name}>{editing ? <><span hidden>{fixture.name}</span>{nameInput}</> : fixture.name}</th>
+        <td data-sort-value={profileLabels[fixture.profileId]}>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}</> : profileLabels[fixture.profileId]}</td>
+        <td class="fixture-catalog-address" data-sort-value={startAddress ?? ''}>
           {editing && editedAddress !== undefined ? <>
             <span hidden>{startAddress}</span>
             <input id={`fixture-address-${fixture.id}`} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
@@ -319,12 +326,12 @@ export default function FixtureCatalog() {
               aria-describedby={rowError ? 'fixture-address-error' : undefined}
               onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
             {rowError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{rowError}</span>}
-          </> : startAddress}
+          </> : (startAddress ?? '–')}
           {!saved && active && <small>Nur im aktiven Patch: {active.startAddress}</small>}
           {saved && saved.startAddress !== active?.startAddress && <small>{active ? `Aktiver Patch: ${active.startAddress}` : 'Nur im Entwurf'}</small>}
         </td>
         <td><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
-        <td class="fixture-catalog-placement">
+        <td class="fixture-catalog-placement" data-sort-value={positionLabel ?? ''}>
           <CatalogSelect value={selection} aria-label={`Rig-Position für ${fixture.name}`} disabled={pending || !!editor}
             aria-invalid={Boolean(positionError)} aria-describedby={positionError ? `fixture-placement-error-${fixture.id}` : undefined}
             onChange={event => {
@@ -341,7 +348,7 @@ export default function FixtureCatalog() {
           </CatalogSelect>
           {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
         </td>
-        <td hidden>{placementOptions.find(option => option.key === selection)?.label ?? 'Nicht platziert'}</td>
+        <td hidden>{positionLabel ?? 'Nicht platziert'}</td>
       </tr>;
     }), listElements.rows)}
   </>;

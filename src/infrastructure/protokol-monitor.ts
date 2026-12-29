@@ -18,7 +18,7 @@ import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { TwinklyOutput } from './twinkly-output';
-import { LightingOutput } from './lighting-output';
+import { configuredShowtecTarget, isArtNetUnicastAddress, LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { ApeLights } from './ape-lights';
 import { ConnectionsProbe } from './connections-probe';
@@ -155,6 +155,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const oscInput = sendOsc ? monitor.input : passive;
       discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
       const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
+      const { device: configuredName, address: configuredAddress, universe: configuredUniverse } = configuredShowtecTarget(env);
+      const configuredArtNetTarget = isArtNetUnicastAddress(configuredAddress)
+        ? { name: configuredName, address: configuredAddress, universe: configuredUniverse } : null;
       let usbRead: Promise<number | null> | undefined;
       let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
@@ -192,8 +195,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
           if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
           const scan = discovery?.status(Date.now());
-          if (scan?.state !== 'complete') return 404;
-          const node = artNetTargets(scan.nodes).find(target =>
+          const nodes = scan?.state === 'complete' ? scan.nodes : [];
+          const node = artNetTargets(nodes, configuredArtNetTarget).find(target =>
             target.address === command.address && target.universe === command.universe);
           if (!node) return 404;
           const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
@@ -201,7 +204,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (!iface) return 409;
           const device = node.name;
           if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
-          const discovered = scan.nodes.find(item => item.address === node.address);
+          const discovered = nodes.find(item => item.address === node.address);
           server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? node)} · Universum ${command.universe}`);
           return 204;
         });
@@ -222,6 +225,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
+          configuredArtNetTarget,
           target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
           linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
           apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),

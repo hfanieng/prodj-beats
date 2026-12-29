@@ -154,6 +154,10 @@ Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
   Bei 768 px wurden Namen, Geräteprofile und DMX-Startadressen gefiltert,
   die Filter zurückgesetzt und der Testeintrag entfernt. Der Tabellenfuß blieb
   auch bei null Treffern sichtbar.
+- **Gemeinsame Sortierung.** In Safari auf dem Desktop wurden DMX-Startadressen
+  numerisch und Rig-Positionen nach der gespeicherten Zuordnung auf- und
+  absteigend sortiert. Filter und Zeilenbearbeitung funktionierten bei aktiver
+  Sortierung. Die Namenssortierung wurde bei 768 px in beide Richtungen geprüft.
 - **Stand nach dem Test.** Der Katalog enthielt wieder zwölf Fixtures, alle
   zwölf waren in Rigs platziert. Die physische DMX-Ausgabe blieb bei der
   ursprünglichen Katalogprüfung deaktiviert.

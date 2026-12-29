@@ -8,6 +8,15 @@ type NetworkTarget = { device: string; address: string; localAddress: string; un
 type OpenUsb = () => Promise<MonitorSink>;
 type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
 
+export function isArtNetUnicastAddress(address: string) {
+  const [first, , , last] = address.split('.').map(Number);
+  return isIPv4(address) && first! > 0 && first !== 127 && first! < 224 && last !== 255;
+}
+
+export function configuredShowtecTarget(env: Record<string, string | undefined>) {
+  return { device: 'Showtec NET-2', address: env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || '', universe: 1 };
+}
+
 /** One frame calculation, isolated destinations. Disabled hardware never opens a socket. */
 export class LightingOutput implements MonitorSink {
   private hardware?: MonitorSink;
@@ -25,18 +34,18 @@ export class LightingOutput implements MonitorSink {
 
   static async open(env: Record<string, string | undefined>, open: OpenSink = destination => ArtNetAdapter.open(destination),
     openUsb?: OpenUsb, readPatch = (): LightingPatch => MONITOR_PATCH) {
+    const target = configuredShowtecTarget(env);
     const output = new LightingOutput(await open({ address: '127.0.0.1', localAddress: '127.0.0.1', localPort: 0 }),
-      env.ARTNET_SHOWTEC_ADDRESS?.trim() || env.PUBLIC_LIGHTING_ADDRESS?.trim() || null, open, openUsb, readPatch);
+      target.address || null, open, openUsb, readPatch);
     if (env.ARTNET_SHOWTEC_ENABLED !== 'true') return output;
-    await output.select({ device: 'Showtec NET-2', address: output.state.address ?? '', universe: 1,
+    await output.select({ ...target,
       localAddress: env.ARTNET_LOCAL_ADDRESS?.trim() ?? '' });
     return output;
   }
 
   private async openNetwork(target: NetworkTarget) {
     for (const address of [target.address, target.localAddress]) {
-      const octets = address.split('.').map(Number);
-      if (!isIPv4(address) || octets[0] === 0 || octets[0] === 127 || octets[0]! >= 224 || octets[3] === 255) {
+      if (!isArtNetUnicastAddress(address)) {
         throw new Error('Showtec output requires explicit unicast controller and local Ethernet IPv4 addresses');
       }
     }

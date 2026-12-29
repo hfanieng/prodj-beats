@@ -224,8 +224,11 @@ bei 1920 × 1080 ohne Scrollen auf eine Seite.
 
 #### Physische Art-Net-Ausgabe
 
-Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein erkanntes Gerät samt Ausgangsuniversum
-und aktiviere die Checkbox **DMX Control**.
+Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein
+erkanntes Gerät samt Ausgangsuniversum oder den in `.env.local` konfigurierten
+Showtec NET-2 (Universum 1). Das konfigurierte Ziel ist auch ohne ArtPoll-Antwort
+auswählbar und entsprechend gekennzeichnet. Aktiviere die Ausgabe anschließend
+ausdrücklich über **DMX Control**.
 Der Sender verwendet Unicast auf UDP 6454 und sendet dieselben Frames wie
 der lokale Protokol-Monitor. Für Showtec NET-2 und Ape Labs RGBW 16 Bit
 bleiben der Gerätemodus und die unten dokumentierten Startadressen maßgeblich.
@@ -761,7 +764,8 @@ du Traverse und Lichtposition. „–“ steht für ein Fixture ohne Zuordnung u
 löst eine bestehende Zuordnung aus dem Entwurf. Neue Platzierungen benötigen
 eine DMX-Startadresse. Für die Ausgabe übernimmst du den Entwurf in **Rigs**.
 Die Listenfilter suchen nach Name, Geräteprofil, DMX-Startadresse und
-Rig-Position. **Fixture hinzufügen** steht am Ende der Liste.
+Rig-Position. Über dieselben Spaltenköpfe sortierst du auf- oder absteigend.
+**Fixture hinzufügen** steht am Ende der Liste.
 Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
 versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
@@ -987,7 +991,9 @@ address, output universe and current sender status.
 #### Physical Art-Net output
 
 Hardware output starts disabled. In **Connections**, choose a discovered
-Art-Net device and an output universe, then enable the **DMX Control** checkbox. The sender uses UDP 6454 unicast and
+Art-Net output or the Showtec NET-2 configured in `.env.local` (universe 1).
+The configured target is labeled and remains selectable without an ArtPoll
+reply. Explicitly enable **DMX Control** to start output. The sender uses UDP 6454 unicast and
 sends the same frames as the local Protokol monitor. Showtec NET-2 and Ape Labs
 fixtures use the RGBW 16-bit setup and start addresses documented below.
 
@@ -1433,7 +1439,8 @@ select a truss and lighting position. “–” means unassigned and clears an
 assignment in the draft. New placements need a DMX start address. Apply the
 draft in **Rigs** to use it for DMX output.
 The list filters by name, device profile, DMX start address and rig position.
-Add fixtures from the bottom of the list.
+Select the corresponding column header to sort in either direction. Add
+fixtures from the bottom of the list.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

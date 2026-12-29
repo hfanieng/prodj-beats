@@ -4,6 +4,7 @@ import { latestOutputPacket, type InputOverview } from '../application/input-sta
 import { artNetTargets } from '../domain/art-net-discovery';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
+import CatalogSelect from './CatalogSelect';
 
 const senderState = {
   disabled: 'Hardware deaktiviert', ready: 'Sender bereit', sending: 'UDP-Versand aktiv',
@@ -43,7 +44,7 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const scan = overview?.discovery;
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
-  const targets = artNetTargets(nodes);
+  const targets = artNetTargets(nodes, overview?.configuredArtNetTarget);
   const showUsbTarget = overview?.usbAuthorizationAvailable || target?.transport === 'usb';
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
@@ -51,6 +52,7 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const selected = targets.find(item => item.key === choice);
   const wantsUsb = choice === 'rb-dmx1';
   const canEnable = wantsUsb ? usb === 1 && overview?.usbAuthorizationAvailable : !!selected;
+  const hasTargets = targets.length > 0 || showUsbTarget || !!active;
   async function setOutput(enabled: boolean) {
     if (enabled && !canEnable) return;
     setPending(true);
@@ -85,16 +87,17 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     </header>
     <div class="connection-choice">
       <label for="connection-artnet">Zielgerät</label>
-      <select id="connection-artnet" value={choice} disabled={pending || !overview}
+      <CatalogSelect id="connection-artnet" value={choice} disabled={pending || !hasTargets}
         onChange={event => { setTargetChoice(event.currentTarget.value); setError(''); }}>
-        <option value="">{active ? 'Aktuelles Ziel' : 'Ziel auswählen'}</option>
+        <option value="">{active ? 'Aktuelles Ziel' : hasTargets ? 'Ziel auswählen' : 'Kein Ziel verfügbar'}</option>
         {choice && !wantsUsb && !selected && <option value={choice} disabled>{choice} · nicht erkannt</option>}
         {targets.map(item => <option key={item.key} value={item.key}>
-          Art-Net · {item.name} · {item.address} · Universum {item.universe}
+          {item.configured ? 'Konfiguriert' : 'Art-Net'} · {item.name} · {item.address} · Universum {item.universe}
         </option>)}
         {showUsbTarget && <option value="rb-dmx1">USB · Pioneer DJ RB-DMX1</option>}
-      </select>
-      {scan?.state === 'complete' && !targets.length && !showUsbTarget && !active &&
+      </CatalogSelect>
+      {selected?.configured && <p>Für dieses konfigurierte Ziel wurde kein Ausgang per ArtPoll gemeldet.</p>}
+      {scan?.state === 'complete' && !hasTargets &&
         <p>Kein Art-Net-Ausgang gemeldet. Ausgangsmodus und Universum am Gerät prüfen.</p>}
       {wantsUsb && !canEnable && <p>{usb !== 1 ? 'Genau einen RB-DMX1 anschließen.'
         : 'USB-Ausgabe erfordert eine autorisierte Geräteanmeldung.'}</p>}
@@ -114,11 +117,11 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     <p>Automatikquelle · {overview ? sourceNames[overview.sender] : 'unbekannt'}</p>
     <div class="connection-choice artnet-monitoring">
       <label for="dmx-monitoring">Monitoring</label>
-      <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
+      <CatalogSelect id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
         onChange={event => setMonitoring(event.currentTarget.value)}>
         <option value="protokol">Protokol</option>
         <option value="other">Andere App</option>
-      </select>
+      </CatalogSelect>
       <p id="dmx-monitoring-setup">
         {monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
         {' '}127.0.0.1:6454 · Universum 0

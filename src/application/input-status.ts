@@ -2,7 +2,7 @@ import { deckBpm } from '../domain/deck';
 import { playbackTime, formatTime } from '../domain/playback-time';
 import { observeSession, type EventSource, type SourceStatus } from './event-source';
 import { ProDjLinkSession, type SessionSnapshot } from './session';
-import type { ArtNetDiscoveryStatus } from '../domain/art-net-discovery';
+import type { ArtNetDiscoveryStatus, ArtNetTarget } from '../domain/art-net-discovery';
 import type { LiveSource } from '../domain/live-input';
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import type { DmxControlState } from '../domain/dmx-control';
@@ -40,6 +40,7 @@ type TwinklyPhase = 'off' | 'starting' | 'waiting' | 'muted' | 'playing' | 'stop
 export type TwinklyStatus = { address: string | null; phase: TwinklyPhase; variant?: import('./twinkly-clock').FanCue['variant'] };
 
 export interface InputOverview {
+  configuredArtNetTarget?: ArtNetTarget | null;
   twinkly?: TwinklyStatus;
   linkPackets?: import('../domain/events').DiagnosticsEvent['payload']['lastPackets'];
   usbPacketAt: number | null;
