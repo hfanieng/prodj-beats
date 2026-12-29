@@ -622,8 +622,12 @@ Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
 Für die lokale LRC-Prüfung liest `npm run lyrics:check` UTF-8-Dateien mit
 der Endung `.lrc` direkt aus `.local/lyrics`. Mit `PRODJ_LRC_DIR` in
 `.env.local` lässt sich ein anderer Ordner wählen. Die Prüfung gibt nur
-Datei- und Zeitmarkenzahlen aus. Die Zuordnung zum aktuellen OSC-Track und
-die synchrone Anzeige unter `/lyrics/` folgen in Issue #16.
+Datei- und Zeitmarkenzahlen aus. `/lyrics/` ordnet dem aktuellen OSC-Deck
+eine lokale LRC-Datei anhand von `[ti:…]` und `[ar:…]` zu. Wenn beide Seiten
+Album oder Dauer kennen, werden abweichende Alben und Dauerunterschiede von
+mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
+`[al:…]` und `[length:MM:SS]`. Bei mehreren Treffern bleibt die Zuordnung offen.
+Die synchrone Zeilenanzeige folgt in Issue #16.
 
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
@@ -1345,8 +1349,12 @@ XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
 
 Run `npm run lyrics:check` to validate UTF-8 `.lrc` files directly inside
 `.local/lyrics`. Set `PRODJ_LRC_DIR` in `.env.local` to use another folder.
-The check prints counts for files and timestamps. Track matching and the
-synchronized display at `/lyrics/` follow in issue #16.
+The check prints counts for files and timestamps. `/lyrics/` matches the
+current OSC track to a local LRC file by title `[ti:…]` and artist `[ar:…]`.
+When both sides provide album or duration, different albums and duration
+differences over one second are excluded. The optional LRC tags are
+`[al:…]` and `[length:MM:SS]`. Multiple matches remain unresolved.
+Synchronized lyrics follow in issue #16.
 
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
 VS Code terminal. For automatic login, set the device MAC announced by

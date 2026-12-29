@@ -3,14 +3,18 @@ interface LrcLine {
   readonly text: string;
 }
 
-type LrcMetadata = Partial<Record<'title' | 'artist' | 'album', string>>;
+type LrcMetadata = Partial<Record<'title' | 'artist' | 'album', string>> & { durationMs?: number };
 
 export type LrcParseResult =
   | { status: 'ready'; metadata: LrcMetadata; lines: readonly LrcLine[] }
-  | { status: 'invalid'; reason: 'no-timestamps' | 'timestamp' | 'offset'; line?: number };
+  | { status: 'invalid'; reason: 'no-timestamps' | 'timestamp' | 'offset' | 'length'; line?: number };
 
 const timestamp = /^\[(\d+):([0-5]\d)(?:[.:](\d{1,3}))?\]/;
 const metadataKeys = { ti: 'title', ar: 'artist', al: 'album' } as const;
+
+function timestampMs(match: RegExpExecArray): number {
+  return (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number((match[3] ?? '').padEnd(3, '0'));
+}
 
 export function parseLrc(source: string): LrcParseResult {
   const lines: LrcLine[] = [];
@@ -20,7 +24,7 @@ export function parseLrc(source: string): LrcParseResult {
 
   for (const [index, rawLine] of source.split(/\r\n|\n|\r/).entries()) {
     let remaining = rawLine.trim();
-    const tag = /^\[(ti|ar|al|offset):([^\]]*)\]\s*$/i.exec(remaining);
+    const tag = /^\[(ti|ar|al|offset|length):([^\]]*)\]\s*$/i.exec(remaining);
     if (tag) {
       const key = tag[1]!.toLowerCase();
       const value = tag[2]!.trim();
@@ -30,6 +34,13 @@ export function parseLrc(source: string): LrcParseResult {
         if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(offsetMs)) {
           return { status: 'invalid', reason: 'offset', line: offsetLine };
         }
+      } else if (key === 'length') {
+        const match = timestamp.exec(`[${value}]`);
+        const duration = match ? timestampMs(match) : 0;
+        if (!Number.isSafeInteger(duration) || duration <= 0) {
+          return { status: 'invalid', reason: 'length', line: index + 1 };
+        }
+        metadata.durationMs = duration;
       } else if (value) {
         metadata[metadataKeys[key as keyof typeof metadataKeys]] = value;
       }
@@ -38,7 +49,7 @@ export function parseLrc(source: string): LrcParseResult {
 
     const times: number[] = [];
     for (let match = timestamp.exec(remaining); match; match = timestamp.exec(remaining)) {
-      const timeMs = (Number(match[1]) * 60 + Number(match[2])) * 1000 + Number((match[3] ?? '').padEnd(3, '0'));
+      const timeMs = timestampMs(match);
       if (!Number.isSafeInteger(timeMs)) return { status: 'invalid', reason: 'timestamp', line: index + 1 };
       times.push(timeMs);
       remaining = remaining.slice(match[0].length).trimStart();

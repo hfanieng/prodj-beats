@@ -31,6 +31,8 @@ import { WebSocketEventSource } from './event-sources';
 import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
+import { handleLyricsMatch } from './lyrics-match';
+import { readLocalLrc } from './local-lrc';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -72,6 +74,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         const close = () => { unsubscribe(); oscClients.delete(close); response.end(); };
         oscClients.add(close);
         response.once('close', close);
+      });
+      server.middlewares.use('/api/lyrics/match', (request, response) => {
+        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, server.config.root));
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');

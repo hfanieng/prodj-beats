@@ -1,0 +1,9 @@
+---
+import LyricsPreview from '../components/LyricsPreview';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout view="lyrics" title="ProDJ Beats | Lyrics" heading="Lyrics"
+  description="Lyrics-Ansicht für das aktuelle djay-Pro-OSC-Deck.">
+  <LyricsPreview client:load />
+</BaseLayout>

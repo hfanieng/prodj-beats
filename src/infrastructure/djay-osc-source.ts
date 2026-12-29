@@ -227,6 +227,11 @@ export class DjayOscEventSource implements EventSource {
     return last !== undefined && now - last < signalTimeoutMs;
   }
 
+  trackFor(player: number, trackId: number) {
+    const event = this.retained.get(`track:${player}`);
+    if (this.status === 'live' && event?.type === 'track' && event.payload.source?.id === trackId) return event.payload;
+  }
+
   lightingInput(now: number): DjayLightingInput {
     const players = [1, 2, 3, 4];
     const decks = players.map(player => {

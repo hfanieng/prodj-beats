@@ -5,8 +5,8 @@ import { parseLrc, type LrcParseResult } from '../domain/lrc';
 type LocalLrcFile = { name: string } & (LrcParseResult | { status: 'unreadable' | 'invalid-encoding' });
 type LocalLrcDirectory = { status: 'ready'; files: readonly LocalLrcFile[] } | { status: 'missing' | 'unreadable' };
 
-export async function readLocalLrc(env: Readonly<Record<string, string | undefined>> = process.env): Promise<LocalLrcDirectory> {
-  const directory = resolve(env.PRODJ_LRC_DIR?.trim() || '.local/lyrics');
+export async function readLocalLrc(env: Readonly<Record<string, string | undefined>> = process.env, root = process.cwd()): Promise<LocalLrcDirectory> {
+  const directory = resolve(root, env.PRODJ_LRC_DIR?.trim() || '.local/lyrics');
   let entries;
   try {
     entries = await readdir(directory, { withFileTypes: true });

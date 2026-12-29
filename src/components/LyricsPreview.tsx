@@ -1,0 +1,69 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { observeSession, type SourceStatus } from '../application/event-source';
+import { masterDeck, ProDjLinkSession } from '../application/session';
+import { formatTime } from '../domain/playback-time';
+import { lrcMatchStatusSchema, type LrcMatchStatus } from '../domain/lrc-match';
+import { DjayOscBrowserSource } from '../infrastructure/event-sources';
+
+const matchLabels = {
+  waiting: 'Warte auf Titel und Interpret aus djay Pro OSC.',
+  ambiguous: 'Mehrere lokale LRC-Dateien passen zu diesem Track.',
+  'not-found': 'Keine passende lokale LRC-Datei gefunden.',
+  missing: 'Der lokale LRC-Ordner fehlt.',
+  unreadable: 'Der lokale LRC-Ordner ist nicht lesbar.',
+  failed: 'Die lokale LRC-Zuordnung konnte nicht geprüft werden.'
+};
+
+export default function LyricsPreview() {
+  const session = useMemo(() => new ProDjLinkSession(), []);
+  const [snapshot, setSnapshot] = useState(() => session.snapshot());
+  const [status, setStatus] = useState<SourceStatus>(import.meta.env.DEV ? 'connecting' : 'offline');
+  const [match, setMatch] = useState<{ key: string; result: LrcMatchStatus | { status: 'failed' } }>();
+
+  useEffect(() => {
+    if (import.meta.env.DEV) return observeSession(new DjayOscBrowserSource(), session, setSnapshot, setStatus);
+  }, [session]);
+
+  const deck = status === 'live' ? masterDeck(snapshot) : undefined;
+  const track = deck?.track;
+  const trackHeading = track?.title || (track ? 'Warte auf Trackdaten' : 'Kein aktueller Track');
+  const player = track?.source.player;
+  const trackId = track?.source.id;
+  const key = track?.title?.trim() && track.artist?.trim()
+    ? JSON.stringify([player, trackId, track.title, track.artist, track.album, track.duration]) : null;
+
+  useEffect(() => {
+    if (!key || player === undefined || trackId === undefined) return;
+    const request = new AbortController();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(3000)]);
+    void fetch(`/api/lyrics/match?player=${player}&trackId=${trackId}`, { signal }).then(async response => {
+      if (!response.ok) throw new Error('LRC match unavailable');
+      const result = lrcMatchStatusSchema.parse(await response.json());
+      if (!request.signal.aborted) setMatch({ key, result });
+    }).catch(() => {
+      if (!request.signal.aborted) setMatch({ key, result: { status: 'failed' } });
+    });
+    return () => request.abort();
+  }, [key, player, trackId]);
+
+  const result = key && match?.key === key ? match.result : undefined;
+  const notice = result?.status === 'matched'
+    ? `Lokale LRC-Datei zugeordnet · ${result.lineCount} Zeitmarken`
+    : result ? matchLabels[result.status] : key ? 'Suche eine lokale LRC-Datei …' : matchLabels.waiting;
+
+  return <section class="deck-card lyrics-card" aria-labelledby="lyrics-track">
+    <header class="deck-card__header">
+      <div>
+        <h2 id="lyrics-track">{trackHeading}</h2>
+        {track?.artist && <p>{track.artist}</p>}
+      </div>
+      <p class="status" role="status">{status === 'live' ? 'djay Pro OSC live' : status === 'connecting'
+        ? 'Verbinde mit djay Pro OSC …' : 'djay Pro OSC offline'}</p>
+    </header>
+    {deck && <dl class="facts">
+      <div><dt>Deck</dt><dd>{deck.player}</dd></div>
+      <div><dt>Trackposition</dt><dd>{formatTime(deck.positionMs ?? null)}</dd></div>
+    </dl>}
+    {track && <p class="lyrics-card__notice" role="status">{notice}</p>}
+  </section>;
+}
