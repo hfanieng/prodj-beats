@@ -747,7 +747,9 @@ und entfernen. Änderungen speichert der Dev-Server lokal und lädt sie beim
 nächsten Aufruf. Der Katalog übernimmt beim ersten Laden die vorhandenen
 Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
 Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
-Rig, bevor du das Fixture aus dem Katalog löschst.
+Rig, bevor du das Fixture aus dem Katalog löschst. Der Papierkorb bietet bei
+einem platzierten Fixture an, seine Zuordnung direkt im gespeicherten Entwurf zu
+lösen. Die Übernahme für DMX erfolgt weiterhin ausdrücklich in **Rigs**.
 Die Fixture-Liste nutzt die gemeinsamen Komponenten `ListView` und `DataTable`
 mit den Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
 DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adresse
@@ -1420,6 +1422,8 @@ The dev server saves catalog changes locally and loads them on the next visit.
 The catalog starts with the existing fixtures from the rig. Place unused fixtures
 from the catalog in **Rigs**. Remove the placement from both the saved and active
 rig before deleting the fixture from the catalog.
+The trash button for a placed fixture offers to clear its assignment in the
+saved draft. Apply the draft in **Rigs** explicitly to update DMX output.
 Use the edit action to change the fixture's name and DMX start address in the
 same row. Unplaced fixtures can store an optional address that **Rigs** suggests
 when placing them. For placed fixtures, the address updates the saved rig draft.

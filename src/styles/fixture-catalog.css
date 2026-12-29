@@ -46,6 +46,15 @@
 .fixture-catalog :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .fixture-catalog [aria-invalid='true'] { border-color: var(--color-danger); }
 .fixture-catalog-error { display: block; color: var(--color-danger); font-size: 0.875rem; }
+.fixture-unlink-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+}
+.fixture-unlink-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.fixture-unlink-dialog h2 { margin: 0; }
 
 @media (max-width: 34rem) {
   .fixture-catalog-editor { grid-template-columns: 1fr; }

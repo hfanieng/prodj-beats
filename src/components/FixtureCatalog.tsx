@@ -33,9 +33,11 @@ export default function FixtureCatalog() {
   const [listElements, setListElements] = useState<{ rows: HTMLElement; actions: HTMLElement; editor: HTMLElement }>();
   const [addressFailure, setAddressFailure] = useState('');
   const [placementFailure, setPlacementFailure] = useState<{ id: string; message: string }>();
+  const [unlinkFixture, setUnlinkFixture] = useState<CatalogFixture>();
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const nextFocus = useRef<{ id: string; stayInList?: boolean } | null>(null);
+  const unlinkDialog = useRef<HTMLDialogElement>(null);
   const validation = fixtureCatalogFieldsSchema.safeParse(editor);
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
@@ -47,6 +49,8 @@ export default function FixtureCatalog() {
   })) ?? [];
   const positionOwners = new Map(savedPlacements.map(row => [row.positionId, row.fixtureId]));
   const placedIds = new Set([...savedPlacements, ...activePlacements].map(row => row.fixtureId));
+  const unlinkPlacement = unlinkFixture && savedPlacements.find(row => row.fixtureId === unlinkFixture.id);
+  const unlinkActive = unlinkFixture && activePlacements.some(row => row.fixtureId === unlinkFixture.id);
   const placementIndex = savedPlacements.findIndex(row => row.fixtureId === editor?.id);
   const editedAddress = editor?.startAddress;
   const parsedAddress = editedAddress === undefined ? null : parseApeLabsStartAddress(editedAddress);
@@ -81,6 +85,13 @@ export default function FixtureCatalog() {
     nextFocus.current = null;
     if (target) document.getElementById(target.id)?.focus({ preventScroll: target.stayInList });
   }, [editor, fixtures]);
+
+  useLayoutEffect(() => {
+    const dialog = unlinkDialog.current;
+    if (!unlinkFixture || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    if (!unlinkPlacement) dialog.querySelector<HTMLElement>('[data-unlink-next]')?.focus();
+  }, [unlinkFixture, unlinkPlacement]);
 
   function open(fixture?: CatalogFixture) {
     const startAddress = savedPlacements.find(row => row.fixtureId === fixture?.id)?.startAddress ?? fixture?.preferredStartAddress;
@@ -134,13 +145,19 @@ export default function FixtureCatalog() {
       return;
     }
 
-    const previousPreference = fixtures.find(item => item.id === editor.id)?.preferredStartAddress ?? null;
+    const original = fixtures.find(item => item.id === editor.id);
+    const previousPreference = original?.preferredStartAddress ?? null;
     const previous = savedPlacements[placementIndex]?.startAddress;
     const preferenceChanged = Boolean(editor.id) && previous === undefined && parsedAddress !== previousPreference;
     const preferredStartAddress = (preferenceChanged ? parsedAddress : previousPreference) ?? undefined;
     const fixture = { id: editor.id ?? newCatalogFixtureId(), ...validation.data, preferredStartAddress };
     const address = previous !== undefined && parsedAddress !== null && previous !== String(parsedAddress)
       ? { previous, value: String(parsedAddress) } : undefined;
+    if (original?.name === fixture.name && original.profileId === fixture.profileId && !address && !preferenceChanged) {
+      setFailure('');
+      setNotice(`Für ${fixture.name} wurden keine Änderungen eingegeben.`);
+      return;
+    }
     const command = address ? { action: 'update-address', fixture, address } as const
       : preferenceChanged ? { action: 'update-preferred-address', fixture, previous: previousPreference } as const
       : { action: editor.id ? 'update' : 'create', fixture } as const;
@@ -155,7 +172,14 @@ export default function FixtureCatalog() {
   }
 
   async function remove(fixture: CatalogFixture, index: number) {
-    if (pending || placedIds.has(fixture.id) || !await persist({ action: 'remove', id: fixture.id })) return;
+    if (pending || editor) return;
+    if (placedIds.has(fixture.id)) {
+      setNotice('');
+      setFailure('');
+      setUnlinkFixture(fixture);
+      return;
+    }
+    if (!await persist({ action: 'remove', id: fixture.id })) return;
     const next = fixtures[index + 1] ?? fixtures[index - 1];
     nextFocus.current = next ? { id: `fixture-edit-${next.id}`, stayInList: true } : { id: 'fixture-add' };
     setFixtures(current => current.filter(item => item.id !== fixture.id));
@@ -217,6 +241,28 @@ export default function FixtureCatalog() {
       <p role="status">{notice || (!loaded && !failure ? 'Lade den Fixture-Katalog …' : '')}</p>
       {failure && <p class="fixture-catalog-error" role="alert">{failure}</p>}
     </div>
+    <dialog ref={unlinkDialog} class="fixture-unlink-dialog" aria-labelledby="fixture-unlink-title"
+      onCancel={event => { if (pending) event.preventDefault(); }}
+      onClose={() => {
+        if (unlinkFixture) document.getElementById(`fixture-remove-${unlinkFixture.id}`)?.focus({ preventScroll: true });
+        setUnlinkFixture(undefined);
+      }}>
+      {unlinkFixture && <>
+        <h2 id="fixture-unlink-title">{unlinkFixture.name}: Rig-Zuordnung</h2>
+        {unlinkPlacement ? <p>Die Zuordnung wird aus dem gespeicherten Rig-Entwurf gelöst. Das Fixture bleibt im Katalog.</p>
+          : <p>{unlinkActive ? 'Das Fixture ist noch im aktiven DMX-Patch platziert.' : 'Die Zuordnung ist gelöst. Du kannst das Fixture jetzt aus dem Katalog entfernen.'}</p>}
+        {unlinkActive && <p>Übernimm den Entwurf in Rigs ausdrücklich für DMX, damit die Zuordnung auch im aktiven Patch entfällt.</p>}
+        {failure && <p class="fixture-catalog-error" role="alert">{failure}</p>}
+        <div class="fixture-catalog-actions">
+          {unlinkPlacement && <button class="button button--primary" type="button" disabled={pending}
+            onClick={() => void assignPosition(unlinkFixture, '', unlinkPlacement)}>Rig-Zuordnung lösen</button>}
+          {!unlinkPlacement && unlinkActive && <a class="button button--primary" data-unlink-next href="/rigs/">Rigs öffnen</a>}
+          <button class="button button--secondary" type="button" autoFocus={Boolean(unlinkPlacement)} disabled={pending}
+            data-unlink-next={!unlinkActive && !unlinkPlacement ? '' : undefined}
+            onClick={() => unlinkDialog.current?.close()}>{unlinkPlacement ? 'Abbrechen' : 'Schließen'}</button>
+        </div>
+      </>}
+    </dialog>
     {listElements && createPortal(<button id="fixture-add" type="button" class="button button--secondary button--compact button--icon"
       disabled={!loaded || pending || !!editor} aria-label="Fixture hinzufügen" title="Fixture hinzufügen" onClick={() => open()}>
       <Icon name="plus" size={16} />
@@ -242,13 +288,13 @@ export default function FixtureCatalog() {
       const editing = editor?.id === fixture.id;
       const rowError = (showErrors && invalidAddress) || addressFailure;
       const editLabel = `${fixture.name} bearbeiten, Zeile ${index + 1}`;
-      const removeLabel = `${fixture.name} entfernen, Zeile ${index + 1}${placed ? ' · in Rigs platziert' : ''}`;
+      const removeLabel = placed ? `Löschoptionen für ${fixture.name}, Zeile ${index + 1}` : `${fixture.name} entfernen, Zeile ${index + 1}`;
       const saveLabel = `Änderungen für ${fixture.name} speichern`;
       const cancelLabel = `Bearbeitung von ${fixture.name} abbrechen`;
       return <tr key={fixture.id}>
         <td class="data-table__actions"><div class="fixture-catalog-actions" role="group" aria-label={`Aktionen für ${fixture.name}`}>
           {editing ? <>
-            <button type="submit" form="fixture-editor" class="button button--secondary button--compact button--icon"
+            <button type="submit" form="fixture-editor" class="button button--primary button--compact button--icon"
               disabled={pending} aria-label={saveLabel} title={saveLabel}><Icon name="save" size={16} /></button>
             <button type="button" class="button button--secondary button--compact button--icon"
               disabled={pending} aria-label={cancelLabel} title={cancelLabel} onClick={cancel}><Icon name="close" size={16} /></button>
@@ -257,7 +303,8 @@ export default function FixtureCatalog() {
             type="button" disabled={!!editor || pending} aria-label={editLabel} title={editLabel} onClick={() => open(fixture)}>
             <Icon name="edit" size={16} />
           </button>
-          <button class="button button--secondary button--compact button--icon" type="button" disabled={!!editor || pending || placed}
+          <button id={`fixture-remove-${fixture.id}`} class="button button--secondary button--compact button--icon" type="button"
+            disabled={!!editor || pending} aria-haspopup={placed ? 'dialog' : undefined}
             aria-label={removeLabel} title={removeLabel} onClick={() => void remove(fixture, index)}><Icon name="delete" size={16} /></button>
           </>}
         </div></td>
