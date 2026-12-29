@@ -1,9 +1,31 @@
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import type { Rgbw16 } from '../domain/fixture-profile';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
+import type { RigPatchState } from '../domain/rig-patch-draft';
 
 // At 30 Hz a second without a new successful send is a stalled preview.
 export const previewTimeoutMs = 1000;
+
+export function midtrussPreview(rig: RigPatchState | undefined) {
+  if (!rig) return;
+  const isMidtruss = ({ name }: { name: string }) => /^midt?truss$/i.test(name.replace(/[\s-]/g, ''));
+  const trusses = [...rig.active.trusses, ...rig.saved.trusses].filter(isMidtruss);
+  if (!trusses.length) return;
+  const project = (patch: RigPatchState['saved']) => patch.fixtures.flatMap(row => {
+    const truss = patch.trusses.find(truss => truss.id === row.trussId && isMidtruss(truss));
+    if (!truss) return [];
+    const position = truss.positions?.find(item => item.id === row.positionId);
+    const id = position ? row.fixtureId ?? row.positionId : row.positionId;
+    return [{
+      id, sourceId: position?.sourceId ?? id, startAddress: Number(row.startAddress),
+      label: rig.catalog?.find(fixture => fixture.id === row.fixtureId)?.name ?? row.name ?? row.positionId
+    }];
+  });
+  const active = project(rig.active);
+  const draft = project(rig.saved).filter(spot => !active.some(item =>
+    item.id === spot.id && item.startAddress === spot.startAddress && item.sourceId === spot.sourceId));
+  return { name: trusses[0]!.name, active, draft };
+}
 
 export function outputPreview(output: LightingOutputStatus | null | undefined) {
   if (output === undefined) return { source: 'waiting', label: 'Warte auf Senderstatus' } as const;

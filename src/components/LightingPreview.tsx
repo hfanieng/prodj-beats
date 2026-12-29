@@ -1,4 +1,4 @@
-import { observePreview, outputPreview } from '../application/lighting-preview';
+import { midtrussPreview, observePreview, outputPreview } from '../application/lighting-preview';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 import { useEffect, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
@@ -6,6 +6,7 @@ import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domai
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
 import type { ViewSource } from '../domain/live-input';
+import { rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
 
 const channels = [
   { name: 'Rot', color: '#ff4545' },
@@ -93,6 +94,34 @@ function useOutputPreview(enabled: boolean) {
   return preview;
 }
 
+function useRigLayout(patchKey: string) {
+  const [rig, setRig] = useState<RigPatchState>();
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let request: AbortController | undefined;
+    function refresh() {
+      request?.abort();
+      const current = request = new AbortController();
+      const signal = AbortSignal.any([current.signal, AbortSignal.timeout(3000)]);
+      void fetch('/api/rig-patch', { signal }).then(async response => {
+        if (!response.ok) return;
+        const layout = rigPatchStateSchema.safeParse(await response.json());
+        if (!signal.aborted && layout.success) setRig(layout.data);
+      }).catch(() => { /* Keep the available output preview when the rig is unavailable. */ });
+    }
+    function refreshVisible() {
+      if (document.visibilityState === 'visible') refresh();
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      request?.abort();
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
+  }, [patchKey]);
+  return rig;
+}
+
 export default function LightingPreview({ lighting, eventMs, timeScale, running, selection }: { lighting?: LightingSnapshot; eventMs: number; timeScale: number; running: boolean; selection: ViewSource | null }) {
   const [time, setTime] = useState(eventMs);
   useEffect(() => {
@@ -108,7 +137,10 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const live = import.meta.env.DEV && selection !== 'replay';
   const output = useOutputPreview(import.meta.env.DEV);
   const patch = output.patch ?? MONITOR_PATCH;
-  const customPositions = patch.filter(fixture => fixture.sourceId);
+  const rig = useRigLayout(JSON.stringify(patch));
+  const midtruss = midtrussPreview(rig);
+  const otherSpots = patch.filter(spot => !midtruss?.active.some(item => item.id === spot.id));
+  const customPositions = otherSpots.filter(fixture => fixture.sourceId);
   const local = !live || output.source === 'local';
   const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
   const rendered = local && lighting ? lightingFrame(lighting, now) : undefined;
@@ -127,7 +159,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
             <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
               <h4>{side}</h4>
               <div class="lighting-spots">
-                {patch.filter(fixture => !fixture.sourceId && fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
+                {otherSpots.filter(fixture => !fixture.sourceId && fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
                   <LightingSpot key={id} id={id} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
                 ))}
               </div>
@@ -135,10 +167,25 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
           ))}
         </div>
       </section>
-      <section class="lighting-backtruss" aria-labelledby="lighting-backtruss-heading">
+      {midtruss && <section class="lighting-center-truss" aria-labelledby="lighting-midtruss-heading">
+        <h3 id="lighting-midtruss-heading" class="lighting-truss-heading">{midtruss.name}
+          {!midtruss.active.length && midtruss.draft.length > 0 && <>{' '}<small class="lighting-draft-label">Nur im Entwurf</small></>}
+        </h3>
+        <div class="lighting-spots">
+          {midtruss.active.map(({ id, label, sourceId, startAddress }) => (
+            <LightingSpot key={id} id={id} label={label} startAddress={startAddress}
+              values={valuesById.get(local ? sourceId : id) ?? darkSpot} />
+          ))}
+          {midtruss.draft.map(({ id, label, sourceId, startAddress }) => (
+            <LightingSpot key={`draft-${id}`} id={`draft-${id}`} label={midtruss.active.length ? `${label} · Nur im Entwurf` : label} startAddress={startAddress}
+              values={(local ? valuesById.get(sourceId) : undefined) ?? darkSpot} />
+          ))}
+        </div>
+      </section>}
+      <section class="lighting-center-truss" aria-labelledby="lighting-backtruss-heading">
         <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
         <div class="lighting-spots">
-          {patch.filter(fixture => !fixture.sourceId && fixture.id.startsWith('B')).map(({ id, startAddress }) => (
+          {otherSpots.filter(fixture => !fixture.sourceId && fixture.id.startsWith('B')).map(({ id, startAddress }) => (
             <LightingSpot key={id} id={id} showId={false} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
           ))}
         </div>

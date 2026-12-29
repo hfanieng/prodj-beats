@@ -79,8 +79,9 @@ Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
 Unter **Rigs** (`/rigs/`) zeigt die Hierarchie den **Fronttruss** mit den
 Bereichen **Links** (L1–L4) und **Rechts** (R1–R4). Die Positionen B1–B4 liegen
 direkt unter **Backtruss**. Das gilt auch beim Laden des bisherigen Standard-Patches.
-Die Einträge lassen sich aufklappen, um Traverse, Lichtposition und DMX-Startadresse
-einer bereits platzierten ApeLight zu bearbeiten. Das Anlegen und Verwalten von
+Die Fixture-Listen verwenden das gemeinsame Listenmuster aus Compliance Tools.
+Über den Stift in der ersten Spalte lassen sich Traverse, Lichtposition und
+DMX-Startadresse einer Platzierung bearbeiten. Das Anlegen und Verwalten von
 Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13)
 unter `/fixtures/`. Der Dev-Server lädt die bisherigen Fixtures beim ersten
 Aufruf anhand ihrer Lichtposition in den Katalog. Im Standard-Rig sind das
@@ -111,6 +112,9 @@ Startadressen außerhalb von 1–505 und überlappende Kanäle.
 Vorschau, DMX Control und Ausgabe um. Der zuletzt übernommene Patch wird auch
 nach einem Serverneustart geladen. Die physische Ausgabe wird in **Connections**
 freigegeben. Die Acht-Kanal-Belegung der Leuchten muss zum Patch passen.
+Die Lighting-Vorschau zeigt die konfigurierte Midtruss zwischen Front- und
+Backtruss. Platzierungen, die nur im gespeicherten Entwurf stehen, sind als
+solche gekennzeichnet.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 

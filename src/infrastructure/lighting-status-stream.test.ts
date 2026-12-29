@@ -1,4 +1,4 @@
-import { observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
+import { midtrussPreview, observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -11,6 +11,23 @@ import { decodeMonitorUniverse } from '../domain/lighting-patch';
 
 const status: LightingOutputStatus = { transport: 'art-net', device: 'Showtec', address: '192.0.2.19', universe: 1,
   state: 'sending', sentFrames: 1, lastSentMs: 100, error: null, lastFrame: decodeMonitorUniverse(new Uint8Array(512)) };
+
+test('Midtruss preview distinguishes shared positions in the saved draft from the active patch', () => {
+  const trusses = [{ id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'L1' as const }] }];
+  const fixtures = [
+    { fixtureId: 'fixture-1', name: 'M1', positionId: 'Mitte', trussId: 'middle', startAddress: '161' },
+    { fixtureId: 'fixture-2', name: 'M2', positionId: 'Mitte', trussId: 'middle', startAddress: '169' }
+  ];
+  const saved = { trusses, fixtures };
+  const result = midtrussPreview({ saved, active: { trusses, fixtures: fixtures.slice(0, 1) } });
+  assert.deepEqual(result, {
+    name: 'Midtruss',
+    active: [{ id: 'fixture-1', label: 'M1', sourceId: 'L1', startAddress: 161 }],
+    draft: [{ id: 'fixture-2', label: 'M2', sourceId: 'L1', startAddress: 169 }]
+  });
+  assert.deepEqual(midtrussPreview({ saved, active: saved })?.draft, []);
+});
+
 class Response extends EventEmitter {
   frames: string[] = [];
   writable = true;
