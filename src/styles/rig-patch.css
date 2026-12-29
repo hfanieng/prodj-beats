@@ -1,0 +1,74 @@
+.rig-patch {
+  max-width: 64rem;
+  margin: 0.75rem auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-panel);
+}
+
+.rig-patch-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
+.rigging-truss { padding: 0.75rem; }
+.rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
+.rigging-truss h2 { font-size: 1.15rem; }
+.rigging-area { margin: 0.5rem 0 0.5rem 0.3rem; padding-inline-start: 0.8rem; border-inline-start: 1px solid var(--color-border); }
+.rigging-area h3 { font-size: 1rem; }
+.rigging-fixtures { margin: 0; padding: 0; list-style: none; }
+.rigging-fixtures li { border-bottom: 1px solid var(--color-border); }
+.rigging-fixtures li:last-child { border-bottom: 0; }
+.rigging-truss summary {
+  min-height: 44px;
+  padding: 0.45rem 0.25rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rigging-fixture summary span { margin-inline-start: 0.65rem; }
+.rigging-address,
+.rigging-empty,
+.rigging-settings p { color: var(--color-text-subtle); }
+.rigging-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+  padding: 0.25rem 0.5rem 0.75rem;
+}
+
+.rig-patch :is(button, input, select) {
+  min-height: 44px;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+  color: inherit;
+  font: inherit;
+}
+
+.rig-patch :is(input, select) { width: 100%; }
+.rig-patch select {
+  appearance: none;
+  padding-inline-end: 1.65rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.9rem center, right 0.6rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+.rig-patch button:enabled { cursor: pointer; }
+.rig-patch button:enabled:hover { border-color: var(--color-accent); }
+.rig-patch :disabled { opacity: 0.6; }
+.rig-patch :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.rig-patch [aria-invalid='true'] { border-color: var(--color-danger); }
+.rig-patch-error { display: block; color: var(--color-danger); font-size: 0.875rem; }
+.rig-patch summary .rig-patch-error { display: inline; }

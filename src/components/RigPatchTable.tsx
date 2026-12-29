@@ -1,0 +1,198 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
+import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, validateRigDraft,
+  type AssignedRigPatchFields, type RigTrussFields } from '../domain/rig-patch-draft';
+
+interface PatchRow extends AssignedRigPatchFields {
+  id: number;
+}
+
+const endpoint = '/api/rig-patch';
+const withRowIds = (fixtures: readonly AssignedRigPatchFields[]) => fixtures.map((fields, id) => ({ ...fields, id }));
+
+export default function RigPatchTable() {
+  const [rows, setRows] = useState<PatchRow[]>(() => withRowIds(defaultRigPatchFields().fixtures));
+  const [trusses, setTrusses] = useState<RigTrussFields[]>(() => defaultRigPatchFields().trusses);
+  const [loaded, setLoaded] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState('Lade den gespeicherten Patch …');
+  const [failure, setFailure] = useState('');
+  const nextTrussId = useRef(1);
+  const nextFocus = useRef<string | null>(null);
+  const errors = validateRigDraft(trusses, rows);
+  const locked = !loaded || pending;
+  const invalid = errors.trusses.some(Boolean) || errors.fixtures.some(error => Object.keys(error).length > 0);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) });
+        if (!response.ok) throw new Error('Patch request failed');
+        const state = rigPatchStateSchema.parse(await response.json());
+        if (!active) return;
+        setRows(withRowIds(state.saved.fixtures));
+        setTrusses(state.saved.trusses);
+        setNotice(JSON.stringify(state.active) === JSON.stringify(state.saved)
+          ? 'Der geladene Patch ist für DMX übernommen.' : 'Gespeicherter Entwurf geladen. Für DMX gilt der zuletzt übernommene Patch.');
+        setLoaded(true);
+      } catch {
+        if (!active) return;
+        setNotice('');
+        setFailure('Patch konnte nicht geladen werden. Prüfe den lokalen Dev-Server und lade die Seite neu.');
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (nextFocus.current) {
+      const field = document.getElementById(nextFocus.current);
+      const details = field?.closest('details');
+      if (details) details.open = true;
+      field?.focus();
+    }
+    nextFocus.current = null;
+  }, [rows, trusses]);
+
+  function addTruss() {
+    let id = `truss-${nextTrussId.current++}`;
+    while (trusses.some(truss => truss.id === id)) id = `truss-${nextTrussId.current++}`;
+    nextFocus.current = `rig-truss-${id}`;
+    setTrusses(current => [...current, { id, name: '' }]);
+    setNotice('Traverse im Entwurf angelegt. Gib ihr einen Namen und speichere den Entwurf.');
+  }
+
+  function renameTruss(id: string, name: string) {
+    setTrusses(current => current.map(truss => truss.id === id ? { ...truss, name } : truss));
+    setNotice('Ungespeicherte Änderungen.');
+  }
+
+  function removeTruss(id: string) {
+    if (rows.some(row => row.trussId === id)) return;
+    nextFocus.current = 'rig-add-truss';
+    setTrusses(current => current.filter(truss => truss.id !== id));
+    setNotice('Ungespeicherte Änderungen.');
+  }
+
+  function update(id: number, field: 'trussId' | 'positionId' | 'startAddress', value: string) {
+    if (field !== 'startAddress') nextFocus.current = `rig-${field}-${id}`;
+    setRows(current => current.map(row => row.id === id ? { ...row, [field]: value } : row));
+    setNotice('Ungespeicherte Änderungen.');
+  }
+
+  async function submit(action: 'save' | 'apply') {
+    const command = rigPatchCommandSchema.safeParse({ action, patch: { trusses, fixtures: rows } });
+    if (locked || !command.success) return;
+    setPending(true);
+    setNotice('');
+    setFailure('');
+    try {
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(command.data), signal: AbortSignal.timeout(3000) });
+      if (!response.ok) throw new Error('Patch request failed');
+      setNotice(action === 'apply' ? 'Patch gespeichert und für DMX übernommen.' : 'Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
+    } catch {
+      setFailure('Der Dev-Server hat die Änderung nicht bestätigt. Lade die Seite neu, um den gespeicherten Stand zu prüfen.');
+    } finally { setPending(false); }
+  }
+
+  function renderFixtures(fixtures: readonly PatchRow[], emptyMessage = 'Keine Fixtures platziert.') {
+    if (!fixtures.length) return <p class="rigging-empty">{emptyMessage}</p>;
+    return <ul class="rigging-fixtures">
+      {fixtures.map(({ id, name, trussId, positionId, startAddress }) => {
+        const error = errors.fixtures[rows.findIndex(row => row.id === id)];
+        const label = positionId || name;
+        return <li key={id}>
+          <details class="rigging-fixture">
+            <summary>
+              <strong>{label}</strong>
+              {name !== label && <span>{name}</span>}
+              {startAddress && <span class="rigging-address">DMX {startAddress}</span>}
+              {Object.keys(error).length > 0 && <span class="rig-patch-error">Patch prüfen</span>}
+            </summary>
+            <div class="rigging-fields">
+              <label>
+                Traverse
+                <select id={`rig-trussId-${id}`} value={trussId} aria-label={`Traverse für ${label}`} required disabled={locked}
+                  aria-invalid={Boolean(error.trussId)} aria-describedby={error.trussId ? `rig-fixture-truss-error-${id}` : undefined}
+                  onChange={event => update(id, 'trussId', event.currentTarget.value)}>
+                  <option value="">Traverse auswählen</option>
+                  {trusses.map(truss => <option key={truss.id} value={truss.id}>{truss.name.trim() || 'Unbenannte Traverse'}</option>)}
+                </select>
+                {error.trussId && <span id={`rig-fixture-truss-error-${id}`} class="rig-patch-error">{error.trussId}</span>}
+              </label>
+              <label>
+                Lichtposition
+                <select id={`rig-positionId-${id}`} value={positionId} aria-label={`Lichtposition für ${label}`} required disabled={locked}
+                  aria-invalid={Boolean(error.positionId)} aria-describedby={error.positionId ? `rig-position-error-${id}` : undefined}
+                  onChange={event => update(id, 'positionId', event.currentTarget.value)}>
+                  <option value="">Position auswählen</option>
+                  {RIG_POSITIONS.map(position => <option key={position} value={position}>{position}</option>)}
+                </select>
+                {error.positionId && <span id={`rig-position-error-${id}`} class="rig-patch-error">{error.positionId}</span>}
+              </label>
+              <label>
+                DMX-Startadresse
+                <input value={startAddress} inputMode="numeric" aria-label={`DMX-Startadresse für ${label}`} required disabled={locked}
+                  aria-invalid={Boolean(error.startAddress)} aria-describedby={error.startAddress ? `rig-address-error-${id}` : undefined}
+                  onInput={event => update(id, 'startAddress', event.currentTarget.value)} />
+                {error.startAddress && <span id={`rig-address-error-${id}`} class="rig-patch-error">{error.startAddress}</span>}
+              </label>
+            </div>
+          </details>
+        </li>;
+      })}
+    </ul>;
+  }
+
+  const unassigned = rows.filter(row => !trusses.some(truss => truss.id === row.trussId));
+
+  return <section class="rig-patch" aria-label="Rigging">
+    <div class="rig-patch-toolbar">
+      <button id="rig-add-truss" type="button" disabled={locked} onClick={addTruss}>Traverse hinzufügen</button>
+      <button type="button" disabled={locked || invalid} onClick={() => void submit('save')}>Entwurf speichern</button>
+      <button type="button" disabled={locked || invalid} onClick={() => void submit('apply')}>Für DMX übernehmen</button>
+      <p role="status">{notice}</p>
+      {failure && <p class="rig-patch-error" role="alert">{failure}</p>}
+    </div>
+    {!trusses.length && <p class="rigging-empty">Lege eine Traverse an, um ihr Fixtures zuzuordnen.</p>}
+    {trusses.map(({ id, name }, index) => {
+      const fixtures = rows.filter(row => row.trussId === id);
+      const groups = riggingGroups(id, fixtures);
+      const error = errors.trusses[index];
+      const label = name.trim() || `Traverse ${index + 1}`;
+      return <section key={id} class="rigging-truss" aria-labelledby={`rig-truss-heading-${id}`}>
+        <h2 id={`rig-truss-heading-${id}`}>{label}</h2>
+        <details class="rigging-settings">
+          <summary>{`${label} bearbeiten`}{error && <span class="rig-patch-error"> · Name prüfen</span>}</summary>
+          <div class="rigging-fields">
+            <label>
+              Traversenname
+              <input id={`rig-truss-${id}`} value={name} required disabled={locked} maxLength={rigFixtureNameLimit}
+                aria-invalid={Boolean(error)} aria-describedby={error ? `rig-truss-error-${id}` : undefined}
+                onInput={event => renameTruss(id, event.currentTarget.value)} />
+              {error && <span id={`rig-truss-error-${id}`} class="rig-patch-error">{error}</span>}
+            </label>
+            <div>
+              <button type="button" disabled={locked || fixtures.length > 0}
+                aria-describedby={fixtures.length ? `rig-truss-remove-hint-${id}` : undefined}
+                aria-label={`Traverse ${label} entfernen`} onClick={() => removeTruss(id)}>Entfernen</button>
+              {fixtures.length > 0 && <p id={`rig-truss-remove-hint-${id}`}>Ordne zuerst die Fixtures um.</p>}
+            </div>
+          </div>
+        </details>
+        {groups.areas.map(area => <section key={area.label} class="rigging-area" aria-labelledby={`rig-area-${id}-${area.label}`}>
+          <h3 id={`rig-area-${id}-${area.label}`}>{area.label}</h3>
+          {renderFixtures(area.fixtures)}
+        </section>)}
+        {(groups.direct.length > 0 || !groups.areas.length) && renderFixtures(groups.direct,
+          'Diese Traverse ist leer. Wähle sie im Feld „Traverse“ eines vorhandenen Fixtures aus.')}
+      </section>;
+    })}
+    {unassigned.length > 0 && <section class="rigging-truss" aria-labelledby="rig-unassigned-heading">
+      <h2 id="rig-unassigned-heading">Ohne Traverse</h2>
+      {renderFixtures(unassigned)}
+    </section>}
+  </section>;
+}

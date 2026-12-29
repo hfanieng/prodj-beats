@@ -740,6 +740,7 @@ Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeig
 Interpret und Titel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffnet
 **Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
+Direkt danach öffnet **Rigs** (`/rigs/`) die Seite für den Lichtaufbau.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
@@ -1389,6 +1390,7 @@ available players on the right side of its footer. The Lighting footer shows
 the artist and title in the centre and the Art-Net sender on the right. **Connections** (`/connections/`) in
 the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
+The next tab, **Rigs** (`/rigs/`), opens the page for the lighting rig.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

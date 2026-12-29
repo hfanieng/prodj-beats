@@ -19,6 +19,7 @@ import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { TwinklyOutput } from './twinkly-output';
 import { LightingOutput } from './lighting-output';
+import { RigPatchStore } from './rig-patch-store';
 import { ApeLights } from './ape-lights';
 import { ConnectionsProbe } from './connections-probe';
 import { openRbDmx1, probeRbDmx1, type RbAuthorization } from './rb-dmx1-hid';
@@ -111,8 +112,12 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         });
       });
       server.httpServer?.once('close', () => { library?.close(); cache?.close(); });
-      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined);
-      const control = new DmxControl();
+      const rigPatch = new RigPatchStore(resolve(server.config.root, '.local/rig-patch.json'), message => server.config.logger.warn(message));
+      const control = new DmxControl(rigPatch.outputPatch());
+      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
+      server.middlewares.use('/api/rig-patch', (request, response) => {
+        void rigPatch.handle(request, response, patch => control.setPatch(patch));
+      });
       const lightingStatus = () => {
         const output = sink.status();
         const now = Date.now();
@@ -289,7 +294,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (stream.hasClients) stream.publish(lightingStatus());
         });
       }, 1000 / 30);
-      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0 · L1–R4, B1–B4 · channels 1–96');
+      server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0');
       server.config.logger.info(oscOnly
         ? '[Connections] OSC-Modus · Pro DJ Link deaktiviert · Art-Net-Gerätesuche läuft.'
         : '[Connections] Gerätesuche für Pro DJ Link und Art-Net läuft.');

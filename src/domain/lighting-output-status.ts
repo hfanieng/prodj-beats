@@ -2,6 +2,7 @@ import type { GridStatus } from './live-beatgrid';
 import type { OscMatchGrade } from './osc-identification';
 import type { Rgbw16 } from './fixture-profile';
 import type { DmxControlState } from './dmx-control';
+import type { LightingPatch } from './lighting-patch';
 
 export interface SentFixture {
   id: string;
@@ -45,6 +46,7 @@ export interface LightingOutputStatus {
   error: string | null;
   /** Last successful transport payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;
+  patch?: LightingPatch;
   djayInput?: DjayLightingInput;
   dmx?: {
     control: DmxControlState;

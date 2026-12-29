@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DEFAULT_RIG, riggingGroups } from './rig';
+import { defaultRigPatchFields, validateRigDraft, validateRigPatch } from './rig-patch-draft';
+
+const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
+  name: positionId, positionId, startAddress: String(startAddress)
+}));
+
+test('the default patch and adjacent eight-channel blocks are valid up to channel 512', () => {
+  assert.deepEqual(validateRigPatch(defaultRows), defaultRows.map(() => ({})));
+  assert.deepEqual(validateRigPatch([
+    { ...defaultRows[0], startAddress: '497' },
+    { ...defaultRows[1], startAddress: '505' }
+  ]), [{}, {}]);
+});
+
+test('default trusses group the existing positions and draft validation rejects unknown trusses and duplicate names', () => {
+  const { trusses, fixtures } = defaultRigPatchFields();
+  assert.deepEqual(fixtures.map(fixture => fixture.trussId), [...Array(8).fill('front'), ...Array(4).fill('back')]);
+  assert.deepEqual(validateRigDraft(trusses, fixtures), { trusses: [undefined, undefined], fixtures: fixtures.map(() => ({})) });
+
+  const errors = validateRigDraft([...trusses, { id: 'side', name: ' fronttruss ' }], [
+    { ...fixtures[0], trussId: 'unknown' }
+  ]);
+  assert.ok(errors.trusses[0]);
+  assert.equal(errors.trusses[1], undefined);
+  assert.ok(errors.trusses[2]);
+  assert.ok(errors.fixtures[0].trussId);
+});
+
+test('rigging shows ordered left and right areas at the front and direct positions at the back', () => {
+  const front = DEFAULT_RIG.fixtures.filter(fixture => fixture.trussId === 'front').reverse();
+  const back = DEFAULT_RIG.fixtures.filter(fixture => fixture.trussId === 'back');
+  const groups = riggingGroups('front', front);
+  assert.deepEqual(groups.areas.map(area => [area.label, area.fixtures.map(fixture => fixture.positionId)]), [
+    ['Links', ['L1', 'L2', 'L3', 'L4']], ['Rechts', ['R1', 'R2', 'R3', 'R4']]
+  ]);
+  assert.deepEqual(groups.direct, []);
+  assert.deepEqual(riggingGroups('back', back), { areas: [], direct: back });
+  assert.deepEqual(riggingGroups('front', [...front, back[0]]).direct, [back[0]]);
+  assert.deepEqual(riggingGroups('side', [front[0]]), { areas: [], direct: [front[0]] });
+});
+
+test('blank fields, unknown positions and invalid start addresses receive field errors', () => {
+  const [blank] = validateRigPatch([{ name: ' ', positionId: '', startAddress: '' }]);
+  assert.deepEqual(Object.keys(blank), ['name', 'positionId', 'startAddress']);
+  for (const startAddress of ['0', '506', '-1', '1.5', '1e2', 'Infinity']) {
+    const [error] = validateRigPatch([{ ...defaultRows[0], positionId: 'L5', startAddress }]);
+    assert.deepEqual(Object.keys(error), ['positionId', 'startAddress']);
+  }
+});
+
+test('overlapping blocks and duplicate positions mark both affected rows and clear when resolved', () => {
+  const first = defaultRows[0];
+  const second = { ...defaultRows[1], positionId: first.positionId, startAddress: '8' };
+  const third = defaultRows[2];
+  const conflicts = validateRigPatch([first, second, third]);
+  assert.deepEqual(conflicts.map(error => Object.keys(error)), [['positionId', 'startAddress'], ['positionId', 'startAddress'], []]);
+  assert.deepEqual(validateRigPatch([first, { ...second, startAddress: '9', positionId: 'L2' }, third]), [{}, {}, {}]);
+  assert.deepEqual(validateRigPatch([second, third]), [{}, {}]);
+});

@@ -8,14 +8,18 @@ import { ProDjLinkSession } from '../application/session';
 import { ReplayEventSource } from '../infrastructure/event-sources';
 import { fixtureEvents } from '../infrastructure/fixtures';
 import { encodeMonitorUniverse, decodeMonitorUniverse } from './lighting-patch';
+import { DEFAULT_RIG } from './rig';
 
-test('the lighting preview patch assigns the first DMX channel of each eight-channel spot', () => {
-  const fixtures = decodeMonitorUniverse(new Uint8Array(512));
-  assert.deepEqual(fixtures.map(({ id, startAddress }) => [id, startAddress]), [
+test('the default rig and preview patch use the existing positions and eight-channel addresses', () => {
+  const expected = [
     ['L1', 1], ['L2', 9], ['L3', 17], ['L4', 25],
     ['R1', 33], ['R2', 41], ['R3', 49], ['R4', 57],
     ['B1', 65], ['B2', 73], ['B3', 81], ['B4', 89]
-  ]);
+  ];
+  assert.deepEqual(DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => [positionId, startAddress]), expected);
+  for (const { profile } of DEFAULT_RIG.fixtures) assert.equal(profile, APE_LABS_RGBW_16);
+  const fixtures = decodeMonitorUniverse(new Uint8Array(512));
+  assert.deepEqual(fixtures.map(({ id, startAddress }) => [id, startAddress]), expected);
 });
 
 test('fixture encoding and decoding preserve every 16-bit level', () => {

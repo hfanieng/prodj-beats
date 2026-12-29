@@ -81,8 +81,9 @@ export function ipadOverview(input: Pick<ObservedInput, 'snapshot' | 'status'>, 
   const master = decks.some(d => d.current && d.player === link.leader) ? snapshot.master?.payload : null;
   const preview = outputPreview(output);
   const loop = output.dmx?.loopback;
-  const lamps = MONITOR_PATCH.map(({ id }, index) => {
-    const item = loop?.lastFrame?.[index];
+  const lamps = MONITOR_PATCH.map(({ id }) => {
+    const entry = (output.patch ?? MONITOR_PATCH).find(fixture => fixture.id === id);
+    const item = entry && loop?.lastFrame?.find(fixture => fixture.id === id && fixture.startAddress === entry.startAddress);
     const values = preview.source === 'sent' ? preview.values.get(id)
       : preview.source === 'local' && !loop?.failed && item?.id === id ? item.values : null;
     return values ? 'rgb(' + apeLabsSentPreviewRgb(values).join(',') + ')' : null;
