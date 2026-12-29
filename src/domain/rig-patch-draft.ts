@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { APE_LABS_RGBW_16 } from './fixture-profile';
-import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
+import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId } from './rig';
 
 export interface RigPatchFields {
   name: string;
@@ -12,18 +12,56 @@ const channelCount = APE_LABS_RGBW_16.channelCount;
 const lastStartAddress = 512 - channelCount + 1;
 export const rigFixtureNameLimit = 80;
 
-export const defaultRigPatchFields = (): RigPatchState['saved'] => DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
-  name: positionId, positionId, startAddress: String(startAddress)
-}));
+export interface RigTrussFields { id: string; name: string }
+export interface AssignedRigPatchFields extends RigPatchFields { trussId: string }
 
-export const rigPatchFieldsSchema = z.array(z.object({
+export const defaultRigPatchFields = (): RigPatchState['saved'] => ({
+  trusses: DEFAULT_RIG.trusses.map(truss => ({ ...truss })),
+  fixtures: DEFAULT_RIG.fixtures.map(({ positionId, trussId, startAddress }) => ({
+    name: positionId, positionId, trussId, startAddress: String(startAddress)
+  }))
+});
+
+const fixtureFields = z.object({
   name: z.string().trim().min(1).max(rigFixtureNameLimit), positionId: z.enum(RIG_POSITIONS),
   startAddress: z.string().trim().transform(value => /^\d+$/.test(value) ? String(Number(value)) : value)
-})).max(RIG_POSITIONS.length).refine(rows => validateRigPatch(rows).every(error => !Object.keys(error).length));
+});
+const trussId = z.string().min(1).max(80);
+const patchSchema = z.object({
+  trusses: z.array(z.object({ id: trussId, name: z.string().trim().min(1).max(rigFixtureNameLimit) })),
+  fixtures: z.array(fixtureFields.extend({ trussId })).max(RIG_POSITIONS.length)
+}).refine(({ trusses, fixtures }) => {
+  const errors = validateRigDraft(trusses, fixtures);
+  return new Set(trusses.map(truss => truss.id)).size === trusses.length
+    && errors.trusses.every(error => !error) && errors.fixtures.every(error => !Object.keys(error).length);
+});
 
-export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']), fixtures: rigPatchFieldsSchema });
-export const rigPatchStateSchema = z.object({ saved: rigPatchFieldsSchema, active: rigPatchFieldsSchema });
+// Old files stored the fixtures directly under saved/active, without physical groups.
+const legacyPatch = z.array(fixtureFields).max(RIG_POSITIONS.length).transform((fixtures): z.input<typeof patchSchema> => ({
+  trusses: DEFAULT_RIG.trusses.map(truss => ({ ...truss })),
+  fixtures: fixtures.map(fixture => ({ ...fixture, trussId: defaultTrussId(fixture.positionId) }))
+})).pipe(patchSchema);
+
+const storedPatch = z.union([patchSchema, legacyPatch]);
+export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']), patch: patchSchema });
+export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch });
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
+
+export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: readonly AssignedRigPatchFields[]) {
+  const names = trusses.map(truss => truss.name.trim().toLowerCase());
+  const fixtureErrors = validateRigPatch(fixtures);
+  return {
+    trusses: names.map((name, index) => {
+      if (!name) return 'Gib der Traverse einen Namen.';
+      if (trusses[index].name.trim().length > rigFixtureNameLimit) return `Maximal ${rigFixtureNameLimit} Zeichen.`;
+      return names.indexOf(name) !== names.lastIndexOf(name) ? 'Dieser Traversenname ist mehrfach vergeben.' : undefined;
+    }),
+    fixtures: fixtureErrors.map((errors, index) => ({
+      ...errors,
+      ...(!trusses.some(truss => truss.id === fixtures[index].trussId) ? { trussId: 'Wähle eine Traverse.' } : {})
+    }))
+  };
+}
 
 export function validateRigPatch(rows: readonly RigPatchFields[]) {
   const addresses = rows.map(({ startAddress }) => {

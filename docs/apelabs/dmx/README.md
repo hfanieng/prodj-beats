@@ -76,8 +76,13 @@ unbeteiligten Leuchten auf unerwartete Reaktionen prüfen.
 Das [Standard-Rig](../../../src/domain/rig.ts) ordnet den zwölf Lichtpositionen
 das vorhandene RGBW-Profil mit acht Kanälen und ihre DMX-Startadressen zu.
 Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
-Unter **Rigs** (`/rigs/`) lässt sich ein Entwurf mit Name, Lichtposition und
-DMX-Startadresse je ApeLight bearbeiten. Die Feldprüfung meldet fehlende Werte,
+Unter **Rigs** (`/rigs/`) lassen sich Traversen anlegen und benennen. Jede
+ApeLight erhält eine Traverse, eine Lichtposition und eine DMX-Startadresse.
+Der Standardaufbau und ältere gespeicherte Patches verwenden **Fronttruss**
+für L1–L4 und R1–R4 sowie **Backtruss** für B1–B4. Zum Entfernen einer belegten
+Traverse zuerst ihre ApeLights umordnen. Die Traverse beschreibt den Aufbau.
+Die Lichtposition bestimmt weiter die Zuordnung zur bestehenden Lichtlogik.
+Die Feldprüfung meldet fehlende Werte,
 doppelte Positionen, Startadressen außerhalb von 1–505 und überlappende Kanäle.
 **Entwurf speichern** legt einen gültigen Entwurf auf dem Dev-Server unter
 `.local/rig-patch.json` ab. Beim Neuladen lädt Rigs den gespeicherten Entwurf.
@@ -87,6 +92,20 @@ nach einem Serverneustart geladen. Die physische Ausgabe wird in **Connections**
 freigegeben. Die Acht-Kanal-Belegung der Leuchten muss zum Patch passen.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
+
+### Teststand · Issue #12
+
+- **Safari auf dem Desktop.** L1 mit Startadresse 105 als Entwurf gespeichert und
+  nach dem Neuladen wiedergefunden. Patch-Datei und API zeigten 105 im Entwurf,
+  der aktive Patch blieb auf Startadresse 1.
+- **Safari bei Tablet-Breite (768 px).** Startadresse 506 löste die Feldmeldung
+  aus und sperrte Speichern und Übernahme. Nach ausdrücklicher Übernahme von
+  105 zeigten DMX Control und der lokale DMX-Loopback die neue Adresse.
+- **Automatisiert.** Fünf gezielte Tests decken unter anderem Adressgrenzen,
+  Konflikte, Laden, Übernahme und einen fehlgeschlagenen Schreibvorgang ab.
+- **Hardware.** Die physische Ausgabe blieb deaktiviert. Der ursprüngliche
+  Standard-Patch wurde wiederhergestellt und die erzeugte Testdatei entfernt.
+  Die Prüfung am NET-2 und an den Leuchten bleibt offen.
 
 ## Leuchten einrichten
 

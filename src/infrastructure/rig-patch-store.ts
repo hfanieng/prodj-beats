@@ -24,7 +24,7 @@ export class RigPatchStore {
 
   outputPatch(): LightingPatch {
     return RIG_POSITIONS.flatMap(id => {
-      const fixture = this.state.active.find(row => row.positionId === id);
+      const fixture = this.state.active.fixtures.find(row => row.positionId === id);
       return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
     });
   }
@@ -36,9 +36,9 @@ export class RigPatchStore {
       return;
     }
 
-    return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, fixtures }) => {
+    return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, patch }) => {
       const applying = action === 'apply';
-      const next = { saved: fixtures, active: applying ? fixtures : this.state.active };
+      const next = { saved: patch, active: applying ? patch : this.state.active };
       const content = JSON.stringify(next);
       if (content === this.savedContent) return 204;
       const temporary = `${this.path}.${randomUUID()}.tmp`;
@@ -56,6 +56,6 @@ export class RigPatchStore {
       this.savedContent = content;
       if (applying) applyPatch(this.outputPatch());
       return 204;
-    }, 8192);
+    }, 32768);
   }
 }

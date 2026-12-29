@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_RIG } from './rig';
-import { validateRigPatch } from './rig-patch-draft';
+import { defaultRigPatchFields, validateRigDraft, validateRigPatch } from './rig-patch-draft';
 
 const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
   name: positionId, positionId, startAddress: String(startAddress)
@@ -13,6 +13,20 @@ test('the default patch and adjacent eight-channel blocks are valid up to channe
     { ...defaultRows[0], startAddress: '497' },
     { ...defaultRows[1], startAddress: '505' }
   ]), [{}, {}]);
+});
+
+test('default trusses group the existing positions and draft validation rejects unknown trusses and duplicate names', () => {
+  const { trusses, fixtures } = defaultRigPatchFields();
+  assert.deepEqual(fixtures.map(fixture => fixture.trussId), [...Array(8).fill('front'), ...Array(4).fill('back')]);
+  assert.deepEqual(validateRigDraft(trusses, fixtures), { trusses: [undefined, undefined], fixtures: fixtures.map(() => ({})) });
+
+  const errors = validateRigDraft([...trusses, { id: 'side', name: ' fronttruss ' }], [
+    { ...fixtures[0], trussId: 'unknown' }
+  ]);
+  assert.ok(errors.trusses[0]);
+  assert.equal(errors.trusses[1], undefined);
+  assert.ok(errors.trusses[2]);
+  assert.ok(errors.fixtures[0].trussId);
 });
 
 test('blank fields, unknown positions and invalid start addresses receive field errors', () => {

@@ -24,7 +24,8 @@ async function request(store: RigPatchStore, control: DmxControl, command?: unkn
   return { status, body };
 }
 
-const fixtures = [{ name: 'Front', positionId: 'L1', startAddress: '105' }];
+const fixtures = [{ name: 'Front', positionId: 'L1', startAddress: '105', trussId: 'side' }];
+const patch = { trusses: [{ id: 'side', name: 'Seitentraverse' }], fixtures };
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
@@ -36,19 +37,23 @@ test('a saved draft survives reload while explicit apply changes manual, automat
   control.apply({ type: 'mode', value: 'manual' });
   control.apply({ type: 'level', target: 'L1', parameter: 'red', value: 100 });
   assert.equal(control.frame(() => ({ spots: [] }))[0], 255);
-  assert.equal((await request(store, control, { action: 'save', fixtures })).status, 204);
+  assert.equal((await request(store, control, { action: 'save', patch })).status, 204);
   const reloaded = new RigPatchStore(path, unexpectedWarning);
   const stored = await request(reloaded, control);
   assert.equal(stored.status, 200);
-  assert.deepEqual((stored.body as { saved: unknown }).saved, fixtures);
+  assert.deepEqual((stored.body as { saved: unknown }).saved, patch);
   assert.equal(reloaded.outputPatch()[0].startAddress, 1);
   assert.equal(control.frame(() => ({ spots: [] }))[0], 255);
 
-  const invalid = [...fixtures, { name: 'Overlap', positionId: 'R1', startAddress: '106' }];
-  assert.equal((await request(reloaded, control, { action: 'apply', fixtures: invalid })).status, 400);
+  const overlap = { ...patch, fixtures: [...fixtures, { name: 'Overlap', positionId: 'R1', startAddress: '106', trussId: 'side' }] };
+  const unassigned = { ...patch, trusses: [] };
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: overlap })).status, 400);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: unassigned })).status, 400);
   assert.deepEqual(await request(reloaded, control), stored);
-  assert.equal((await request(reloaded, control, { action: 'apply', fixtures })).status, 204);
-  assert.deepEqual(new RigPatchStore(path, unexpectedWarning).outputPatch(), [{ id: 'L1', startAddress: 105 }]);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch })).status, 204);
+  const restarted = new RigPatchStore(path, unexpectedWarning);
+  assert.deepEqual(restarted.outputPatch(), [{ id: 'L1', startAddress: 105 }]);
+  assert.deepEqual((await request(restarted, control)).body, { saved: patch, active: patch });
 
   const sent: Uint8Array[] = [];
   const output = await LightingOutput.open({}, async () => ({
@@ -90,8 +95,25 @@ test('a failed local write does not activate or report the new patch as saved', 
   const control = new DmxControl(store.outputPatch());
   const previous = await request(store, control);
   writeFileSync(parent, 'blocks creation of the patch directory');
-  assert.equal((await request(store, control, { action: 'apply', fixtures })).status, 500);
+  assert.equal((await request(store, control, { action: 'apply', patch })).status, 500);
   assert.deepEqual(await request(store, control), previous);
   assert.equal(control.patch[0].startAddress, 1);
   assert.equal(warnings.length, 1);
+});
+
+test('a legacy patch retains its saved and active addresses while gaining default truss assignments', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const front = { name: 'F', positionId: 'R1', startAddress: '151' };
+  const back = { name: 'B', positionId: 'B1', startAddress: '201' };
+  writeFileSync(path, JSON.stringify({ saved: [front], active: [back] }));
+  const store = new RigPatchStore(path, message => assert.fail(message));
+  const control = new DmxControl(store.outputPatch());
+  const trusses = [{ id: 'front', name: 'Fronttruss' }, { id: 'back', name: 'Backtruss' }];
+  assert.deepEqual((await request(store, control)).body, {
+    saved: { trusses, fixtures: [{ ...front, trussId: 'front' }] },
+    active: { trusses, fixtures: [{ ...back, trussId: 'back' }] }
+  });
+  assert.deepEqual(control.patch, [{ id: 'B1', startAddress: 201 }]);
 });
