@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APE_LABS_RGBW_16 } from './fixture-profile';
+import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from './fixture-profile';
 import { fixtureCatalogSchema, fixtureIdSchema } from './fixture-catalog';
 import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId } from './rig';
 
@@ -11,7 +11,6 @@ export interface RigPatchFields {
 }
 
 const channelCount = APE_LABS_RGBW_16.channelCount;
-const lastStartAddress = 512 - channelCount + 1;
 export const rigFixtureNameLimit = 80;
 
 export interface RigTrussFields { id: string; name: string }
@@ -67,11 +66,7 @@ export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: r
 }
 
 export function validateRigPatch(rows: readonly RigPatchFields[]) {
-  const addresses = rows.map(({ startAddress }) => {
-    const text = startAddress.trim();
-    const address = Number(text);
-    return /^\d+$/.test(text) && address >= 1 && address <= lastStartAddress ? address : null;
-  });
+  const addresses = rows.map(({ startAddress }) => parseApeLabsStartAddress(startAddress));
 
   return rows.map(({ name, positionId, fixtureId }, index) => {
     const errors: Partial<Record<keyof RigPatchFields, string>> = {};
@@ -87,7 +82,7 @@ export function validateRigPatch(rows: readonly RigPatchFields[]) {
 
     const address = addresses[index];
     if (address == null) {
-      errors.startAddress = `Gib eine ganze Zahl von 1 bis ${lastStartAddress} ein.`;
+      errors.startAddress = apeLabsStartAddressError;
     } else if (addresses.some((otherAddress, other) =>
       other !== index && otherAddress !== null && Math.abs(otherAddress - address) < channelCount)) {
       errors.startAddress = 'Die acht DMX-Kanäle überlappen mit einer anderen Leuchte.';

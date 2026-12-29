@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APE_LABS_RGBW_16 } from './fixture-profile';
+import { APE_LABS_RGBW_16, parseApeLabsStartAddress } from './fixture-profile';
 
 export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16]);
 
@@ -9,7 +9,10 @@ export const fixtureCatalogFieldsSchema = z.object({
 });
 
 export const fixtureIdSchema = z.uuid().toLowerCase();
-const fixtureCatalogEntrySchema = fixtureCatalogFieldsSchema.extend({ id: fixtureIdSchema }).readonly();
+const fixtureCatalogEntrySchema = fixtureCatalogFieldsSchema.extend({
+  id: fixtureIdSchema,
+  preferredStartAddress: z.number().refine(value => parseApeLabsStartAddress(String(value)) !== null).optional()
+}).readonly();
 
 export const fixtureCatalogSchema = z.array(fixtureCatalogEntrySchema)
   .refine(fixtures => new Set(fixtures.map(fixture => fixture.id)).size === fixtures.length, {
@@ -25,6 +28,7 @@ export const fixtureCatalogCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('update-address'), fixture: fixtureCatalogEntrySchema, address: z.object({
     previous: z.string(), value: z.string()
   }) }),
+  z.object({ action: z.literal('update-preferred-address'), fixture: fixtureCatalogEntrySchema, previous: z.number().nullable() }),
   z.object({ action: z.literal('remove'), id: fixtureIdSchema })
 ]);
 

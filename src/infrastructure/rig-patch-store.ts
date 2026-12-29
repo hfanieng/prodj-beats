@@ -116,8 +116,8 @@ export class RigPatchStore {
     return handleJsonCommand(request, response, fixtureCatalogCommandSchema, command => {
       const fixtures = this.state.catalog;
       const id = command.action === 'remove' ? command.id : command.fixture.id;
-      const exists = fixtures.some(fixture => fixture.id === id);
-      if (command.action === 'create' ? exists : !exists) return 409;
+      const existing = fixtures.find(fixture => fixture.id === id);
+      if (command.action === 'create' ? existing : !existing) return 409;
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
 
       let saved = this.state.saved;
@@ -130,10 +130,17 @@ export class RigPatchStore {
         if (!parsed.success) return 422;
         saved = parsed.data.patch;
       }
+      if (command.action === 'update-preferred-address' && (saved.fixtures.some(row => row.fixtureId === id)
+        || (existing?.preferredStartAddress ?? null) !== command.previous)) return 409;
 
       const catalog = command.action === 'remove' ? fixtures.filter(fixture => fixture.id !== id)
         : command.action === 'create' ? [...fixtures, command.fixture]
-          : fixtures.map(fixture => fixture.id === id ? command.fixture : fixture);
+          : fixtures.map(fixture => {
+            if (fixture.id !== id) return fixture;
+            return command.action === 'update-preferred-address' ? command.fixture : {
+              ...command.fixture, preferredStartAddress: fixture.preferredStartAddress
+            };
+          });
       return this.save({ ...this.state, saved, catalog }) ? 204 : 500;
     }, 32768);
   }

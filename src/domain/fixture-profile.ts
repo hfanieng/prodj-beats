@@ -15,6 +15,15 @@ export const APE_LABS_RGBW_16 = Object.freeze({
   ])
 });
 
+export const apeLabsLastStartAddress = 512 - APE_LABS_RGBW_16.channelCount + 1;
+export const apeLabsStartAddressError = `Gib eine ganze Zahl von 1 bis ${apeLabsLastStartAddress} ein.`;
+
+export function parseApeLabsStartAddress(value: string): number | null {
+  const text = value.trim();
+  const address = Number(text);
+  return /^\d+$/.test(text) && address >= 1 && address <= apeLabsLastStartAddress ? address : null;
+}
+
 export type Rgbw16 = readonly [red: number, green: number, blue: number, warmWhite: number];
 
 /** Encode one fixture; dimming applies once, before the only output quantization. */

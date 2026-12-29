@@ -85,10 +85,12 @@ export default function RigPatchTable() {
   }
 
   function placeFixture() {
-    if (!available.some(fixture => fixture.id === selectedFixture)) return;
+    const fixture = available.find(item => item.id === selectedFixture);
+    if (!fixture) return;
     const id = nextRowId.current++;
     nextFocus.current = `rig-trussId-${id}`;
-    setRows(current => [...current, { id, fixtureId: selectedFixture, trussId: '', positionId: '', startAddress: '' }]);
+    setRows(current => [...current, { id, fixtureId: fixture.id, trussId: '', positionId: '',
+      startAddress: fixture.preferredStartAddress === undefined ? '' : String(fixture.preferredStartAddress) }]);
     setSelectedFixture('');
     setNotice('Wähle Traverse, Lichtposition und DMX-Startadresse.');
   }

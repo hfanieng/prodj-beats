@@ -749,9 +749,11 @@ Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
 Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
 Rig, bevor du das Fixture aus dem Katalog löschst.
 Die Fixture-Liste nutzt die gemeinsamen Komponenten `ListView` und `DataTable`
-mit den Aktionen in der ersten Spalte. Bei platzierten Fixtures kannst du dort
-die DMX-Startadresse des Rig-Entwurfs anzeigen und bearbeiten. Adressänderungen
-werden für die Ausgabe erst wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
+mit den Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
+DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adresse
+optional und wird beim Platzieren in **Rigs** vorgeschlagen. Bei platzierten
+Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
+wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
 Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
 versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
@@ -1412,9 +1414,10 @@ The dev server saves catalog changes locally and loads them on the next visit.
 The catalog starts with the existing fixtures from the rig. Place unused fixtures
 from the catalog in **Rigs**. Remove the placement from both the saved and active
 rig before deleting the fixture from the catalog.
-The fixture list shows the saved DMX start address for placed fixtures and lets
-you edit it in the same row. To use it for DMX output, apply the saved patch in
-**Rigs**.
+Use the edit action to change the fixture's name and DMX start address in the
+same row. Unplaced fixtures can store an optional address that **Rigs** suggests
+when placing them. For placed fixtures, the address updates the saved rig draft.
+Apply the saved patch in **Rigs** to use it for DMX output.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

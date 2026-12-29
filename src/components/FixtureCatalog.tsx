@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import Icon from '@hfanieng/ui/icon';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
-import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
+import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
 import { rigPatchStateSchema, validateRigPatch, type RigPatchState } from '../domain/rig-patch-draft';
 import CatalogSelect from './CatalogSelect';
 
@@ -39,8 +39,10 @@ export default function FixtureCatalog() {
   const placedIds = new Set([...savedPlacements, ...activePlacements].map(row => row.fixtureId));
   const placementIndex = savedPlacements.findIndex(row => row.fixtureId === editor?.id);
   const editedAddress = editor?.startAddress;
-  const invalidAddress = editedAddress !== undefined ? validateRigPatch(savedPlacements.map((row, index) =>
-    index === placementIndex ? { ...row, startAddress: editedAddress } : row))[placementIndex]?.startAddress : undefined;
+  const parsedAddress = editedAddress === undefined ? null : parseApeLabsStartAddress(editedAddress);
+  const invalidAddress = editedAddress === undefined ? undefined : placementIndex >= 0
+    ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex ? { ...row, startAddress: editedAddress } : row))[placementIndex]?.startAddress
+    : editedAddress.trim() && parsedAddress === null ? apeLabsStartAddressError : undefined;
 
   useEffect(() => {
     setTableBody(document.getElementById('fixture-list-rows'));
@@ -70,7 +72,8 @@ export default function FixtureCatalog() {
     nextFocus.current = 'fixture-name';
     setShowErrors(false);
     setAddressFailure('');
-    setEditor(fixture ? { ...fixture, startAddress: savedPlacements.find(row => row.fixtureId === fixture.id)?.startAddress }
+    const startAddress = savedPlacements.find(row => row.fixtureId === fixture?.id)?.startAddress ?? fixture?.preferredStartAddress;
+    setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress) }
       : { name: '', profileId: '' });
   }
 
@@ -113,11 +116,15 @@ export default function FixtureCatalog() {
       return;
     }
 
-    const fixture = { id: editor.id ?? newCatalogFixtureId(), ...validation.data };
+    const previousPreference = fixtures.find(item => item.id === editor.id)?.preferredStartAddress ?? null;
     const previous = savedPlacements[placementIndex]?.startAddress;
-    const address = previous !== undefined && editedAddress !== undefined && previous !== String(Number(editedAddress))
-      ? { previous, value: String(Number(editedAddress)) } : undefined;
+    const preferenceChanged = Boolean(editor.id) && previous === undefined && parsedAddress !== previousPreference;
+    const preferredStartAddress = (preferenceChanged ? parsedAddress : previousPreference) ?? undefined;
+    const fixture = { id: editor.id ?? newCatalogFixtureId(), ...validation.data, preferredStartAddress };
+    const address = previous !== undefined && parsedAddress !== null && previous !== String(parsedAddress)
+      ? { previous, value: String(parsedAddress) } : undefined;
     const command = address ? { action: 'update-address', fixture, address } as const
+      : preferenceChanged ? { action: 'update-preferred-address', fixture, previous: previousPreference } as const
       : { action: editor.id ? 'update' : 'create', fixture } as const;
     if (!await persist(command)) return;
     if (address) setRig(current => current && ({ ...current, saved: { ...current.saved, fixtures: current.saved.fixtures.map(row =>
@@ -205,8 +212,9 @@ export default function FixtureCatalog() {
               aria-describedby={rowError ? 'fixture-address-error' : undefined}
               onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
             {rowError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{rowError}</span>}
-          </> : (saved?.startAddress ?? active?.startAddress ?? 'Nicht platziert')}
-          {saved?.startAddress !== active?.startAddress && <small>{active ? `Aktiver Patch: ${active.startAddress}` : 'Nur im Entwurf'}</small>}
+          </> : (saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress ?? '–')}
+          {!saved && <small>{active ? `Nur im aktiven Patch: ${active.startAddress}` : 'Nicht platziert'}</small>}
+          {saved && saved.startAddress !== active?.startAddress && <small>{active ? `Aktiver Patch: ${active.startAddress}` : 'Nur im Entwurf'}</small>}
         </td>
       </tr>;
     }) : loaded && <tr><td colSpan={4}>Keine Fixtures angelegt.</td></tr>, tableBody)}
