@@ -29,6 +29,12 @@ const statusSchema = z.object({
   }).optional()
 });
 
+export async function readLightingOutput(signal: AbortSignal): Promise<LightingOutputStatus> {
+  const response = await fetch('/api/lighting-output', { signal });
+  if (!response.ok) throw new Error('Lighting output status unavailable');
+  return statusSchema.parse(await response.json());
+}
+
 /** Browser EventSource owns reconnection for the sender's shared status. */
 export function observeLightingOutput(update: (status: LightingOutputStatus | null) => void,
   create = (url: string) => new EventSource(url)): () => void {

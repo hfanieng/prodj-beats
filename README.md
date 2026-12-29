@@ -226,9 +226,10 @@ bei 1920 × 1080 ohne Scrollen auf eine Seite.
 
 Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein
 erkanntes Gerät samt Ausgangsuniversum oder den in `.env.local` konfigurierten
-Showtec NET-2 (Universum 1). Das konfigurierte Ziel ist auch ohne ArtPoll-Antwort
-auswählbar und entsprechend gekennzeichnet. Aktiviere die Ausgabe anschließend
-ausdrücklich über **DMX Control**.
+Showtec NET-2 (Universum 1). Wenn die Ausgabe deaktiviert ist, ist das
+konfigurierte Ziel in Connections vorausgewählt. Es bleibt auch ohne
+ArtPoll-Antwort auswählbar und ist entsprechend gekennzeichnet. Aktiviere die
+Ausgabe ausdrücklich über **DMX Control**.
 Der Sender verwendet Unicast auf UDP 6454 und sendet dieselben Frames wie
 der lokale Protokol-Monitor. Für Showtec NET-2 und Ape Labs RGBW 16 Bit
 bleiben der Gerätemodus und die unten dokumentierten Startadressen maßgeblich.
@@ -238,6 +239,9 @@ sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
 Netzwerkausfall oder abrupten Prozessabbruch ist der Empfang eines Blackouts
 nicht garantiert. Die GUI meldet den UDP-Sendestatus. Die Art-Net-Gerätesuche
 bleibt auch bei deaktiviertem Sender verfügbar.
+Bei einem nicht erreichbaren Art-Net-Ziel zeigt **Connections** den
+Netzwerkfehler an. Der Sender stoppt die Hardwareausgabe, bis du sie erneut
+ausdrücklich aktivierst.
 
 #### DMX Control
 
@@ -992,8 +996,9 @@ address, output universe and current sender status.
 
 Hardware output starts disabled. In **Connections**, choose a discovered
 Art-Net output or the Showtec NET-2 configured in `.env.local` (universe 1).
-The configured target is labeled and remains selectable without an ArtPoll
-reply. Explicitly enable **DMX Control** to start output. The sender uses UDP 6454 unicast and
+Connections preselects the configured target while output is disabled. The target
+remains selectable without an ArtPoll reply and is labeled accordingly. Explicitly
+enable **DMX Control** to start output. The sender uses UDP 6454 unicast and
 sends the same frames as the local Protokol monitor. Showtec NET-2 and Ape Labs
 fixtures use the RGBW 16-bit setup and start addresses documented below.
 

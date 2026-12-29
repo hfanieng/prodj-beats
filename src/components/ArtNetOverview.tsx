@@ -1,10 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { PacketLine } from './PacketLine';
 import { latestOutputPacket, type InputOverview } from '../application/input-status';
 import { artNetTargets } from '../domain/art-net-discovery';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
 import CatalogSelect from './CatalogSelect';
+import { readLightingOutput } from '../infrastructure/lighting-status-source';
 
 const senderState = {
   disabled: 'Hardware deaktiviert', ready: 'Sender bereit', sending: 'UDP-Versand aktiv',
@@ -38,21 +39,38 @@ export function ArtNetFooterStatus({ overview }: { overview: InputOverview | nul
 export default function ArtNetOverview({ overview }: { overview: InputOverview | null }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [targetChoice, setTargetChoice] = useState('');
+  const [unreachable, setUnreachable] = useState(false);
+  const [targetChoice, setTargetChoice] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState('protokol');
   const usb = overview?.rbDmx1;
   const scan = overview?.discovery;
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
-  const targets = artNetTargets(nodes, overview?.configuredArtNetTarget);
+  const configured = overview?.configuredArtNetTarget;
+  const targets = artNetTargets(nodes, configured);
   const showUsbTarget = overview?.usbAuthorizationAvailable || target?.transport === 'usb';
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
-  const choice = targetChoice || active;
+  const defaultChoice = configured ? `${configured.address}/${configured.universe}` : '';
+  const choice = targetChoice ?? (active || defaultChoice);
   const selected = targets.find(item => item.key === choice);
   const wantsUsb = choice === 'rb-dmx1';
   const canEnable = wantsUsb ? usb === 1 && overview?.usbAuthorizationAvailable : !!selected;
   const hasTargets = targets.length > 0 || showUsbTarget || !!active;
+  const outputFailed = overview?.output === 'error';
+  useEffect(() => {
+    setUnreachable(false);
+    if (!outputFailed || target?.transport !== 'art-net') return;
+    const request = new AbortController();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(3000)]);
+    void readLightingOutput(signal).then(status => {
+      if (!request.signal.aborted && status.state === 'error') {
+        setUnreachable(/\b(?:EHOSTUNREACH|ENETUNREACH)\b/.test(status.error ?? ''));
+      }
+    }).catch(() => { /* Keep the sender failure visible if details are unavailable. */ });
+    return () => request.abort();
+  }, [outputFailed, target?.transport, target?.address, target?.universe]);
+
   async function setOutput(enabled: boolean) {
     if (enabled && !canEnable) return;
     setPending(true);
@@ -61,7 +79,7 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
       if (!enabled) await selectConnection({ type: 'dmx-off' });
       else if (wantsUsb) await selectConnection({ type: 'rb-dmx1' });
       else if (selected) await selectConnection({ type: 'art-net', address: selected.address, universe: selected.universe });
-      setTargetChoice('');
+      setTargetChoice(null);
     } catch (reason) { setError((reason as Error).message); }
     finally { setPending(false); }
   }
@@ -111,6 +129,9 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
       {error && <p role="alert">{error}</p>}
     </div>
     <p role="status">{senderLabel(overview)}</p>
+    {outputFailed && <p role="alert">{unreachable
+      ? 'Art-Net-Ziel im lokalen Netzwerk nicht erreichbar. Die Hardwareausgabe ist gestoppt. Prüfe Gerät und Ethernet-Verbindung.'
+      : 'Die Hardwareausgabe ist gestoppt. Prüfe das Serverprotokoll.'}</p>}
     <p>{target?.transport === 'usb' ? 'Pioneer DJ RB-DMX1 · USB' : target?.address ? `${target.address} · Universum ${target.universe}` : target ? 'Keine Zieladresse' : 'Ziel unbekannt'}</p>
     {target?.transport === 'art-net' && target.address && !nodes.some(node => node.address === target.address) &&
       <PacketLine packet={latestOutputPacket(null, '', target.lastSentMs)} />}

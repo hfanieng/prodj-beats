@@ -7,7 +7,7 @@ import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
 import { phraseSchema } from '../domain/events';
-import type { Plugin } from 'vite';
+import type { Plugin, ResolvedConfig } from 'vite';
 import { loadEnv } from 'vite';
 import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
 import { OscSenders } from '../application/osc-senders';
@@ -36,19 +36,10 @@ import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mj
 
 /** One development sender; hardware is opt-in. Uses the existing HTTP server. */
 export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
-  let twinkly: TwinklyOutput | undefined;
-  let monitor: LightingMonitor | undefined;
-  let timer: ReturnType<typeof setInterval> | undefined;
   let env: Record<string, string | undefined> = {};
-  const stream = new LightingStatusStream();
-  const apeLights = new ApeLights();
-  const inputs = new LightingStatusStream<InputOverview>();
-  const tablet = new LightingStatusStream<ReturnType<typeof ipadOverview>>();
-  let passive: ObservedInput | undefined;
-  let discovery: ArtNetDiscovery | undefined;
+  const stopByConfig = new WeakMap<ResolvedConfig, () => Promise<void>>();
   let listening = false;
   let osc: DjayOscEventSource | undefined;
-  const oscClients = new Set<() => void>();
   const oscSenders = new OscSenders();
   function resetOscOnSenderChange(previous: string | null) {
     if (previous !== oscSenders.selected && previous !== null) osc?.disconnect(liveInputConfig(env).leader);
@@ -61,6 +52,11 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
     apply: 'serve',
     configResolved(config) { env = { ...loadEnv(config.mode, config.envDir, ''), ...process.env }; },
     async configureServer(server) {
+      const stream = new LightingStatusStream();
+      const inputs = new LightingStatusStream<InputOverview>();
+      const tablet = new LightingStatusStream<ReturnType<typeof ipadOverview>>();
+      const apeLights = new ApeLights();
+      const oscClients = new Set<() => void>();
       const input = liveInputConfig(env);
       let library: ReturnType<typeof openPlaybackLibrary> | undefined;
       const source = osc = new DjayOscEventSource(input.leader, identity => library?.identifyOsc(identity));
@@ -143,17 +139,17 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const linkSource = new WebSocketEventSource(oscOnly ? null : 'ws://127.0.0.1:8787/events');
       const bridge = new CachedEventSource(linkSource, async identity => lookup(identity));
       const sendOsc = input.source === 'djay-osc';
-      const fans = twinkly = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
+      const fans = new TwinklyOutput(env.TWINKLY_IP?.trim(), () => control.snapshot(), undefined, server.config.logger);
       const logSession = sessionLogger(line => server.config.logger.info(line, { timestamp: true }));
       const onLink = (snapshot: SessionSnapshot) => {
         if (!sendOsc) fans.update(snapshot);
         logSession(snapshot);
       };
-      monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
-      passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);
+      const monitor = new LightingMonitor(sendOsc ? source : bridge, sink, undefined, control, sendOsc ? undefined : onLink);
+      const passive = new ObservedInput(sendOsc ? bridge : source, sendOsc ? onLink : undefined);
       const linkInput = sendOsc ? passive : monitor.input;
       const oscInput = sendOsc ? monitor.input : passive;
-      discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
+      const discovery = new ArtNetDiscovery(env.ARTNET_LOCAL_ADDRESS?.trim() ?? '', message => server.config.logger.warn(message));
       const localAddress = env.ARTNET_LOCAL_ADDRESS?.trim();
       const { device: configuredName, address: configuredAddress, universe: configuredUniverse } = configuredShowtecTarget(env);
       const configuredArtNetTarget = isArtNetUnicastAddress(configuredAddress)
@@ -256,7 +252,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       let loggedDevices: string[] = [];
       let reportedFirstScan = false;
       const reported = new Set<string>();
-      timer = setInterval(() => {
+      const timer = setInterval(() => {
         const now = Date.now();
         const previous = oscSenders.selected;
         oscSenders.expireSelection(now);
@@ -288,7 +284,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }
           nextOverview = now + 250;
         }
-        void monitor?.tick().catch(error => {
+        void monitor.tick().catch(error => {
           const errors = error instanceof AggregateError ? error.errors : [error];
           for (const failure of errors) {
             const message = failure instanceof Error ? failure.message : String(failure);
@@ -301,6 +297,20 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (stream.hasClients) stream.publish(lightingStatus());
         });
       }, 1000 / 30);
+      // Vite configures the next server before closing its predecessor.
+      stopByConfig.set(server.config, async () => {
+        clearInterval(timer);
+        discovery.close();
+        for (const close of oscClients) close();
+        source.disconnect();
+        if (osc === source) osc = undefined;
+        passive.close();
+        apeLights.close();
+        inputs.close();
+        tablet.close();
+        stream.close();
+        await Promise.all([fans.stop(), monitor.close()]);
+      });
       server.config.logger.info('[Protokol] Loopback 127.0.0.1:6454 · Universe 0');
       server.config.logger.info(oscOnly
         ? '[Connections] OSC-Modus · Pro DJ Link deaktiviert · Art-Net-Gerätesuche läuft.'
@@ -312,16 +322,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         : '[Art-Net] Physische Ausgabe deaktiviert.');
     },
     async closeBundle() {
-      clearInterval(timer);
-      discovery?.close();
-      for (const close of oscClients) close();
-      osc?.disconnect();
-      passive?.close();
-      apeLights.close();
-      inputs.close();
-      tablet.close();
-      stream.close();
-      await Promise.all([twinkly?.stop(), monitor?.close()]);
+      const config = this.environment.getTopLevelConfig();
+      const stop = stopByConfig.get(config);
+      stopByConfig.delete(config);
+      await stop?.();
     }
   };
   return [monitorPlugin, djayOscRecorder({
