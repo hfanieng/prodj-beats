@@ -3,6 +3,10 @@ import { BACKTRUSS_SPOT_IDS, FRONTTRUSS_SPOT_IDS } from './light-output';
 
 export const RIG_POSITIONS = [...FRONTTRUSS_SPOT_IDS.left, ...FRONTTRUSS_SPOT_IDS.right, ...BACKTRUSS_SPOT_IDS] as const;
 
+export function isStandardRigPosition(id: string): id is typeof RIG_POSITIONS[number] {
+  return RIG_POSITIONS.some(position => position === id);
+}
+
 const DEFAULT_TRUSSES = Object.freeze([
   Object.freeze({ id: 'front', name: 'Fronttruss' }),
   Object.freeze({ id: 'back', name: 'Backtruss' })

@@ -224,8 +224,12 @@ bei 1920 × 1080 ohne Scrollen auf eine Seite.
 
 #### Physische Art-Net-Ausgabe
 
-Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein erkanntes Gerät samt Ausgangsuniversum
-und aktiviere die Checkbox **DMX Control**.
+Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein
+erkanntes Gerät samt Ausgangsuniversum oder den in `.env.local` konfigurierten
+Showtec NET-2 (Universum 1). Wenn die Ausgabe deaktiviert ist, ist das
+konfigurierte Ziel in Connections vorausgewählt. Es bleibt auch ohne
+ArtPoll-Antwort auswählbar und ist entsprechend gekennzeichnet. Aktiviere die
+Ausgabe ausdrücklich über **DMX Control**.
 Der Sender verwendet Unicast auf UDP 6454 und sendet dieselben Frames wie
 der lokale Protokol-Monitor. Für Showtec NET-2 und Ape Labs RGBW 16 Bit
 bleiben der Gerätemodus und die unten dokumentierten Startadressen maßgeblich.
@@ -235,6 +239,9 @@ sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
 Netzwerkausfall oder abrupten Prozessabbruch ist der Empfang eines Blackouts
 nicht garantiert. Die GUI meldet den UDP-Sendestatus. Die Art-Net-Gerätesuche
 bleibt auch bei deaktiviertem Sender verfügbar.
+Bei einem nicht erreichbaren Art-Net-Ziel zeigt **Connections** den
+Netzwerkfehler an. Der Sender stoppt die Hardwareausgabe, bis du sie erneut
+ausdrücklich aktivierst.
 
 #### DMX Control
 
@@ -740,7 +747,33 @@ Empfangsstatus und verfügbare Player rechts im Footer. Der Lighting-Footer zeig
 Interpret und Titel mittig und den Art-Net-Ausgabestatus rechts. Im Header öffnet
 **Connections** (`/connections/`) die gemeinsame Übersicht der erkannten
 Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte inklusive Status.
-Direkt danach öffnet **Rigs** (`/rigs/`) die Seite für den Lichtaufbau.
+Direkt danach öffnet **Fixtures** (`/fixtures/`) die Katalogseite. Es folgt
+**Rigs** (`/rigs/`) für den Lichtaufbau.
+Im Katalog kannst du Fixtures mit Namen und Geräteprofil anlegen, bearbeiten
+und entfernen. Änderungen speichert der Dev-Server lokal und lädt sie beim
+nächsten Aufruf. Der Katalog übernimmt beim ersten Laden die vorhandenen
+Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
+Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
+Rig, bevor du das Fixture aus dem Katalog löschst. Der Papierkorb bietet bei
+einem platzierten Fixture an, seine Zuordnung direkt im gespeicherten Entwurf zu
+lösen. Die Übernahme für DMX erfolgt weiterhin ausdrücklich in **Rigs**.
+Die Fixture-Liste nutzt die gemeinsamen Komponenten `ListView` und `DataTable`
+mit den Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
+DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adresse
+optional und wird beim Platzieren in **Rigs** vorgeschlagen. Bei platzierten
+Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
+wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
+Die Spalte **Venue** ist ein Platzhalter. Im Dropdown **Rig-Position** wählst
+du Traverse und Lichtposition. „–“ steht für ein Fixture ohne Zuordnung und
+löst eine bestehende Zuordnung aus dem Entwurf. Neue Platzierungen benötigen
+eine DMX-Startadresse. Für die Ausgabe übernimmst du den Entwurf in **Rigs**.
+Die Listenfilter suchen nach Name, Geräteprofil, DMX-Startadresse und
+Rig-Position. Über dieselben Spaltenköpfe sortierst du auf- oder absteigend.
+**Fixture hinzufügen** steht am Ende der Liste.
+Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
+`@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
+versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
+Dropdown-Dateien stimmen mit `packages/ui` in Compliance Tools überein.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
@@ -962,7 +995,10 @@ address, output universe and current sender status.
 #### Physical Art-Net output
 
 Hardware output starts disabled. In **Connections**, choose a discovered
-Art-Net device and an output universe, then enable the **DMX Control** checkbox. The sender uses UDP 6454 unicast and
+Art-Net output or the Showtec NET-2 configured in `.env.local` (universe 1).
+Connections preselects the configured target while output is disabled. The target
+remains selectable without an ArtPoll reply and is labeled accordingly. Explicitly
+enable **DMX Control** to start output. The sender uses UDP 6454 unicast and
 sends the same frames as the local Protokol monitor. Showtec NET-2 and Ape Labs
 fixtures use the RGBW 16-bit setup and start addresses documented below.
 
@@ -1390,7 +1426,26 @@ available players on the right side of its footer. The Lighting footer shows
 the artist and title in the centre and the Art-Net sender on the right. **Connections** (`/connections/`) in
 the header shows discovered Pro DJ Link devices, OSC decks and Art-Net
 devices with their status.
-The next tab, **Rigs** (`/rigs/`), opens the page for the lighting rig.
+The next tab, **Fixtures** (`/fixtures/`), opens the catalog page. **Rigs**
+(`/rigs/`) follows for the lighting rig.
+Add, edit and remove named fixtures with a device profile in the catalog.
+The dev server saves catalog changes locally and loads them on the next visit.
+The catalog starts with the existing fixtures from the rig. Place unused fixtures
+from the catalog in **Rigs**. Remove the placement from both the saved and active
+rig before deleting the fixture from the catalog.
+The trash button for a placed fixture offers to clear its assignment in the
+saved draft. Apply the draft in **Rigs** explicitly to update DMX output.
+Use the edit action to change the fixture's name and DMX start address in the
+same row. Unplaced fixtures can store an optional address that **Rigs** suggests
+when placing them. For placed fixtures, the address updates the saved rig draft.
+Apply the saved patch in **Rigs** to use it for DMX output.
+The **Venue** column is a placeholder. Use the **Rig-Position** dropdown to
+select a truss and lighting position. “–” means unassigned and clears an
+assignment in the draft. New placements need a DMX start address. Apply the
+draft in **Rigs** to use it for DMX output.
+The list filters by name, device profile, DMX start address and rig position.
+Select the corresponding column header to sort in either direction. Add
+fixtures from the bottom of the list.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

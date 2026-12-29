@@ -1,4 +1,4 @@
-import { observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
+import { midtrussPreview, observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -11,6 +11,23 @@ import { decodeMonitorUniverse } from '../domain/lighting-patch';
 
 const status: LightingOutputStatus = { transport: 'art-net', device: 'Showtec', address: '192.0.2.19', universe: 1,
   state: 'sending', sentFrames: 1, lastSentMs: 100, error: null, lastFrame: decodeMonitorUniverse(new Uint8Array(512)) };
+
+test('Midtruss preview distinguishes shared positions in the saved draft from the active patch', () => {
+  const trusses = [{ id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'L1' as const }] }];
+  const fixtures = [
+    { fixtureId: 'fixture-1', name: 'M1', positionId: 'Mitte', trussId: 'middle', startAddress: '161' },
+    { fixtureId: 'fixture-2', name: 'M2', positionId: 'Mitte', trussId: 'middle', startAddress: '169' }
+  ];
+  const saved = { trusses, fixtures };
+  const result = midtrussPreview({ saved, active: { trusses, fixtures: fixtures.slice(0, 1) } });
+  assert.deepEqual(result, {
+    name: 'Midtruss',
+    active: [{ id: 'fixture-1', label: 'M1', sourceId: 'L1', startAddress: 161 }],
+    draft: [{ id: 'fixture-2', label: 'M2', sourceId: 'L1', startAddress: 169 }]
+  });
+  assert.deepEqual(midtrussPreview({ saved, active: saved })?.draft, []);
+});
+
 class Response extends EventEmitter {
   frames: string[] = [];
   writable = true;
@@ -66,6 +83,9 @@ test('browser SSE validates frames, clears disconnected data, resumes and closes
   const deliver = (data: string) => message.call(source as EventSource, { data } as MessageEvent);
   deliver(JSON.stringify(status));
   assert.equal(updates.at(-1)!.sentFrames, 1);
+  const rigRevision = '00000000-0000-4000-8000-000000000001';
+  deliver(JSON.stringify({ ...status, rigRevision }));
+  assert.equal(updates.at(-1)?.rigRevision, rigRevision);
   const djayInput = { deckLevelsDb: [-9, -300, null, null], crossfader: 0.75, deck1: { section: 'Verse', nextSection: 'Chorus' } };
   deliver(JSON.stringify({ ...status, djayInput }));
   assert.deepEqual(updates.at(-1)?.djayInput, djayInput);
@@ -105,16 +125,19 @@ test('preview accepts complete snapshots on late join and rejects stale or misma
 test('preview expires without new sends, reconnects and cleans up its timer', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const updates: string[] = [];
+  const revisions: string[] = [];
   let receive!: (value: LightingOutputStatus | null) => void;
   let closed = false;
   const stop = observePreview(callback => {
     receive = callback;
     return () => { closed = true; };
-  }, preview => updates.push(preview.source));
-  receive(status);
+  }, preview => updates.push(preview.source), revision => revisions.push(revision));
+  receive({ ...status, rigRevision: 'initial' });
   t.mock.timers.tick(previewTimeoutMs - 1);
-  receive({ ...status });
+  receive({ ...status, rigRevision: 'new-layout' });
+  receive({ ...status, rigRevision: 'new-layout' });
   assert.deepEqual(updates, ['sent']);
+  assert.deepEqual(revisions, ['initial', 'new-layout']);
   t.mock.timers.tick(1);
   receive(status);
   assert.deepEqual(updates, ['sent', 'stale']);

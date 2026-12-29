@@ -1,9 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { PacketLine } from './PacketLine';
 import { latestOutputPacket, type InputOverview } from '../application/input-status';
 import { artNetTargets } from '../domain/art-net-discovery';
 import { sourceNames } from '../domain/live-input';
 import { selectConnection } from './useInputOverview';
+import CatalogSelect from './CatalogSelect';
+import { readLightingOutput } from '../infrastructure/lighting-status-source';
 
 const senderState = {
   disabled: 'Hardware deaktiviert', ready: 'Sender bereit', sending: 'UDP-Versand aktiv',
@@ -37,20 +39,38 @@ export function ArtNetFooterStatus({ overview }: { overview: InputOverview | nul
 export default function ArtNetOverview({ overview }: { overview: InputOverview | null }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [targetChoice, setTargetChoice] = useState('');
+  const [unreachable, setUnreachable] = useState(false);
+  const [targetChoice, setTargetChoice] = useState<string | null>(null);
   const [monitoring, setMonitoring] = useState('protokol');
   const usb = overview?.rbDmx1;
   const scan = overview?.discovery;
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
-  const targets = artNetTargets(nodes);
+  const configured = overview?.configuredArtNetTarget;
+  const targets = artNetTargets(nodes, configured);
   const showUsbTarget = overview?.usbAuthorizationAvailable || target?.transport === 'usb';
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
-  const choice = targetChoice || active;
+  const defaultChoice = configured ? `${configured.address}/${configured.universe}` : '';
+  const choice = targetChoice ?? (active || defaultChoice);
   const selected = targets.find(item => item.key === choice);
   const wantsUsb = choice === 'rb-dmx1';
   const canEnable = wantsUsb ? usb === 1 && overview?.usbAuthorizationAvailable : !!selected;
+  const hasTargets = targets.length > 0 || showUsbTarget || !!active;
+  const outputFailed = overview?.output === 'error';
+  useEffect(() => {
+    setUnreachable(false);
+    if (!outputFailed || target?.transport !== 'art-net') return;
+    const request = new AbortController();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(3000)]);
+    void readLightingOutput(signal).then(status => {
+      if (!request.signal.aborted && status.state === 'error') {
+        setUnreachable(/\b(?:EHOSTUNREACH|ENETUNREACH)\b/.test(status.error ?? ''));
+      }
+    }).catch(() => { /* Keep the sender failure visible if details are unavailable. */ });
+    return () => request.abort();
+  }, [outputFailed, target?.transport, target?.address, target?.universe]);
+
   async function setOutput(enabled: boolean) {
     if (enabled && !canEnable) return;
     setPending(true);
@@ -59,7 +79,7 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
       if (!enabled) await selectConnection({ type: 'dmx-off' });
       else if (wantsUsb) await selectConnection({ type: 'rb-dmx1' });
       else if (selected) await selectConnection({ type: 'art-net', address: selected.address, universe: selected.universe });
-      setTargetChoice('');
+      setTargetChoice(null);
     } catch (reason) { setError((reason as Error).message); }
     finally { setPending(false); }
   }
@@ -85,16 +105,17 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
     </header>
     <div class="connection-choice">
       <label for="connection-artnet">Zielgerät</label>
-      <select id="connection-artnet" value={choice} disabled={pending || !overview}
+      <CatalogSelect id="connection-artnet" value={choice} disabled={pending || !hasTargets}
         onChange={event => { setTargetChoice(event.currentTarget.value); setError(''); }}>
-        <option value="">{active ? 'Aktuelles Ziel' : 'Ziel auswählen'}</option>
+        <option value="">{active ? 'Aktuelles Ziel' : hasTargets ? 'Ziel auswählen' : 'Kein Ziel verfügbar'}</option>
         {choice && !wantsUsb && !selected && <option value={choice} disabled>{choice} · nicht erkannt</option>}
         {targets.map(item => <option key={item.key} value={item.key}>
-          Art-Net · {item.name} · {item.address} · Universum {item.universe}
+          {item.configured ? 'Konfiguriert' : 'Art-Net'} · {item.name} · {item.address} · Universum {item.universe}
         </option>)}
         {showUsbTarget && <option value="rb-dmx1">USB · Pioneer DJ RB-DMX1</option>}
-      </select>
-      {scan?.state === 'complete' && !targets.length && !showUsbTarget && !active &&
+      </CatalogSelect>
+      {selected?.configured && <p>Für dieses konfigurierte Ziel wurde kein Ausgang per ArtPoll gemeldet.</p>}
+      {scan?.state === 'complete' && !hasTargets &&
         <p>Kein Art-Net-Ausgang gemeldet. Ausgangsmodus und Universum am Gerät prüfen.</p>}
       {wantsUsb && !canEnable && <p>{usb !== 1 ? 'Genau einen RB-DMX1 anschließen.'
         : 'USB-Ausgabe erfordert eine autorisierte Geräteanmeldung.'}</p>}
@@ -108,17 +129,20 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
       {error && <p role="alert">{error}</p>}
     </div>
     <p role="status">{senderLabel(overview)}</p>
+    {outputFailed && <p role="alert">{unreachable
+      ? 'Art-Net-Ziel im lokalen Netzwerk nicht erreichbar. Die Hardwareausgabe ist gestoppt. Prüfe Gerät und Ethernet-Verbindung.'
+      : 'Die Hardwareausgabe ist gestoppt. Prüfe das Serverprotokoll.'}</p>}
     <p>{target?.transport === 'usb' ? 'Pioneer DJ RB-DMX1 · USB' : target?.address ? `${target.address} · Universum ${target.universe}` : target ? 'Keine Zieladresse' : 'Ziel unbekannt'}</p>
     {target?.transport === 'art-net' && target.address && !nodes.some(node => node.address === target.address) &&
       <PacketLine packet={latestOutputPacket(null, '', target.lastSentMs)} />}
     <p>Automatikquelle · {overview ? sourceNames[overview.sender] : 'unbekannt'}</p>
     <div class="connection-choice artnet-monitoring">
       <label for="dmx-monitoring">Monitoring</label>
-      <select id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
+      <CatalogSelect id="dmx-monitoring" value={monitoring} aria-describedby="dmx-monitoring-setup"
         onChange={event => setMonitoring(event.currentTarget.value)}>
         <option value="protokol">Protokol</option>
         <option value="other">Andere App</option>
-      </select>
+      </CatalogSelect>
       <p id="dmx-monitoring-setup">
         {monitoring === 'protokol' ? 'ARTNET in Protokol aktivieren.' : 'Art-Net-Eingang in der App öffnen.'}
         {' '}127.0.0.1:6454 · Universum 0

@@ -1,10 +1,29 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import CatalogSelectEnhancement from '../components/CatalogSelectEnhancement.astro';
 import RigPatchTable from '../components/RigPatchTable';
+import ListView from '@hfanieng/ui/list-view';
+import DataTable from '@hfanieng/ui/data-table';
+import '@hfanieng/ui/controls.css';
 import '../styles/rig-patch.css';
 ---
 
 <BaseLayout view="rigs" title="ProDJ Beats | Rigs"
   description="ApeLights-Patch in ProDJ Beats bearbeiten.">
+  <template id="rig-fixture-list-template">
+    <ListView id="rig-list-template" title="Fixtures" showHeader={false} emptyMessage="Keine Fixtures platziert.">
+      <DataTable slot="table" label="Fixtures">
+        <thead><tr>
+          <th class="data-table__actions" scope="col">Aktionen</th>
+          <th scope="col">Fixture</th>
+          <th scope="col">Lichtposition</th>
+          <th scope="col">DMX-Startadresse</th>
+        </tr></thead>
+        <tbody></tbody>
+      </DataTable>
+      <div slot="pagination" data-rig-fixture-editor></div>
+    </ListView>
+  </template>
   <RigPatchTable client:load />
+  <CatalogSelectEnhancement />
 </BaseLayout>

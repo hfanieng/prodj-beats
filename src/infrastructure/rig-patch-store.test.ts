@@ -9,8 +9,11 @@ import { DmxControl } from '../application/dmx-control';
 import { outputPreview } from '../application/lighting-preview';
 import { LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
+import { fixtureCatalogStateSchema, type CatalogFixture } from '../domain/fixture-catalog';
+import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
+import { rigPatchStateSchema } from '../domain/rig-patch-draft';
 
-async function request(store: RigPatchStore, control: DmxControl, command?: unknown) {
+async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
   const incoming = Object.assign(Readable.from(command ? [JSON.stringify(command)] : []), {
     method: command ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, socket: {}
   });
@@ -19,13 +22,51 @@ async function request(store: RigPatchStore, control: DmxControl, command?: unkn
   const outgoing = { writeHead(code: number) { status = code; }, end(text?: string) {
     body = text === undefined ? undefined : JSON.parse(text);
   } };
-  await store.handle(incoming as unknown as IncomingMessage, outgoing as unknown as ServerResponse,
-    patch => control.setPatch(patch));
+  const req = incoming as unknown as IncomingMessage;
+  const res = outgoing as unknown as ServerResponse;
+  if (catalog) await store.handleCatalog(req, res);
+  else await store.handle(req, res, patch => control.setPatch(patch));
   return { status, body };
 }
 
 const fixtures = [{ name: 'Front', positionId: 'L1', startAddress: '105', trussId: 'side' }];
 const patch = { trusses: [{ id: 'side', name: 'Seitentraverse' }], fixtures };
+const linkedPatch = { trusses: patch.trusses, fixtures: [{
+  fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
+}] };
+
+test('fixtures sharing a custom truss position keep separate DMX addresses after explicit apply', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const position = { id: 'Mitte', sourceId: 'B1' };
+  const first = { ...linkedPatch.fixtures[0], positionId: position.id, startAddress: '161' };
+  const second = { ...first, fixtureId: '00000000-0000-4000-8000-000000000002', startAddress: '169' };
+  const custom = {
+    trusses: [{ ...linkedPatch.trusses[0], positions: [position] }, { id: 'other', name: 'Weitere Traverse' }],
+    fixtures: [first, second]
+  };
+  const wrongTruss = { ...custom, fixtures: [first, { ...second, trussId: 'other' }] };
+  const duplicate = { ...custom, trusses: [{ ...custom.trusses[0], positions: [position, { ...position, id: 'mitte' }] }] };
+  const overlapping = { ...custom, fixtures: [first, { ...second, startAddress: '168' }] };
+  for (const invalid of [wrongTruss, duplicate, overlapping]) {
+    assert.equal((await request(store, control, { action: 'save', patch: invalid })).status, 400);
+  }
+  assert.equal((await request(store, control, { action: 'save', patch: custom })).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const { saved, active } = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(saved, custom);
+  assert.ok(active.fixtures.every(fixture => fixture.positionId !== position.id));
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: saved })).status, 204);
+  assert.deepEqual(control.patch, [first, second].map(fixture => ({
+    id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
+  })));
+  const frame = control.frame(() => ({ spots: [{ id: 'B1', intensity: 1, color: [0, 1, 0, 0] }] }));
+  assert.deepEqual([...frame.subarray(160, 176)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
+});
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
@@ -41,7 +82,7 @@ test('a saved draft survives reload while explicit apply changes manual, automat
   const reloaded = new RigPatchStore(path, unexpectedWarning);
   const stored = await request(reloaded, control);
   assert.equal(stored.status, 200);
-  assert.deepEqual((stored.body as { saved: unknown }).saved, patch);
+  assert.deepEqual(rigPatchStateSchema.parse(stored.body).saved, linkedPatch);
   assert.equal(reloaded.outputPatch()[0].startAddress, 1);
   assert.equal(control.frame(() => ({ spots: [] }))[0], 255);
 
@@ -53,7 +94,9 @@ test('a saved draft survives reload while explicit apply changes manual, automat
   assert.equal((await request(reloaded, control, { action: 'apply', patch })).status, 204);
   const restarted = new RigPatchStore(path, unexpectedWarning);
   assert.deepEqual(restarted.outputPatch(), [{ id: 'L1', startAddress: 105 }]);
-  assert.deepEqual((await request(restarted, control)).body, { saved: patch, active: patch });
+  const restartedState = rigPatchStateSchema.parse((await request(restarted, control)).body);
+  assert.deepEqual(restartedState.saved, linkedPatch);
+  assert.deepEqual(restartedState.active, linkedPatch);
 
   const sent: Uint8Array[] = [];
   const output = await LightingOutput.open({}, async () => ({
@@ -111,9 +154,164 @@ test('a legacy patch retains its saved and active addresses while gaining defaul
   const store = new RigPatchStore(path, message => assert.fail(message));
   const control = new DmxControl(store.outputPatch());
   const trusses = [{ id: 'front', name: 'Fronttruss' }, { id: 'back', name: 'Backtruss' }];
+  const frontId = '00000000-0000-4000-8000-000000000005';
+  const backId = '00000000-0000-4000-8000-000000000009';
+  const profileId = APE_LABS_RGBW_16.id;
   assert.deepEqual((await request(store, control)).body, {
-    saved: { trusses, fixtures: [{ ...front, trussId: 'front' }] },
-    active: { trusses, fixtures: [{ ...back, trussId: 'back' }] }
+    saved: { trusses, fixtures: [{ positionId: 'R1', startAddress: '151', trussId: 'front', fixtureId: frontId }] },
+    active: { trusses, fixtures: [{ positionId: 'B1', startAddress: '201', trussId: 'back', fixtureId: backId }] },
+    catalog: [{ id: frontId, name: front.name, profileId }, { id: backId, name: back.name, profileId }]
   });
   assert.deepEqual(control.patch, [{ id: 'B1', startAddress: 201 }]);
+});
+
+test('the local catalog seeds existing fixtures and protects saved and active placements across reloads', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, '.local', 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const catalog = async (target: RigPatchStore) => fixtureCatalogStateSchema.parse((await request(target, control, undefined, true)).body);
+  const initial = await catalog(store);
+  assert.equal(initial.fixtures.length, 12);
+  assert.equal(initial.placedIds.length, 12);
+  assert.deepEqual(await catalog(new RigPatchStore(path, warn)), initial);
+  const fixture: CatalogFixture = {
+    id: 'f04b70c3-9c2d-44fc-b7e8-4977d0cf06fc', name: 'Ersatz', profileId: APE_LABS_RGBW_16.id
+  };
+  assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  assert.deepEqual((await catalog(reloaded)).fixtures.at(-1), fixture);
+
+  const { saved } = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  const placement = { ...saved, fixtures: [{ ...saved.fixtures[0], fixtureId: fixture.id }] };
+  const erase = { action: 'remove', id: fixture.id };
+  assert.equal((await request(reloaded, control, { action: 'save', patch: placement })).status, 204);
+  assert.equal((await request(reloaded, control, erase, true)).status, 409);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: placement })).status, 204);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: { ...fixture, name: 'Reserve' }, expectedFields: fixture
+  }, true)).status, 204);
+  assert.equal((await catalog(reloaded)).fixtures.at(-1)?.name, 'Reserve');
+  assert.equal(rigPatchStateSchema.parse((await request(reloaded, control)).body).active.fixtures[0]?.fixtureId, fixture.id);
+  assert.equal((await request(reloaded, control, { action: 'save', patch: saved })).status, 204);
+  assert.equal((await request(reloaded, control, erase, true)).status, 409);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: saved })).status, 204);
+  assert.equal((await request(reloaded, control, erase, true)).status, 204);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: placement })).status, 409);
+  assert.deepEqual(await catalog(new RigPatchStore(path, warn)), initial);
+});
+
+test('editing a catalog fixture updates only its saved DMX address and rejects invalid or stale changes', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const original = store.outputPatch();
+  const control = new DmxControl(original);
+  const state = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = state.catalog![0];
+  const update = (previous: string, value: string, expectedFields = fixture) => request(store, control, {
+    action: 'update-address', fixture: { ...fixture, name: 'Neue Bezeichnung' }, expectedFields, address: { previous, value }
+  }, true);
+
+  assert.equal((await update('1', '9')).status, 422);
+  assert.equal((await update('1', '506')).status, 422);
+  assert.equal((await update('2', '105')).status, 409);
+  assert.deepEqual(rigPatchStateSchema.parse((await request(store, control)).body), state);
+  assert.equal((await update('1', '0105')).status, 204);
+  assert.equal((await update('1', '113', { ...fixture, name: 'Neue Bezeichnung' })).status, 409);
+  assert.equal((await request(store, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 409);
+
+  const reloaded = new RigPatchStore(path, warn);
+  const persisted = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(persisted.active, state.active);
+  assert.deepEqual(reloaded.outputPatch(), original);
+  assert.deepEqual(persisted.catalog?.[0], { ...fixture, name: 'Neue Bezeichnung' });
+  assert.deepEqual(persisted.saved.fixtures[0], { ...state.saved.fixtures[0], startAddress: '105' });
+  assert.deepEqual(persisted.saved.fixtures.slice(1), state.saved.fixtures.slice(1));
+});
+
+test('a concurrent rename blocks stale address edits without changing the saved or active patch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-rename-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new RigPatchStore(join(dir, 'rig-patch.json'), message => assert.fail(message));
+  const control = new DmxControl(store.outputPatch());
+  const initial = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = initial.catalog![0];
+  const renamed = { ...fixture, name: 'Neuer Name' };
+  assert.equal((await request(store, control, {
+    action: 'update', fixture: renamed, expectedFields: fixture
+  }, true)).status, 204);
+  const stale = { action: 'update-address', fixture, expectedFields: fixture, address: { previous: '1', value: '161' } };
+  assert.equal((await request(store, control, stale, true)).status, 409);
+  const unchanged = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.deepEqual(unchanged.saved, initial.saved);
+  assert.deepEqual(unchanged.active, initial.active);
+  assert.deepEqual(unchanged.catalog?.[0], renamed);
+
+  assert.equal((await request(store, control, { ...stale, fixture: renamed, expectedFields: renamed }, true)).status, 204);
+  const updated = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.equal(updated.saved.fixtures[0].startAddress, '161');
+  assert.deepEqual(updated.active, initial.active);
+  assert.deepEqual(updated.catalog?.[0], renamed);
+});
+
+test('saving and applying a layout-only change advances the preview revision even with identical DMX addresses', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-revision-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new RigPatchStore(join(dir, 'rig-patch.json'), message => assert.fail(message));
+  const control = new DmxControl(store.outputPatch());
+  const activeOutput = store.outputPatch();
+  const initial = rigPatchStateSchema.parse((await request(store, control)).body);
+  const patch = {
+    trusses: [...initial.saved.trusses, { id: 'middle', name: 'Midtruss' }],
+    fixtures: [{ ...initial.saved.fixtures[0], trussId: 'middle' }, ...initial.saved.fixtures.slice(1)]
+  };
+  const initialRevision = store.revision;
+  assert.equal((await request(store, control, { action: 'save', patch })).status, 204);
+  const draftRevision = store.revision;
+  assert.notEqual(draftRevision, initialRevision);
+  assert.equal((await request(store, control, { action: 'save', patch })).status, 204);
+  assert.equal(store.revision, draftRevision);
+  assert.equal((await request(store, control, { action: 'apply', patch })).status, 204);
+  assert.notEqual(store.revision, draftRevision);
+  assert.deepEqual(store.outputPatch(), activeOutput);
+});
+
+test('an unplaced fixture retains its optional start address and name across reloads without changing the patch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-preferred-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const fixture = { id: 'f04b70c3-9c2d-44fc-b7e8-4977d0cf06fc', name: 'Frei', profileId: APE_LABS_RGBW_16.id };
+  const catalogCommand = (command: object) => request(store, control, command, true);
+  assert.equal((await catalogCommand({ action: 'create', fixture })).status, 204);
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const renamed = { ...fixture, name: 'Reserve', preferredStartAddress: 105 };
+  const setAddress = { action: 'update-preferred-address', fixture: renamed, expectedFields: fixture, previous: null };
+  assert.equal((await catalogCommand({ ...setAddress, fixture: { ...renamed, preferredStartAddress: 506 } })).status, 400);
+  assert.equal((await catalogCommand(setAddress)).status, 204);
+  assert.equal((await catalogCommand(setAddress)).status, 409);
+
+  const after = rigPatchStateSchema.parse((await request(new RigPatchStore(path, warn), control)).body);
+  assert.deepEqual(after.saved, before.saved);
+  assert.deepEqual(after.active, before.active);
+  assert.deepEqual(after.catalog?.at(-1), renamed);
+
+  const nameOnly = { ...fixture, name: 'Reserve links' };
+  assert.equal((await catalogCommand({ action: 'update', fixture: nameOnly, expectedFields: renamed })).status, 204);
+  const withPreference = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.deepEqual(withPreference.catalog?.at(-1), { ...nameOnly, preferredStartAddress: 105 });
+  assert.equal((await catalogCommand({ action: 'update-preferred-address', fixture: nameOnly, expectedFields: nameOnly, previous: 105 })).status, 204);
+  const cleared = rigPatchStateSchema.parse((await request(store, control)).body);
+  assert.deepEqual(cleared.catalog?.at(-1), nameOnly);
+
+  const placement = { ...before.saved, fixtures: [{ ...before.saved.fixtures[0], fixtureId: fixture.id }] };
+  assert.equal((await request(store, control, { action: 'save', patch: placement })).status, 204);
+  assert.equal((await catalogCommand(setAddress)).status, 409);
 });

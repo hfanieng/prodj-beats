@@ -79,19 +79,46 @@ Daraus entsteht der gemeinsame Patch für Vorschau und Ausgabe.
 Unter **Rigs** (`/rigs/`) zeigt die Hierarchie den **Fronttruss** mit den
 Bereichen **Links** (L1–L4) und **Rechts** (R1–R4). Die Positionen B1–B4 liegen
 direkt unter **Backtruss**. Das gilt auch beim Laden des bisherigen Standard-Patches.
-Die Einträge lassen sich aufklappen, um Traverse, Lichtposition und DMX-Startadresse
-einer bereits platzierten ApeLight zu bearbeiten. Das Anlegen und Verwalten von
-Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13).
+Die Fixture-Listen verwenden das gemeinsame Listenmuster aus Compliance Tools.
+Über den Stift in der ersten Spalte lassen sich Traverse, Lichtposition und
+DMX-Startadresse einer Platzierung bearbeiten. Das Anlegen und Verwalten von
+Fixtures gehört zur [Fixture-Verwaltung](https://github.com/hfanieng/prodj-beats/issues/13)
+unter `/fixtures/`. Der Dev-Server lädt die bisherigen Fixtures beim ersten
+Aufruf anhand ihrer Lichtposition in den Katalog. Im Standard-Rig sind das
+zwölf ApeLights. Neue oder umbenannte Fixtures werden zusammen mit den
+Rig-Entwürfen unter `.local/rig-patch.json` gespeichert. Eine Platzierung
+verweist auf den Fixture-Schlüssel, sodass eine Namensänderung die DMX-Adresse
+erhält. **Fixture platzieren** bietet die freien Einträge aus dem Katalog an.
+Im Feld **Traverse** legt **Traverse hinzufügen …** eine neue Traverse im
+Entwurf an, ordnet das Fixture direkt zu und öffnet das Namensfeld.
+Enter im gültigen Traversenname führt zur Lichtposition des Fixtures.
+Sind alle vorhandenen Positionen belegt, öffnet sich das Formular für eine
+neue Position.
 Zum Entfernen einer belegten Traverse zuerst ihre ApeLights umordnen.
-Die Lichtposition bestimmt weiter die Zuordnung zur bestehenden Lichtlogik.
-Die Feldprüfung meldet fehlende Werte,
-doppelte Positionen, Startadressen außerhalb von 1–505 und überlappende Kanäle.
+Nach der Auswahl einer Traverse lässt sich im Fixture-Eintrag über
+**Position hinzufügen** eine neue Lichtposition anlegen und direkt zuordnen.
+Der Positionsname ist im Rig eindeutig. Unter **Lichtsignal übernehmen von**
+wird festgelegt, welche Standardposition das Lichtsignal für die zusätzliche
+Position liefert. Die neue Position steht nach dem Speichern im
+Rig-Positionsdropdown unter **Fixtures** zur Verfügung.
+Eine neu angelegte Position kann mehrere Fixtures aufnehmen. Sie nutzen
+dasselbe Lichtsignal und behalten ihre eigenen DMX-Startadressen.
+Die zwölf Standardpositionen bleiben jeweils einzeln belegbar.
+Die Feldprüfung meldet fehlende Werte, Eindeutigkeitsfehler bei Standardpositionen,
+Startadressen außerhalb von 1–505 und überlappende Kanäle.
 **Entwurf speichern** legt einen gültigen Entwurf auf dem Dev-Server unter
 `.local/rig-patch.json` ab. Beim Neuladen lädt Rigs den gespeicherten Entwurf.
 **Für DMX übernehmen** speichert ihn und schaltet den gemeinsamen Patch für
 Vorschau, DMX Control und Ausgabe um. Der zuletzt übernommene Patch wird auch
 nach einem Serverneustart geladen. Die physische Ausgabe wird in **Connections**
 freigegeben. Die Acht-Kanal-Belegung der Leuchten muss zum Patch passen.
+Die Lighting-Vorschau zeigt die konfigurierte Midtruss zwischen Front- und
+Backtruss. Platzierungen, die nur im gespeicherten Entwurf stehen, sind als
+solche gekennzeichnet. Die geöffnete Vorschau lädt Änderungen am Rig nach,
+auch wenn die ausgegebenen DMX-Adressen gleich bleiben. In **Fixtures** ist
+ein Wechsel von Traverse oder Lichtposition bis zur Übernahme als **Nur im
+Entwurf** gekennzeichnet. Bei einer zwischenzeitlichen Umbenennung meldet
+die Adressbearbeitung einen Konflikt.
 Die automatisierten Tests prüfen den gemeinsamen Patch vor der Verteilung.
 Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 
@@ -108,6 +135,55 @@ Sie simulieren weder den Funkempfang noch die Reaktion der Leuchten.
 - **Hardware.** Die physische Ausgabe blieb deaktiviert. Der ursprüngliche
   Standard-Patch wurde wiederhergestellt und die erzeugte Testdatei entfernt.
   Die Prüfung am NET-2 und an den Leuchten bleibt offen.
+
+### Teststand · Issue #13
+
+- **Safari auf dem Desktop.** Test-Fixture mit dem ApeLights-Profil für acht
+  Kanäle angelegt und umbenannt. Nach dem Neuladen waren der neue Name und das
+  Profil im Katalog vorhanden. In `/rigs/` ließ sich das Fixture unter dem
+  neuen Namen auswählen und die Aktion **Fixture platzieren** wurde aktiv.
+- **Safari im Modus für responsives Design (768 px).** Fixture in Rigs
+  gefiltert und ausgewählt. Anschließend den Testeintrag im Katalog entfernt.
+  Nach dem Neuladen war er im Katalog und in der Rigs-Auswahl verschwunden.
+- **Nachprüfung in Safari auf dem Desktop.** Ein neues Test-Fixture im
+  Rig-Entwurf auf Backtruss/B4 platziert und die DMX-Startadresse von 97 auf
+  105 geändert. Die doppelte Belegung blockierte das Speichern. Nachdem das
+  vorhandene Fixture nur im Testentwurf aus B4 gelöst wurde, war der Entwurf
+  speicherbar. Ein Reload verwarf den Testentwurf und zeigte wieder B4 mit
+  Startadresse 89. Das Test-Fixture wurde aus dem Katalog entfernt.
+- **Fixture-Liste.** `ListView` und `DataTable` aus dem gemeinsamen UI-Paket
+  zeigen die Aktionen links. In Safari auf dem Desktop und bei 768 px blieb die
+  bearbeitete Zeile beim Öffnen und Abbrechen im Blick, die Spaltenbreiten
+  blieben stabil.
+- **DMX-Startadresse in Fixtures.** In Safari nach Reload geprüft. Bei einem
+  platzierten Fixture zeigte Rigs die neue Adresse im Entwurf, während der aktive
+  Patch die bisherige Adresse behielt. Bei einem freien Test-Fixture blieb die
+  optionale Adresse im Katalog gespeichert. Eine Adressüberlappung wurde direkt
+  am Feld gemeldet.
+- **Venue und Rig-Position.** Venue zeigt einen Platzhalter. In Safari auf dem
+  Desktop öffnete der Positionslink das gewählte Fixture im Rig. Bei 768 px
+  wählte der Link ein freies Fixture vor. Beim Platzieren im Entwurf wurde seine
+  Katalogadresse übernommen. Der Testentwurf wurde per Reload verworfen.
+- **Dropdown für Rig-Position.** In Safari bei 1920 × 1080 füllte die Liste die
+  verfügbare Breite. Ein freies Fixture zeigte „–“. Eine geänderte Zuordnung
+  blieb nach dem Neuladen im gespeicherten Entwurf erhalten. Nach dem Zurücksetzen
+  entsprach der lokale Patch wieder dem Stand vor dem Test. Bei 768 px blieb die
+  Spalte erreichbar.
+- **Gemeinsame Listenfilter und Tabellenfuß.** In Safari auf dem Desktop
+  wurde nach der gespeicherten Rig-Position gefiltert und über das Plus im
+  Tabellenfuß ein Test-Fixture angelegt. Der aktive Filter blieb erhalten.
+  Bei 768 px wurden Namen, Geräteprofile und DMX-Startadressen gefiltert,
+  die Filter zurückgesetzt und der Testeintrag entfernt. Der Tabellenfuß blieb
+  auch bei null Treffern sichtbar.
+- **Gemeinsame Sortierung.** In Safari auf dem Desktop wurden DMX-Startadressen
+  numerisch und Rig-Positionen nach der gespeicherten Zuordnung auf- und
+  absteigend sortiert. Filter und Zeilenbearbeitung funktionierten bei aktiver
+  Sortierung. Die Namenssortierung wurde bei 768 px in beide Richtungen geprüft.
+- **Stand nach dem Test.** Der Katalog enthielt wieder zwölf Fixtures, alle
+  zwölf waren in Rigs platziert. Die physische DMX-Ausgabe blieb bei der
+  ursprünglichen Katalogprüfung deaktiviert.
+- **Automatisiert.** 398 Tests bestanden. `npm run check` und `npm run build`
+  waren erfolgreich.
 
 ## Leuchten einrichten
 

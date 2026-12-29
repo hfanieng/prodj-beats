@@ -1,11 +1,14 @@
 import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16 } from './fixture-profile';
 import type { SentFixture } from './lighting-output-status';
 import type { LightOutput } from './light-output';
-import { DEFAULT_RIG } from './rig';
+import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 
 const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
-export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'>>[];
-export const MONITOR_PATCH = Object.freeze(
+export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'> & {
+  sourceId?: typeof RIG_POSITIONS[number];
+  positionName?: string;
+}>[];
+export const MONITOR_PATCH: LightingPatch = Object.freeze(
   DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => Object.freeze({ id: positionId, startAddress }))
 );
 
@@ -13,8 +16,8 @@ export const MONITOR_PATCH = Object.freeze(
 export function encodeMonitorUniverse(frame: { spots: readonly (LightOutput & { id: string })[] }, masterDimmer = 1,
   patch: LightingPatch = MONITOR_PATCH): Uint8Array {
   const data = new Uint8Array(512);
-  for (const { id, startAddress } of patch) {
-    const light = frame.spots.find(spot => spot.id === id);
+  for (const { id, startAddress, sourceId = id } of patch) {
+    const light = frame.spots.find(spot => spot.id === sourceId);
     if (light) data.set(encodeApeLabsRgbw16(light, masterDimmer), startAddress - 1);
   }
   return data;

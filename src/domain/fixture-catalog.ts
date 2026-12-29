@@ -1,0 +1,46 @@
+import { z } from 'zod';
+import { APE_LABS_RGBW_16, parseApeLabsStartAddress } from './fixture-profile';
+
+export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16]);
+
+export const fixtureCatalogFieldsSchema = z.object({
+  name: z.string().trim().min(1, 'Gib dem Fixture einen Namen.'),
+  profileId: z.literal(FIXTURE_CATALOG_PROFILES.map(profile => profile.id), 'Wähle ein Geräteprofil.')
+});
+
+export const fixtureIdSchema = z.uuid().toLowerCase();
+const fixtureCatalogEntrySchema = fixtureCatalogFieldsSchema.extend({
+  id: fixtureIdSchema,
+  preferredStartAddress: z.number().refine(value => parseApeLabsStartAddress(String(value)) !== null).optional()
+}).readonly();
+
+export const fixtureCatalogSchema = z.array(fixtureCatalogEntrySchema)
+  .refine(fixtures => new Set(fixtures.map(fixture => fixture.id)).size === fixtures.length, {
+    message: 'Fixture IDs must be unique'
+  })
+  .readonly();
+
+export type CatalogFixture = z.infer<typeof fixtureCatalogEntrySchema>;
+
+const fixtureUpdateFields = { fixture: fixtureCatalogEntrySchema, expectedFields: fixtureCatalogFieldsSchema };
+
+export const fixtureCatalogCommandSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('create'), fixture: fixtureCatalogEntrySchema }),
+  z.object({ action: z.literal('update'), ...fixtureUpdateFields }),
+  z.object({ action: z.literal('update-address'), ...fixtureUpdateFields, address: z.object({
+    previous: z.string(), value: z.string()
+  }) }),
+  z.object({ action: z.literal('update-preferred-address'), ...fixtureUpdateFields, previous: z.number().nullable() }),
+  z.object({ action: z.literal('remove'), id: fixtureIdSchema })
+]);
+
+export const fixtureCatalogStateSchema = z.object({ fixtures: fixtureCatalogSchema, placedIds: z.array(fixtureIdSchema) });
+
+export function newCatalogFixtureId(): string {
+  // getRandomValues also works when the local app is served over LAN HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}

@@ -8,6 +8,7 @@ import TwinklyOverview from './TwinklyOverview';
 import ArtNetOverview from './ArtNetOverview';
 import { selectConnection, useInputOverview } from './useInputOverview';
 import { receptionLabel } from './DeckReception';
+import CatalogSelect from './CatalogSelect';
 
 const storageKey = 'prodj-beats.link';
 
@@ -161,14 +162,14 @@ export default function ConnectionsOverview() {
         <h2 id="connections-prodj">Pro DJ Link</h2>
         <div class="connection-choice">
           <label for="connection-prodj">Gerät oder Demo</label>
-          <select id="connection-prodj" disabled={connecting} value={pending?.address ?? (chosenLink === 'replay' ? 'replay' : activeDevice?.address ?? '')}
+          <CatalogSelect id="connection-prodj" disabled={connecting} value={pending?.address ?? (chosenLink === 'replay' ? 'replay' : activeDevice?.address ?? '')}
             onChange={event => void chooseLink(event.currentTarget.value)}>
             <option value="" disabled>{selectableDevices.length ? 'Gerät verbinden' : 'Keine Pro-DJ-Link-Geräte erkannt'}</option>
             {selectableDevices.map(device => <option key={deviceKey(device)} value={device.address!}>
               {device.name} · {device.address}
             </option>)}
             <optgroup label="Demo"><option value="replay">Replay</option></optgroup>
-          </select>
+          </CatalogSelect>
           <WorkspaceAssignments source={linkSource} assigned={assigned} onChange={assign} disabled={connecting} />
         </div>
         {error && <p role="alert">{error}</p>}
@@ -195,7 +196,7 @@ export default function ConnectionsOverview() {
         <h2 id="connections-osc">djay Pro OSC</h2>
         <div class="connection-choice">
           <label for="connection-osc">OSC-Absender oder Führungsdeck</label>
-          <select id="connection-osc" value={osc?.connected ? oscSelection : ''}
+          <CatalogSelect id="connection-osc" value={osc?.connected ? oscSelection : ''}
             disabled={!osc?.connected || oscPending} onChange={event => void chooseOsc(event.currentTarget.value)}>
             <option value="" disabled>{osc?.connected ? 'Verbindung auswählen' : 'Kein OSC-Empfänger verfügbar'}</option>
             {osc?.connected && <option value="auto">Automatische Taktwahl{activeSender ? ` · ${activeSender.address}` : ''}</option>}
@@ -205,7 +206,7 @@ export default function ConnectionsOverview() {
             {currentOscDecks.map(deck => <option key={deck.player} value={deck.player}>Deck {deck.player} als Führungsdeck</option>)}
             {manualLeader !== null && !currentOscDecks.some(deck => deck.player === manualLeader) &&
               <option value={manualLeader}>Deck {manualLeader} als Führungsdeck (offline)</option>}
-          </select>
+          </CatalogSelect>
           <WorkspaceAssignments source="djay-osc" assigned={assigned} onChange={assign} disabled={!osc?.connected || oscPending} />
         </div>
         {oscError && <p role="alert">{oscError}</p>}

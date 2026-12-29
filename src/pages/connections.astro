@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ConnectionsOverview from '../components/ConnectionsOverview';
+import CatalogSelectEnhancement from '../components/CatalogSelectEnhancement.astro';
 import '../styles/artnet-overview.css';
 import '../styles/connections.css';
 ---
@@ -9,4 +10,5 @@ import '../styles/connections.css';
   description="Verbindungsstatus für Pro DJ Link, djay Pro OSC sowie Art-Net, USB-Status des RB-DMX1 und Ape Labs CONNECT.">
   <h1 class="sr-only">Connections</h1>
   <ConnectionsOverview client:load />
+  <CatalogSelectEnhancement />
 </BaseLayout>

@@ -19,22 +19,29 @@
 }
 
 .rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
+.rig-patch .rig-placement { position: static; align-items: end; }
+.rig-placement label { width: min(100%, 22rem); }
 .rigging-truss { padding: 0.75rem; }
 .rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
 .rigging-truss h2 { font-size: 1.15rem; }
 .rigging-area { margin: 0.5rem 0 0.5rem 0.3rem; padding-inline-start: 0.8rem; border-inline-start: 1px solid var(--color-border); }
 .rigging-area h3 { font-size: 1rem; }
-.rigging-fixtures { margin: 0; padding: 0; list-style: none; }
-.rigging-fixtures li { border-bottom: 1px solid var(--color-border); }
-.rigging-fixtures li:last-child { border-bottom: 0; }
+.rig-fixture-list { isolation: isolate; }
+.rig-fixture-list table { table-layout: fixed; }
+.rig-fixture-list thead .data-table__actions { width: 7.5rem; }
+.rig-fixture-list .data-table :is(td, th) { vertical-align: middle; overflow-wrap: anywhere; }
+.rig-fixture-list .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; }
+.rig-fixture-actions { display: flex; gap: 0.5rem; }
+.rig-fixture-actions .button { min-width: 44px; min-height: 44px; }
+.rig-fixture-editor { padding-block-start: 0.5rem; border: 1px solid var(--color-border); }
+.rig-fixture-list [data-rig-fixture-editor]:empty,
+.rig-fixture-list .list-view__pagination:has([data-rig-fixture-editor]:empty) { display: none; }
 .rigging-truss summary {
   min-height: 44px;
   padding: 0.45rem 0.25rem;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.rigging-fixture summary span { margin-inline-start: 0.65rem; }
-.rigging-address,
 .rigging-empty,
 .rigging-settings p { color: var(--color-text-subtle); }
 .rigging-fields {
@@ -45,7 +52,7 @@
   padding: 0.25rem 0.5rem 0.75rem;
 }
 
-.rig-patch :is(button, input, select) {
+.rig-patch :is(button:not(.button), input, select) {
   min-height: 44px;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--color-border);
@@ -56,15 +63,6 @@
 }
 
 .rig-patch :is(input, select) { width: 100%; }
-.rig-patch select {
-  appearance: none;
-  padding-inline-end: 1.65rem;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 0.9rem center, right 0.6rem center;
-  background-size: 0.3rem 0.3rem;
-  background-repeat: no-repeat;
-}
 .rig-patch button:enabled { cursor: pointer; }
 .rig-patch button:enabled:hover { border-color: var(--color-accent); }
 .rig-patch :disabled { opacity: 0.6; }

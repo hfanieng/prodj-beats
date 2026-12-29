@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_RIG, riggingGroups } from './rig';
-import { defaultRigPatchFields, validateRigDraft, validateRigPatch } from './rig-patch-draft';
+import { defaultRigPatchFields, sameRigPosition, validateRigDraft, validateRigPatch } from './rig-patch-draft';
 
 const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
   name: positionId, positionId, startAddress: String(startAddress)
 }));
+
+test('a change of truss or position at the same address still requires DMX apply', () => {
+  const active = { trussId: 'front', positionId: 'L1', startAddress: '161' };
+  const movedTruss = { ...active, trussId: 'mid' };
+  const movedPosition = { ...active, positionId: 'L2' };
+  assert.equal(sameRigPosition(active, { ...active }), true);
+  assert.equal(sameRigPosition(active, movedTruss), false);
+  assert.equal(sameRigPosition(active, movedPosition), false);
+});
 
 test('the default patch and adjacent eight-channel blocks are valid up to channel 512', () => {
   assert.deepEqual(validateRigPatch(defaultRows), defaultRows.map(() => ({})));

@@ -43,6 +43,7 @@ export interface LightingOutputStatus {
   sentFrames: number;
   lastSentMs: number | null;
   frameStale?: boolean;
+  rigRevision?: string;
   error: string | null;
   /** Last successful transport payload, not a device acknowledgement or preview values. */
   lastFrame: SentFixture[] | null;

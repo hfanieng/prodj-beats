@@ -1,5 +1,5 @@
 import DmxSlider from './DmxSlider';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { DMX_GROUPS, DMX_PARAMETERS, dmxTargetIndices, type DmxCommand, type DmxControlState, type DmxParameter } from '../domain/dmx-control';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
@@ -89,8 +89,9 @@ export default function DmxConsole() {
           ))}
         </header>
         <section class="dmx-spot-grid" aria-label="Spots">
-          {(status?.patch ?? MONITOR_PATCH).map(({ id, startAddress }) => (
-            <FixtureControls key={id} target={id} title={id} address={startAddress} control={control} disabled={!manual} send={send} />
+          {(status?.patch ?? MONITOR_PATCH).map(({ id, sourceId, positionName = id, startAddress }) => (
+            <FixtureControls key={id} target={sourceId ?? id} title={sourceId ? `${positionName} · Signal ${sourceId}` : id}
+              address={startAddress} control={control} disabled={!manual} send={send} />
           ))}
         </section>
       </div>
@@ -103,6 +104,7 @@ function FixtureControls({ target, title, address, control, disabled, send }: {
   disabled: boolean; send: (command: DmxCommand) => void;
 }) {
   const spots = dmxTargetIndices(target);
+  const fieldId = useId();
   return (
     <fieldset class="dmx-fixture" disabled={disabled}>
       <legend class="sr-only">{title}</legend>
@@ -113,7 +115,7 @@ function FixtureControls({ target, title, address, control, disabled, send }: {
       {parameters.map(parameter => {
         const level = control?.spots[spots[0]!]![parameter];
         const mixed = spots.some(index => control?.spots[index]![parameter] !== level);
-        return <DmxSlider key={parameter} id={`dmx-${target}-${parameter}`}
+        return <DmxSlider key={parameter} id={`dmx-${fieldId}-${parameter}`}
           label={parameter === 'intensity' ? 'Dimmer' : DMX_PARAMETERS[parameter]}
           shortLabel={faderLabels[parameter]} context={title} level={level} mixed={mixed} disabled={disabled}
           change={value => send({ type: 'level', target, parameter, value })} />;
