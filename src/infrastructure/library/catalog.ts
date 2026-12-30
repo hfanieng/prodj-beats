@@ -1,7 +1,9 @@
+import { statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isAbsolute } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_PAGE_SIZE } from '@hfanieng/ui/pagination-state';
-import { matchLrc, type TrackIdentity } from '../../domain/lrc-match';
+import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../../domain/lrc-match';
 import type { LrcLine } from '../../domain/lrc';
 import { readLocalLrc } from '../local-lrc';
 import { matchCachedLyrics } from '../lyrics-sqlite';
@@ -50,13 +52,51 @@ export interface CatalogPage {
   total: number;
 }
 
+type AlbumCandidate = {
+  id: number;
+  albumId: number;
+  disc: number;
+  position: number;
+  title: string | null;
+  path: string;
+};
+
+function albumDuplicateIds(db: DatabaseSync, source: string, where: string, values: string[]) {
+  const rows = db.prepare(`SELECT t.id, t.album_id AS albumId, t.title, t.track_number AS position,
+    CASE WHEN t.disc_number > 0 THEN t.disc_number ELSE 1 END AS disc, a.file_path AS path
+    ${source} JOIN audio_properties a ON a.track_id=t.id ${where}
+    AND t.album_id IS NOT NULL AND t.track_number > 0 AND a.file_path IS NOT NULL
+    ORDER BY t.id DESC`).all(...values) as unknown as AlbumCandidate[];
+  const slots = Map.groupBy(rows, row => JSON.stringify([row.albumId, row.disc, row.position, normalizeLyricsField(row.title)]));
+  const duplicates: number[] = [];
+  for (const slot of slots.values()) {
+    if (slot.length < 2) continue;
+    const files = new Set<string>();
+    for (const row of slot) {
+      if (!isAbsolute(row.path)) continue;
+      try {
+        const file = statSync(row.path, { bigint: true, throwIfNoEntry: false });
+        if (!file?.isFile()) continue;
+        const identity = `${file.dev}:${file.ino}`;
+        // The newest matching catalog entry represents a shared file in its album slot.
+        if (files.has(identity)) duplicates.push(row.id);
+        else files.add(identity);
+      } catch {
+        // An unavailable file cannot establish that two records refer to the same audio file.
+      }
+    }
+  }
+  return duplicates;
+}
+
 export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics?: ReadLyrics): CatalogPage {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
     db.function('catalog_contains', { deterministic: true }, (value, term) =>
       Number(typeof value === 'string' && typeof term === 'string' && value.toLowerCase().includes(term)));
-    const sort = search.get('sort') ?? (search.get('album')?.trim() ? 'album' : 'title');
+    const albumFiltered = Boolean(search.get('album')?.trim());
+    const sort = search.get('sort') ?? (albumFiltered ? 'album' : 'title');
     const order = Object.hasOwn(sortFields, sort) ? sortFields[sort as keyof typeof sortFields] : sortFields.title;
     const direction = search.get('direction') === 'desc' ? 'DESC' : 'ASC';
     const albumSequence = sort === 'album' ? `, t.album_id ASC NULLS LAST,
@@ -67,17 +107,22 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
       const value = search.get(name)?.trim().toLowerCase().slice(0, 120);
       return value ? [{ column, value }] : [];
     });
-    const where = filters.length ? 'WHERE ' + filters.map(({ column }) => `catalog_contains(${column}, ?)`).join(' AND ') : '';
+    let where = filters.length ? 'WHERE ' + filters.map(({ column }) => `catalog_contains(${column}, ?)`).join(' AND ') : '';
     const values = filters.map(({ value }) => value);
     const hasLinks = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='track_lyrics_links'").get();
     const source = 'FROM v_library_tracks t LEFT JOIN musical_keys k ON k.id=t.musical_key_id';
+    const duplicates = albumFiltered ? albumDuplicateIds(db, source, where, values) : [];
+    if (duplicates.length) {
+      where += ' AND t.id NOT IN (SELECT value FROM json_each(?))';
+      values.push(JSON.stringify(duplicates));
+    }
     const total = Number(db.prepare('SELECT count(*) AS count FROM v_library_tracks').get()?.count);
     const filtered = filters.length
       ? Number(db.prepare(`SELECT count(*) AS count ${source} ${where}`).get(...values)?.count)
       : total;
     const lastPage = Math.max(1, Math.ceil(filtered / DEFAULT_PAGE_SIZE));
     const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
-    // The catalog projects presence flags and metadata only, without reading analysis blobs or audio paths.
+    // The browser receives metadata and presence flags only.
     const records = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.duration_ms AS durationMs,
       t.bpm_x100 / 100.0 AS bpm, ${filterFields.key} AS key,
       EXISTS (SELECT 1 FROM beatgrids b WHERE b.track_id=t.id) AS hasBeatgrid,

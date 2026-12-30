@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { linkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -20,6 +20,7 @@ test('library catalog pages filtered tracks and opens only available local detai
     CREATE TABLE song_structures(track_id, phrase_count, mood, lighting_bank, end_beat);
     CREATE TABLE phrases(track_id, position, kind, start_beat, end_beat_exclusive);
     CREATE TABLE waveforms(track_id, type, sample_count, samples_per_second);
+    CREATE TABLE audio_properties(track_id, file_path);
     INSERT INTO musical_keys VALUES (1, 8, 'A');
     INSERT INTO beatgrids VALUES (28, 8, 0, 4000);
     INSERT INTO song_structures VALUES (28, 1, 'high', 'bank', 9);
@@ -65,4 +66,41 @@ test('library catalog pages filtered tracks and opens only available local detai
   assert.equal(lighting.phrases[0]?.endBeatExclusive, 9);
   assert.equal(lighting.waveforms[0]?.type, 'PWV5');
   assert.equal(readCatalogDetail(path, 27, 'lighting'), null);
+});
+
+test('album filters group only matching album slots backed by the same file', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-album-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'library.sqlite');
+  const firstFile = join(dir, 'first.mp3');
+  const alias = join(dir, 'alias.mp3');
+  const distinct = join(dir, 'distinct.mp3');
+  writeFileSync(firstFile, 'synthetisch');
+  linkSync(firstFile, alias);
+  writeFileSync(distinct, 'andere Datei');
+  const db = new DatabaseSync(path);
+  db.exec(`CREATE TABLE v_library_tracks(id,title,artist,album,duration_ms,bpm_x100,musical_key_id,
+      musical_key,album_id,disc_number,track_number);
+    CREATE TABLE audio_properties(track_id,file_path);
+    CREATE TABLE musical_keys(id,camelot_number,camelot_letter);
+    CREATE TABLE beatgrids(track_id);
+    CREATE TABLE song_structures(track_id,phrase_count);
+    CREATE TABLE waveforms(track_id);
+    INSERT INTO v_library_tracks VALUES (1,'Probe','Duo','Album',1000,12000,NULL,'C',1,1,1),
+      (2,'PROBE','Duo','Album',1000,12000,NULL,'D',1,1,1),
+      (3,'Probe','Duo','Album',1000,12000,NULL,'E',1,1,1),
+      (4,'Probe','Duo','Album',1000,12000,NULL,'C',1,1,2);`);
+  const insert = db.prepare('INSERT INTO audio_properties VALUES (?,?)');
+  insert.run(1, firstFile);
+  insert.run(2, alias);
+  insert.run(3, distinct);
+  insert.run(4, firstFile);
+  db.close();
+  const read = (query: string) => readLibraryCatalog(path, new URLSearchParams(query));
+  const album = read('album=Alb');
+  assert.deepEqual(album.tracks.map(track => track.id), [2, 3, 4]);
+  assert.equal(album.filtered, 3);
+  assert.equal(album.total, 4);
+  assert.deepEqual(read('album=Alb&key=C').tracks.map(track => track.id), [1, 4]);
+  assert.equal(read('').filtered, 4);
 });
