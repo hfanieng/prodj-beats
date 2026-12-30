@@ -624,6 +624,10 @@ lokalen SQLite-Imports (`.local/library.sqlite` oder `PRODJ_LIBRARY_PATH`).
 Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
 filtern. Die Liste zeigt Metadaten, vorhandene Analysedaten und gespeicherte
 LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
+In der Spalte **Aktionen** öffnet das Auge **Lyrics**, wenn synchronisierte
+Zeilen im lokalen SQLite-Bestand oder als passende LRC-Datei vorhanden sind.
+Das Auge **Lighting** öffnet die zum Track importierten rekordbox-Analysedaten,
+einschließlich einer eindeutig verknüpften Lighting-Bank, sofern vorhanden.
 
 Für die lokale LRC-Prüfung liest `npm run lyrics:check` UTF-8-Dateien mit
 der Endung `.lrc` direkt aus `.local/lyrics`. Mit `PRODJ_LRC_DIR` in
@@ -1385,6 +1389,9 @@ from the local SQLite import (`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`).
 The filters search the entire catalog by title, artist, album and key.
 The list shows track metadata, available analysis data and saved LRCLIB IDs.
 The development server opens the import read-only.
+In **Actions**, the **Lyrics** eye opens synchronized lines from the local
+SQLite cache or a matching LRC file. The **Lighting** eye opens imported
+rekordbox analysis and the linked lighting bank when the link is unambiguous.
 
 Run `npm run lyrics:check` to validate UTF-8 `.lrc` files directly inside
 `.local/lyrics`. Set `PRODJ_LRC_DIR` in `.env.local` to use another folder.

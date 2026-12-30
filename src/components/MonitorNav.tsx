@@ -6,11 +6,19 @@ export default function MonitorNav({ view }: { view: MonitorView }) {
   const [query, setQuery] = useState('');
   // Static pages share the same header. Carry source selection through navigation.
   useEffect(() => {
-    const syncQuery = () => setQuery(window.location.search);
+    const syncQuery = () => {
+      if (view !== 'library') {
+        setQuery(window.location.search);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      params.delete('track');
+      setQuery(params.size ? `?${params}` : '');
+    };
     syncQuery();
     window.addEventListener('popstate', syncQuery);
     return () => window.removeEventListener('popstate', syncQuery);
-  }, []);
+  }, [view]);
   return (
     <nav class="monitor-nav" aria-label="Monitor-Ansichten">
       <a href={`/decks/${query}`} aria-current={view === 'decks' ? 'page' : undefined}>Decks</a>

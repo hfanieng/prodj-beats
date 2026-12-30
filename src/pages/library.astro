@@ -6,6 +6,7 @@ import FilterBar from '@hfanieng/ui/filter-bar';
 import FormField from '@hfanieng/ui/form-field';
 import Icon from '@hfanieng/ui/icon';
 import ListView from '@hfanieng/ui/list-view';
+import LinkButton from '@hfanieng/ui/link-button';
 import '@hfanieng/ui/controls.css';
 
 const filters = [
@@ -61,6 +62,9 @@ const columns = [
       <span data-library-status role="status">Library wird geladen …</span>
     </div>
   </ListView>
+  <template id="library-view-action">
+    <LinkButton href="/library/" size="compact"><Icon name="view" size={16} /><span></span></LinkButton>
+  </template>
 </BaseLayout>
 
 <script>
@@ -76,6 +80,7 @@ const columns = [
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
   const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
+  const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
   let search = new URLSearchParams({ sort: 'title', direction: 'asc' });
   let pending: AbortController | undefined;
@@ -93,9 +98,26 @@ const columns = [
       track.bpm === null ? null : decimal.format(track.bpm), track.key, analysis, track.lrclibId];
     const actions = row.insertCell();
     actions.className = 'data-table__actions';
-    actions.textContent = '–';
+    const links = document.createElement('div');
+    links.className = 'library-actions';
+    if (track.hasLyrics) links.append(viewAction(track, 'lyrics', 'Lyrics'));
+    if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
+    if (links.childElementCount) actions.append(links);
+    else actions.textContent = '–';
     for (const value of columns) row.insertCell().textContent = String(value || '–');
     return row;
+  }
+
+  function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
+    const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
+    const params = new URLSearchParams(location.search);
+    params.set('track', String(track.id));
+    link.href = `/library/${detail}/?${params}`;
+    const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
+    link.title = description;
+    link.setAttribute('aria-label', description);
+    link.querySelector('span')!.textContent = label;
+    return link;
   }
 
   function renderSort() {
@@ -191,6 +213,7 @@ const columns = [
   }
   th { white-space: nowrap; }
   :global(#library-list td) { min-width: 5ch; }
+  :global(.library-actions) { display: flex; gap: .5rem; }
   :global(#library-list td:nth-child(2)),
   :global(#library-list td:nth-child(3)),
   :global(#library-list td:nth-child(4)) { min-width: 12ch; }
