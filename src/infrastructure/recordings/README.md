@@ -235,6 +235,14 @@ without playback. Repeated observations can share one library ID. It needs only
 the two databases. The same assessment runs in the playback comparison.
 Neither mode updates history, authorizes lighting or proves audio identity.
 
+The Library Lighting detail API (`/api/library?detail=lighting&track=<id>`)
+returns `oscObservations` for direct OSC observations with a currently verified
+`strict` or `supplemented` match. An observation can include multiple playback
+intervals or represent a track load alone. The result contains observation ID,
+session ID, deck and grade. It is computed from the two read-only databases.
+An empty list indicates no confirmed observations in the available history.
+`null` indicates that the history could not be evaluated.
+
 The recorder's original `match` stays visible beside the current `grade`.
 Candidates require the exact full title including version qualifiers and,
 when supplied, the exact observed artist.

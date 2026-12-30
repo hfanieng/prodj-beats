@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
@@ -44,12 +45,35 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
   const history = new DatabaseSync(join(directory, 'djay-osc-analysis.sqlite'), { readOnly: true });
   let tracks: Track[];
   try {
-    history.exec('PRAGMA busy_timeout=1000');
+    history.exec('PRAGMA busy_timeout=1000; BEGIN');
     const { table, columns } = historySource(history);
     tracks = history.prepare(`SELECT ${columns} FROM ${table} t ORDER BY t.id`).all() as unknown as Track[];
   } finally { history.close(); }
   const db = new DatabaseSync(library, { readOnly: true });
-  try { return tracks.map(t => assess(t, options(db, t))); } finally { db.close(); }
+  try {
+    db.exec('PRAGMA busy_timeout=1000; BEGIN');
+    return tracks.map(t => assess(t, options(db, t)));
+  } finally { db.close(); }
+}
+
+export type OscLibraryObservation = {
+  observationId: number;
+  sessionId: number;
+  deck: number;
+  grade: 'strict' | 'supplemented';
+};
+
+export function readOscLibraryLinks(directory: string, library = join(directory, 'library.sqlite')) {
+  const links = new Map<number, OscLibraryObservation[]>();
+  if (!existsSync(join(directory, 'djay-osc-analysis.sqlite'))) return links;
+  for (const match of inspectMatches(directory, library)) {
+    const { selectedId, origin, grade, track, session, deck } = match;
+    if (selectedId == null || origin !== 'osc' || (grade !== 'strict' && grade !== 'supplemented')) continue;
+    const observations = links.get(selectedId) ?? [];
+    observations.push({ observationId: track, sessionId: session, deck, grade });
+    links.set(selectedId, observations);
+  }
+  return links;
 }
 
 export function reference(db: DatabaseSync, id: number) {

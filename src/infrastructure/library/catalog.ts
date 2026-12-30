@@ -7,6 +7,7 @@ import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../../domain
 import type { LrcLine } from '../../domain/lrc';
 import { readLocalLrc } from '../local-lrc';
 import { matchCachedLyrics } from '../lyrics-sqlite';
+import { readOscLibraryLinks, type OscLibraryObservation } from '../osc-comparison';
 
 type ReadLyrics = (track: TrackIdentity) => { source: string; lines: readonly LrcLine[] } | null;
 type LyricsSources = { cachePath: string; readDirectory: () => ReturnType<typeof readLocalLrc> };
@@ -204,7 +205,7 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
 }
 
 export async function handleLibraryCatalog(request: IncomingMessage, response: ServerResponse, path: string,
-  sources: LyricsSources) {
+  sources: LyricsSources, oscDirectory: string) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET');
@@ -222,7 +223,17 @@ export async function handleLibraryCatalog(request: IncomingMessage, response: S
         return;
       }
       const result = readCatalogDetail(path, id, detail, detail === 'lyrics' ? await catalogLyrics(sources) : undefined);
-      response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
+      if (result && detail === 'lighting') {
+        let oscObservations: OscLibraryObservation[] | null;
+        try {
+          oscObservations = readOscLibraryLinks(oscDirectory, path).get(id) ?? [];
+        } catch {
+          oscObservations = null;
+        }
+        response.writeHead(200).end(JSON.stringify({ ...result, oscObservations }));
+      } else {
+        response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
+      }
       return;
     }
     response.end(JSON.stringify(readLibraryCatalog(path, searchParams, await catalogLyrics(sources))));
