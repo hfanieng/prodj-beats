@@ -35,6 +35,34 @@ const linkedPatch = { trusses: patch.trusses, fixtures: [{
   fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
 }] };
 
+test('an empty truss can be saved before adding a position and assigning a fixture', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const truss = { id: 'side', name: 'Backtruss 2' };
+  const emptyDraft = { ...before.saved, trusses: [...before.saved.trusses, truss] };
+  assert.equal((await request(store, control, { action: 'save', patch: emptyDraft, expectedSaved: before.saved })).status, 204);
+
+  const reloaded = new RigPatchStore(path, warn);
+  const state = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(state.saved, emptyDraft);
+  assert.deepEqual(state.active, before.active);
+  const position = { id: 'Mitte', sourceId: 'B1' };
+  const draft = { ...state.saved, trusses: [...before.saved.trusses, { ...truss, positions: [position] }] };
+  assert.equal((await request(reloaded, control, { action: 'save', patch: draft, expectedSaved: state.saved })).status, 204);
+  const fixtures = state.saved.fixtures.map((fixture, index) => index === 0
+    ? { ...fixture, trussId: truss.id, positionId: position.id } : fixture);
+  const placement = { ...draft, fixtures };
+  assert.equal((await request(reloaded, control, { action: 'save', patch: placement, expectedSaved: draft })).status, 204);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.saved, placement);
+  assert.deepEqual(after.active, before.active);
+});
+
 test('fixtures sharing a custom truss position keep separate DMX addresses after explicit apply', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -66,6 +94,36 @@ test('fixtures sharing a custom truss position keep separate DMX addresses after
   })));
   const frame = control.frame(() => ({ spots: [{ id: 'B1', intensity: 1, color: [0, 1, 0, 0] }] }));
   assert.deepEqual([...frame.subarray(160, 176)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
+});
+
+test('trusses can each have a Mitte position with their own fixture and light signal', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const patch = {
+    trusses: [
+      { id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'B1' }] },
+      { id: 'back-2', name: 'Backtruss 2', positions: [{ id: 'Mitte', sourceId: 'B2' }] },
+    ],
+    fixtures: [
+      { ...before.saved.fixtures[0], trussId: 'middle', positionId: 'Mitte' },
+      { ...before.saved.fixtures[1], trussId: 'back-2', positionId: 'Mitte' },
+    ],
+  };
+  assert.equal((await request(store, control, { action: 'save', patch, expectedSaved: before.saved })).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const state = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(state.saved, patch);
+  assert.deepEqual(state.active, before.active);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 204);
+  assert.deepEqual(control.patch.map(({ id, sourceId, positionName }) => [id, sourceId, positionName]), [
+    [patch.fixtures[0].fixtureId, 'B1', 'Mitte'],
+    [patch.fixtures[1].fixtureId, 'B2', 'Mitte'],
+  ]);
 });
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {

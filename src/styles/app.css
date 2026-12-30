@@ -748,22 +748,26 @@ h2 {
 
 .djay-deck-level { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
 .djay-deck-level meter { width: 100%; }
-.lighting-preview-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.lighting-preview-heading { display: flex; justify-content: flex-end; }
 .lighting-preview-heading [role="status"] { font-size: 0.8rem; color: var(--color-text-subtle); }
 .lighting-panel[data-preview="sent"] .lighting-preview-heading [role="status"] { color: var(--color-accent); }
 .lighting-panel:is([data-preview="missing"], [data-preview="stale"]) .lighting-preview-heading [role="status"] {
   color: var(--color-accent-warm);
 }
 .lighting-truss-heading { margin: 0 0 8px; font-size: 1rem; }
-.lighting-draft-label { margin-inline-start: 0.6rem; color: var(--color-text-subtle); font-weight: normal; }
+.lighting-draft-label, .lighting-empty-position { color: var(--color-text-subtle); font-weight: normal; }
 .lighting-rig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lighting-bank-gap); }
 .lighting-bank { min-width: 0; }
 .lighting-bank h4 { margin: 0 0 12px; font-size: 0.85rem; }
 .lighting-center-truss > .lighting-spots {
-  width: calc((100% - var(--lighting-bank-gap)) / 2);
+  width: min(100%, max(26rem, (100% - var(--lighting-bank-gap)) / 2));
   margin-inline: auto;
 }
-.lighting-spots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lighting-spots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr)); gap: 12px; }
+.lighting-position { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.lighting-position-name { display: block; margin-block-end: 4px; font-size: .85rem; }
+.lighting-position-fixtures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); gap: 8px; }
+.lighting-fixture-name { text-align: center; overflow-wrap: anywhere; }
 .lighting-spot { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.8rem; }
 .lighting-projection {
   position: relative;

@@ -6,6 +6,7 @@ import ListView from '@hfanieng/ui/list-view';
 import DataTable from '@hfanieng/ui/data-table';
 import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
+import '../styles/compact-table.css';
 import '../styles/fixture-catalog.css';
 ---
 
@@ -14,7 +15,7 @@ import '../styles/fixture-catalog.css';
   <div class="fixture-catalog" data-sortable-table>
     <ListView id="fixture-list" title="Fixture-Katalog" showHeader={false} emptyMessage="Keine passenden Fixtures vorhanden.">
       <div slot="filters"><FixtureCatalog client:load /></div>
-      <DataTable slot="table" label="Fixtures" filterLabelsAsPlaceholders filterActions filters={[
+      <DataTable slot="table" label="Fixtures" class="compact-table" filterLabelsAsPlaceholders filterActions filters={[
         { column: 1, label: 'Name', minCharacters: 1 },
         { column: 2, label: 'Geräteprofil' },
         { column: 3, label: 'DMX-Startadresse', minCharacters: 1 },
@@ -30,7 +31,10 @@ import '../styles/fixture-catalog.css';
           <th hidden scope="col" data-no-sort>Gespeicherte Rig-Position für den Filter</th>
         </tr></thead>
         <tbody id="fixture-list-rows"></tbody>
-        <TableFooter columns={6}><div id="fixture-list-actions"></div></TableFooter>
+        <TableFooter columns={6} extraColumn={2}>
+          <div id="fixture-list-actions" class="fixture-catalog-actions compact-table-actions"></div>
+          <div slot="extra" id="fixture-copy-status" role="status"></div>
+        </TableFooter>
       </DataTable>
       <div slot="pagination" id="fixture-list-editor"></div>
     </ListView>

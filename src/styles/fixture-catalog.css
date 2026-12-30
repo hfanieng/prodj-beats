@@ -1,4 +1,7 @@
-.fixture-catalog { margin-block: 0.75rem; }
+.fixture-catalog {
+  --data-table-actions-width: 7.5rem;
+  margin-block: 0.75rem;
+}
 
 .fixture-catalog-toolbar,
 .fixture-catalog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
@@ -6,7 +9,8 @@
 .fixture-catalog-toolbar p { color: var(--color-text-subtle); }
 .fixture-catalog-toolbar p:empty { display: none; }
 .fixture-catalog:not(:has([data-catalog-loaded])) :is([data-list-empty], [data-table-filter-summary]) { display: none; }
-.fixture-catalog #fixture-list-actions { padding: 0.75rem; }
+.fixture-catalog #fixture-list-actions { padding: .5rem; flex-wrap: nowrap; }
+.fixture-catalog #fixture-copy-status { color: var(--color-text-muted); }
 .fixture-catalog #fixture-list-editor:empty { display: none; }
 .fixture-catalog-editor {
   display: grid;
@@ -18,7 +22,7 @@
 }
 .fixture-catalog-editor .fixture-catalog-actions { grid-column: 1 / -1; }
 .fixture-catalog table { min-width: 42rem; table-layout: fixed; }
-.fixture-catalog .data-table thead th:first-child { width: 7.5rem; }
+.fixture-catalog .data-table thead th.data-table__actions { width: var(--data-table-actions-width); }
 .fixture-catalog .data-table thead th:nth-child(2) { width: 14%; }
 .fixture-catalog .data-table thead .fixture-catalog-address { width: 17%; overflow-wrap: anywhere; }
 .fixture-catalog .data-table thead .fixture-catalog-venue { width: 4.5rem; }
@@ -31,6 +35,7 @@
 .fixture-catalog-address input { max-width: 8rem; }
 .fixture-catalog-address small,
 .fixture-catalog-draft { display: block; color: var(--color-text-subtle); }
+.fixture-catalog-address .fixture-catalog-address-draft { display: inline; }
 
 .fixture-catalog :is(button:not(.button, .table-sort), input, select) {
   min-height: 44px;
@@ -57,6 +62,19 @@
 }
 .fixture-unlink-dialog::backdrop { background: rgb(0 0 0 / 65%); }
 .fixture-unlink-dialog h2 { margin: 0; }
+
+@media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
+  .fixture-catalog { --data-table-actions-width: 5rem; margin-block: 0; }
+  .fixture-catalog .fixture-catalog-toolbar:not(:has(p:not(:empty))) { display: none; }
+  .fixture-catalog #fixture-list-actions { padding: 0; gap: .3rem; }
+  .fixture-catalog .data-table .table-sort { min-height: 2rem; }
+  .fixture-catalog .data-table__actions .fixture-catalog-actions { gap: .3rem; }
+  .fixture-catalog tbody :is(input, select, .searchable-select__trigger) {
+    min-height: var(--compact-table-control-height);
+    padding-block: .125rem;
+    line-height: 1.2;
+  }
+}
 
 @media (max-width: 34rem) {
   .fixture-catalog-editor { grid-template-columns: 1fr; }

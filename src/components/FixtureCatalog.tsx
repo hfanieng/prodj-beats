@@ -9,6 +9,7 @@ import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, sameRigPosi
   type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
 import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
+import { copyMarkdownTable } from './copy-markdown-table';
 
 interface FixtureEditor {
   id?: string;
@@ -29,9 +30,15 @@ export default function FixtureCatalog() {
   const [editor, setEditor] = useState<FixtureEditor | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [notice, setNotice] = useState('');
+  const [copyStatus, setCopyStatus] = useState('');
   const [failure, setFailure] = useState('');
   const [rig, setRig] = useState<RigPatchState>();
-  const [listElements, setListElements] = useState<{ rows: HTMLElement; actions: HTMLElement; editor: HTMLElement }>();
+  const [listElements, setListElements] = useState<{
+    rows: HTMLTableSectionElement;
+    actions: HTMLElement;
+    editor: HTMLElement;
+    copyStatus: HTMLElement;
+  }>();
   const [addressFailure, setAddressFailure] = useState('');
   const [placementFailure, setPlacementFailure] = useState<{ id: string; message: string }>();
   const [unlinkFixture, setUnlinkFixture] = useState<CatalogFixture>();
@@ -62,10 +69,11 @@ export default function FixtureCatalog() {
     : editedAddress.trim() && parsedAddress === null ? apeLabsStartAddressError : undefined;
 
   useEffect(() => {
-    const rows = document.getElementById('fixture-list-rows');
+    const rows = document.querySelector<HTMLTableSectionElement>('#fixture-list-rows');
     const actions = document.getElementById('fixture-list-actions');
     const editor = document.getElementById('fixture-list-editor');
-    if (rows && actions && editor) setListElements({ rows, actions, editor });
+    const copyStatus = document.getElementById('fixture-copy-status');
+    if (rows && actions && editor && copyStatus) setListElements({ rows, actions, editor, copyStatus });
     let active = true;
     void (async () => {
       try {
@@ -116,6 +124,28 @@ export default function FixtureCatalog() {
   function cancel() {
     nextFocus.current = editor?.id ? { id: `fixture-edit-${editor.id}`, stayInList: true } : { id: 'fixture-add' };
     setEditor(null);
+  }
+
+  async function copyVisibleFixtures() {
+    if (!listElements) return;
+    const { rows } = listElements;
+    const header = rows.closest('table')?.tHead?.rows[0];
+    if (!header) return;
+    const dataCells = (row: HTMLTableRowElement) => Array.from(row.cells)
+      .filter(cell => !cell.hidden && !cell.classList.contains('data-table__actions'));
+    const headers = dataCells(header).map(cell => cell.querySelector('.table-sort')?.firstChild?.textContent ?? cell.textContent ?? '');
+    const data = Array.from(rows.rows).filter(row => !row.hidden).map(row =>
+      dataCells(row).map(cell => cell.dataset.markdown ?? cell.textContent ?? ''));
+    if (!data.length) {
+      setCopyStatus('Keine sichtbaren Fixtures zum Kopieren.');
+      return;
+    }
+    try {
+      await copyMarkdownTable(headers, data);
+      setCopyStatus(`${data.length} ${data.length === 1 ? 'Fixture kopiert' : 'Fixtures kopiert'}.`);
+    } catch {
+      setCopyStatus('Kopieren in die Zwischenablage war nicht möglich.');
+    }
   }
 
   async function persist(command: z.input<typeof fixtureCatalogCommandSchema> | (z.input<typeof rigPatchCommandSchema> & { action: 'save' })) {
@@ -274,10 +304,18 @@ export default function FixtureCatalog() {
         </div>
       </>}
     </dialog>
-    {listElements && createPortal(<button id="fixture-add" type="button" class="button button--secondary button--compact button--icon"
-      disabled={!loaded || pending || !!editor} aria-label="Fixture hinzufügen" title="Fixture hinzufügen" onClick={() => open()}>
-      <Icon name="plus" size={16} />
-    </button>, listElements.actions)}
+    {listElements && createPortal(<>
+      <button id="fixture-add" type="button" class="button button--secondary button--compact button--icon"
+        disabled={!loaded || pending || !!editor} aria-label="Fixture hinzufügen" title="Fixture hinzufügen" onClick={() => open()}>
+        <Icon name="plus" size={16} />
+      </button>
+      <button type="button" class="button button--secondary button--compact button--icon"
+        disabled={!loaded || pending || !!editor} onClick={() => void copyVisibleFixtures()}
+        aria-label="Angezeigte Fixtures als Markdown kopieren" title="Angezeigte Fixtures als Markdown kopieren">
+        <Icon name="copy-markdown" size={16} />
+      </button>
+    </>, listElements.actions)}
+    {listElements && createPortal(copyStatus, listElements.copyStatus)}
     {editor && listElements && createPortal(<form id="fixture-editor" class={editor.id ? undefined : 'fixture-catalog-editor'} aria-label={editor.id ? 'Fixture bearbeiten' : 'Fixture anlegen'}
       noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
       {!editor.id && <>
@@ -332,12 +370,17 @@ export default function FixtureCatalog() {
               aria-describedby={rowError ? 'fixture-address-error' : undefined}
               onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
             {rowError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{rowError}</span>}
-          </> : (startAddress ?? '–')}
+          </> : <>
+            {startAddress ?? '–'}
+            {saved && !active && <small class="fixture-catalog-address-draft">{' | Nur im Entwurf'}</small>}
+          </>}
           {!saved && active && <small>Nur im aktiven Patch: {active.startAddress}</small>}
-          {saved && saved.startAddress !== active?.startAddress && <small>{active ? `Aktiver Patch: ${active.startAddress}` : 'Nur im Entwurf'}</small>}
+          {saved && active && saved.startAddress !== active.startAddress && <small>Aktiver Patch: {active.startAddress}</small>}
+          {editing && editedAddress !== undefined && saved && !active && <small>Nur im Entwurf</small>}
         </td>
-        <td><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
-        <td class="fixture-catalog-placement" data-sort-value={positionLabel ?? ''}>
+        <td data-markdown="–"><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
+        <td class="fixture-catalog-placement" data-sort-value={positionLabel ?? ''}
+          data-markdown={positionChanged ? `${positionLabel ?? '–'} | Nur im Entwurf` : positionLabel ?? '–'}>
           <CatalogSelect value={selection} aria-label={`Rig-Position für ${fixture.name}`} disabled={pending || !!editor}
             aria-invalid={Boolean(positionError)} aria-describedby={positionError ? `fixture-placement-error-${fixture.id}` : undefined}
             onChange={event => {

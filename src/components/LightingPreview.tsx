@@ -1,6 +1,6 @@
-import { midtrussPreview, observePreview, outputPreview } from '../application/lighting-preview';
+import { observePreview, outputPreview, rigPreview, type RigPreviewPosition } from '../application/lighting-preview';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
 import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domain/lighting';
 import { MONITOR_PATCH } from '../domain/lighting-patch';
@@ -46,22 +46,54 @@ function SpotLens({ address, levels }: { address: number; levels: readonly numbe
   );
 }
 
-function LightingSpot({ id, label = id, startAddress, values, showId = true }: {
-  id: string; label?: string; startAddress: number; values: Rgbw16; showId?: boolean
+function LightingSpot({ id, label, startAddress, values, status }: {
+  id: string; label: string; startAddress: number; values: Rgbw16; status: RigPreviewPosition['status'];
 }) {
   const { center, levels } = apeLabsSpotPreview(values);
   return (
     <div class="lighting-spot" data-spot={id} data-rgbw={values.join(',')} data-lit={levels.some(level => level > 0) ? 'true' : 'false'}
       style={{ '--spot-color': `rgb(${center.join(',')})` }}>
       <SpotLens address={startAddress} levels={levels} />
-      <span class={showId ? undefined : 'sr-only'}>
-        {showId && label}<span class={showId ? 'sr-only' : undefined}>
-          {showId && ', '}DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(levels[index]! * 100)} Prozent`).join(', ')}
+      <span class="lighting-fixture-name">
+        {label}<LayoutLabel status={status} />
+        <span class="sr-only">
+          {', '}DMX-Startadresse {startAddress}, {channels.map((channel, index) => `${channel.name} ${Math.round(levels[index]! * 100)} Prozent`).join(', ')}
         </span>
       </span>
       <span class="lighting-projection" aria-hidden="true" />
     </div>
   );
+}
+
+function LayoutLabel({ status }: { status: RigPreviewPosition['status'] }) {
+  if (status === 'shared') return null;
+  const labels = { draft: 'Nur im Entwurf', active: 'Nur im aktiven Patch', changed: 'Änderung im Entwurf' };
+  return <small class="lighting-draft-label">{' · '}{labels[status]}</small>;
+}
+
+type PreviewFixture = RigPreviewPosition['fixtures'][number];
+
+function LightingPositions({ positions, parentStatus, valuesFor }: {
+  positions: readonly RigPreviewPosition[]; parentStatus: RigPreviewPosition['status']; valuesFor: (fixture: PreviewFixture) => Rgbw16;
+}) {
+  if (!positions.length) return <p class="lighting-empty-position">Keine Lichtpositionen angelegt.</p>;
+  return <div class="lighting-spots">
+    {positions.map(position => (
+      <div key={position.positionId} class="lighting-position" role="group" aria-label={position.positionId}>
+        <strong class="lighting-position-name">{position.positionId}
+          <LayoutLabel status={position.status === parentStatus ? 'shared' : position.status} />
+        </strong>
+        {position.fixtures.length ? <div class="lighting-position-fixtures">
+          {position.fixtures.map(fixture => (
+            <LightingSpot key={`${fixture.status}-${fixture.fixtureKey}`}
+              id={fixture.status === 'draft' ? `draft-${fixture.fixtureKey}` : fixture.outputId}
+              label={fixture.label} startAddress={fixture.startAddress} values={valuesFor(fixture)}
+              status={fixture.status === position.status || fixture.status === parentStatus ? 'shared' : fixture.status} />
+          ))}
+        </div> : <small class="lighting-empty-position">Keine Fixtures zugeordnet</small>}
+      </div>
+    ))}
+  </div>;
 }
 
 function WaveformMeter({ lighting, time }: { lighting?: LightingSnapshot; time: number }) {
@@ -139,67 +171,45 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const { preview: output, rigRevision } = useOutputPreview(import.meta.env.DEV);
   const patch = output.patch ?? MONITOR_PATCH;
   const rig = useRigLayout(rigRevision);
-  const midtruss = midtrussPreview(rig);
-  const otherSpots = patch.filter(spot => !midtruss?.active.some(item => item.id === spot.id));
-  const customPositions = otherSpots.filter(fixture => fixture.sourceId);
+  const trusses = useMemo(() => rigPreview(rig, patch), [rig, patch]);
   const local = !live || output.source === 'local';
   const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
   const rendered = local && lighting ? lightingFrame(lighting, now) : undefined;
-  const valuesById = !local && output.source === 'sent' ? output.values
-    : new Map(rendered?.spots.map(spot => [spot.id, apeLabsPreviewValues(spot)]));
+  const localValues = new Map(rendered?.spots.map(spot => [spot.id, apeLabsPreviewValues(spot)]));
+  const sentPatch = useMemo(() => new Map(patch.map(spot => [spot.id, spot])), [patch]);
+
+  function valuesFor(fixture: PreviewFixture) {
+    if (local) return localValues.get(fixture.sourceId) ?? darkSpot;
+    if (output.source !== 'sent' || fixture.status === 'draft') return darkSpot;
+    const sent = sentPatch.get(fixture.outputId);
+    // The layout and the sender status can arrive at different times during an apply.
+    return sent?.startAddress === fixture.startAddress && (sent.sourceId ?? sent.id) === fixture.sourceId
+      ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
+  }
+
   return (
     <section class="deck-card lighting-panel" data-preview={live ? output.source : selection === 'replay' ? 'replay' : 'local'} aria-labelledby="lighting-heading">
-      <h2 id="lighting-heading" class="sr-only">Lichtvorschau</h2>
-      <section aria-labelledby="lighting-front-heading">
-        <div class="lighting-preview-heading">
-          <h3 id="lighting-front-heading" class="lighting-truss-heading">Front Truss</h3>
-          <span role="status">{label}</span>
-        </div>
-        <div class="lighting-rig">
-          {Object.entries({ L: 'Left', R: 'Right' }).map(([prefix, side]) => (
-            <div class="lighting-bank" key={prefix} role="group" aria-label={`${side} RGBW-Spots`}>
-              <h4>{side}</h4>
-              <div class="lighting-spots">
-                {otherSpots.filter(fixture => !fixture.sourceId && fixture.id.startsWith(prefix)).map(({ id, startAddress }) => (
-                  <LightingSpot key={id} id={id} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
-                ))}
+      <div class="lighting-preview-heading">
+        <h2 id="lighting-heading" class="sr-only">Lichtvorschau</h2>
+        <span role="status">{label}</span>
+      </div>
+      {trusses.map(truss => (
+        <section key={truss.id} class={truss.areas.length ? undefined : 'lighting-center-truss'} aria-labelledby={`lighting-truss-${truss.id}`}>
+          <h3 id={`lighting-truss-${truss.id}`} class="lighting-truss-heading">
+            {truss.name}<LayoutLabel status={truss.status} />
+          </h3>
+          {truss.areas.length > 0 && <div class="lighting-rig">
+            {truss.areas.map(area => (
+              <div class="lighting-bank" key={area.label} role="group" aria-label={area.label}>
+                <h4>{area.label}</h4>
+                <LightingPositions positions={area.fixtures} parentStatus={truss.status} valuesFor={valuesFor} />
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      {midtruss && <section class="lighting-center-truss" aria-labelledby="lighting-midtruss-heading">
-        <h3 id="lighting-midtruss-heading" class="lighting-truss-heading">{midtruss.name}
-          {!midtruss.active.length && midtruss.draft.length > 0 && <>{' '}<small class="lighting-draft-label">Nur im Entwurf</small></>}
-        </h3>
-        <div class="lighting-spots">
-          {midtruss.active.map(({ id, label, sourceId, startAddress }) => (
-            <LightingSpot key={id} id={id} label={label} startAddress={startAddress}
-              values={valuesById.get(local ? sourceId : id) ?? darkSpot} />
-          ))}
-          {midtruss.draft.map(({ id, label, sourceId, startAddress }) => (
-            <LightingSpot key={`draft-${id}`} id={`draft-${id}`} label={midtruss.active.length ? `${label} · Nur im Entwurf` : label} startAddress={startAddress}
-              values={(local ? valuesById.get(sourceId) : undefined) ?? darkSpot} />
-          ))}
-        </div>
-      </section>}
-      <section class="lighting-center-truss" aria-labelledby="lighting-backtruss-heading">
-        <h3 id="lighting-backtruss-heading" class="lighting-truss-heading">Backtruss</h3>
-        <div class="lighting-spots">
-          {otherSpots.filter(fixture => !fixture.sourceId && fixture.id.startsWith('B')).map(({ id, startAddress }) => (
-            <LightingSpot key={id} id={id} showId={false} startAddress={startAddress} values={valuesById.get(id) ?? darkSpot} />
-          ))}
-        </div>
-      </section>
-      {customPositions.length > 0 && <section aria-labelledby="lighting-custom-heading">
-        <h3 id="lighting-custom-heading" class="lighting-truss-heading">Weitere Positionen</h3>
-        <div class="lighting-spots">
-          {customPositions.map(({ id, sourceId, positionName, startAddress }) => (
-            <LightingSpot key={id} id={id} label={positionName} startAddress={startAddress}
-              values={valuesById.get(local ? sourceId ?? id : id) ?? darkSpot} />
-          ))}
-        </div>
-      </section>}
+            ))}
+          </div>}
+          {(truss.direct.length > 0 || !truss.areas.length) &&
+            <LightingPositions positions={truss.direct} parentStatus={truss.status} valuesFor={valuesFor} />}
+        </section>
+      ))}
       {selection === 'prodj-link' && <WaveformMeter lighting={lighting} time={now} />}
     </section>
   );

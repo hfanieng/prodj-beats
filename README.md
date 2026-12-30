@@ -278,8 +278,12 @@ DMX-Startadresse erscheint die RGB-Mischung oder Warmweiß. Sind alle Kanäle au
 bleibt die Mitte schwarz.
 Unter jeder Kennung L1–L4 oder R1–R4 zeigen ein schmaler 10°-Lichtkegel
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
-Diese acht Spots bilden die Front Truss. Darunter zeigt die Backtruss vier
-mittig angeordnete 10°-Spots an den DMX-Startadressen 65, 73, 81 und 89.
+Im Standard-Rig bilden diese acht Spots die Fronttruss. Die Backtruss hat vier
+mittig angeordnete Spots an den DMX-Startadressen 65, 73, 81 und 89.
+**Lighting** zeigt die gespeicherten Traversen, Lichtpositionen und platzierten
+Fixtures mit ihrem Katalognamen und ihrer DMX-Startadresse. Abweichungen werden
+als Entwurf oder als nur noch im aktiven Patch gekennzeichnet.
+Gesendete DMX-Werte erscheinen an den zugehörigen aktiven Fixtures.
 In der Automatik entscheidet Beat 1 jedes Takts anhand der über zwei Sekunden
 geglätteten Waveform-Energie. Ab fünf Prozentpunkten über dem Songmittel
 spielt nur die Front Truss, ab fünf Punkten darunter nur die Backtruss.
@@ -821,15 +825,15 @@ Direkt danach öffnet **Fixtures** (`/fixtures/`) die Katalogseite. Es folgt
 Im Katalog kannst du Fixtures mit Namen und Geräteprofil anlegen, bearbeiten
 und entfernen. Änderungen speichert der Dev-Server lokal und lädt sie beim
 nächsten Aufruf. Der Katalog übernimmt beim ersten Laden die vorhandenen
-Lichtpositionen aus dem Rig. Unter **Rigs** kannst du freie Fixtures aus dem
-Katalog platzieren. Entferne eine Platzierung aus dem gespeicherten und aktiven
+Fixtures aus dem Rig. Entferne eine Platzierung aus dem gespeicherten und aktiven
 Rig, bevor du das Fixture aus dem Katalog löschst. Der Papierkorb bietet bei
 einem platzierten Fixture an, seine Zuordnung direkt im gespeicherten Entwurf zu
 lösen. Die Übernahme für DMX erfolgt weiterhin ausdrücklich in **Rigs**.
 Die Fixture-Liste nutzt die gemeinsamen Komponenten `ListView` und `DataTable`
-mit den Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
+mit kompakten Zeilen wie in der Library auf breiten Desktop-Ansichten und den
+Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
 DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adresse
-optional und wird beim Platzieren in **Rigs** vorgeschlagen. Bei platzierten
+optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
 Die Spalte **Venue** ist ein Platzhalter. Im Dropdown **Rig-Position** wählst
@@ -838,7 +842,16 @@ löst eine bestehende Zuordnung aus dem Entwurf. Neue Platzierungen benötigen
 eine DMX-Startadresse. Für die Ausgabe übernimmst du den Entwurf in **Rigs**.
 Die Listenfilter suchen nach Name, Geräteprofil, DMX-Startadresse und
 Rig-Position. Über dieselben Spaltenköpfe sortierst du auf- oder absteigend.
-**Fixture hinzufügen** steht am Ende der Liste.
+In der Tabellenfußzeile stehen **Fixture hinzufügen** und die Markdown-Kopieraktion.
+Sie kopiert die sichtbaren Fixtures in der aktuellen Sortierung ohne Aktionsspalte.
+Auf breiten Desktop-Ansichten nutzt **Rigs** die volle Breite des Inhaltsbereichs.
+Die Fixture-Listen für Links und Rechts stehen dort nebeneinander, bei Tablet-Breite untereinander.
+Lege unter **Rigs** zuerst die Traversen und ihre Lichtpositionen an und speichere
+den Entwurf. Über **Zuordnungen in Fixtures** wechselst du zur Spalte
+**Rig-Position**, um Fixtures zu platzieren, umzuplatzieren oder zu lösen.
+Eigene Positionsnamen wie „Mitte“ können auf mehreren Traversen vorkommen.
+**Rigs** zeigt die gespeicherten Zuordnungen zur Kontrolle und übernimmt den
+Patch erst über **Für DMX übernehmen**.
 Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
 versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
@@ -1106,8 +1119,12 @@ The remaining arc stays dark grey. The centre behind the DMX
 start address shows the RGB mix or warm white and turns black when all
 are off. Below each spot label (L1–L4 or R1–R4), a narrow 10° cone and a pool
 of light on the floor show the ApeCoin's combined colour and brightness.
-These eight spots form the Front Truss. Below it, the Backtruss shows four
-centred 10° spots at DMX start addresses 65, 73, 81 and 89. In automatic mode,
+In the default rig these eight spots form the front truss. The back truss has
+four centred spots at DMX start addresses 65, 73, 81 and 89.
+**Lighting** shows the saved trusses, lighting positions and assigned fixtures
+with their catalog names and DMX start addresses. It labels draft changes and
+assignments that only exist in the active patch. Sent DMX values appear on
+their corresponding active fixtures. In automatic mode,
 beat 1 of each bar compares the two-second smoothed waveform energy with
 the track average. Five percentage points above it selects the Front Truss
 alone, five points below it selects the Backtruss alone. Between thresholds
@@ -1563,22 +1580,30 @@ The next tab, **Fixtures** (`/fixtures/`), opens the catalog page. **Rigs**
 (`/rigs/`) follows for the lighting rig.
 Add, edit and remove named fixtures with a device profile in the catalog.
 The dev server saves catalog changes locally and loads them on the next visit.
-The catalog starts with the existing fixtures from the rig. Place unused fixtures
-from the catalog in **Rigs**. Remove the placement from both the saved and active
+The catalog starts with the existing fixtures from the rig. Remove the placement from both the saved and active
 rig before deleting the fixture from the catalog.
-The trash button for a placed fixture offers to clear its assignment in the
+On wide desktop screens the fixture list uses the same compact row spacing as
+the Library. The trash button for a placed fixture offers to clear its assignment in the
 saved draft. Apply the draft in **Rigs** explicitly to update DMX output.
 Use the edit action to change the fixture's name and DMX start address in the
-same row. Unplaced fixtures can store an optional address that **Rigs** suggests
-when placing them. For placed fixtures, the address updates the saved rig draft.
+same row. Unplaced fixtures can store an optional address for later assignment.
+For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
 The **Venue** column is a placeholder. Use the **Rig-Position** dropdown to
 select a truss and lighting position. “–” means unassigned and clears an
 assignment in the draft. New placements need a DMX start address. Apply the
 draft in **Rigs** to use it for DMX output.
 The list filters by name, device profile, DMX start address and rig position.
-Select the corresponding column header to sort in either direction. Add
-fixtures from the bottom of the list.
+Select the corresponding column header to sort in either direction. The table
+footer offers add and Markdown copy actions. Copy exports visible fixtures
+in the current order without the actions column.
+On wide desktops, **Rigs** fills the content area and shows the left and right
+fixture lists side by side. At tablet widths the lists are stacked.
+Create the trusses and their lighting positions in **Rigs**, then save the
+draft. Use the **Rig-Position** column in **Fixtures** to create, change or clear
+assignments. Custom position names can be reused on different trusses.
+**Rigs** displays saved assignments for review and has the explicit
+action to apply the patch for DMX.
 
 The **Decks** and **Lighting** checkboxes in Connections assign sources
 independently. Replay appears under Demo in the Pro DJ Link card. You can also

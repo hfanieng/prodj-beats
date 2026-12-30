@@ -9,6 +9,7 @@ import ListView from '@hfanieng/ui/list-view';
 import LinkButton from '@hfanieng/ui/link-button';
 import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
+import '../styles/compact-table.css';
 
 const filters = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'], ['key', 'Tonart'],
@@ -37,7 +38,7 @@ const columns = [
         </ActionButton>
       </FilterBar>
     </div>
-    <DataTable slot="table" label="Library" scrollable>
+    <DataTable slot="table" label="Library" class="compact-table" scrollable>
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
         {columns.map(([key, label, sortable = true, fullLabel]) => (
@@ -84,6 +85,7 @@ const columns = [
 
 <script>
   import { paginationRange } from '@hfanieng/ui/pagination-state';
+  import { copyMarkdownTable } from '../components/copy-markdown-table';
   import { normalizeMusicalKey } from '../domain/djay-key';
   import type { CatalogPage, CatalogTrack } from '../infrastructure/library/catalog';
 
@@ -165,41 +167,13 @@ const columns = [
     cell.append(symbol, label);
   }
 
-  function markdownRow(values: string[]) {
-    const cells = values.map(value => value.trim().replace(/\s+/gu, ' ').replace(/[\\|*`_[\]<>&]/gu, '\\$&'));
-    return `| ${cells.join(' | ')} |`;
-  }
-
-  function copyOnLan(text: string) {
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.readOnly = true;
-    field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none';
-    const focused = document.activeElement;
-    document.body.append(field);
-    try {
-      field.focus({ preventScroll: true });
-      field.select();
-      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
-    } finally {
-      field.remove();
-      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-    }
-  }
-
   copyButton.addEventListener('click', async () => {
     const headers = Array.from(dataHeaders, header => header.textContent ?? '');
     const data = Array.from(rows.rows, row => Array.from(row.querySelectorAll<HTMLTableCellElement>('td[data-column]'),
       cell => cell.dataset.column === 'osc' ? cell.title : cell.textContent ?? ''));
     if (!data.length) return;
-    const text = [
-      markdownRow(headers),
-      markdownRow(headers.map(() => '---')),
-      ...data.map(markdownRow),
-    ].join('\n');
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      else copyOnLan(text);
+      await copyMarkdownTable(headers, data);
       copyStatus.textContent = `${data.length} ${data.length === 1 ? 'Track kopiert' : 'Tracks kopiert'}.`;
     } catch {
       copyStatus.textContent = 'Kopieren in die Zwischenablage war nicht möglich.';
@@ -413,10 +387,6 @@ const columns = [
       --data-table-actions-width: 10.5rem;
     }
     :global(#library-list table) { table-layout: fixed; }
-    :global(#library-list .data-table :is(th, td)) {
-      padding: 2px .5rem;
-      vertical-align: middle;
-    }
     :global(#library-list td) {
       overflow: hidden;
       text-overflow: ellipsis;
@@ -435,17 +405,8 @@ const columns = [
     :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
     :global(#library-list th[data-column="analysis"]) { width: 15%; }
     :global(#library-list th[data-column="osc"]) { width: 3.5rem; }
-    .table-sort { gap: .3rem; }
     .table-sort__indicator { flex-direction: column; }
     .table-sort__indicator :global(svg) { width: 12px; height: 12px; }
     :global(#library-list .library-actions) { gap: .3rem; }
-    :global(#library-list .library-actions .button) {
-      min-height: 1.75rem;
-      min-width: 1.75rem;
-      padding: .125rem .375rem;
-      font-size: .85rem;
-      line-height: 1.2;
-    }
-    :global(#library-list .library-actions .button--icon) { width: 1.75rem; }
   }
 </style>

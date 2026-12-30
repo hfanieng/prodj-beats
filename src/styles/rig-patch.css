@@ -19,8 +19,6 @@
 }
 
 .rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
-.rig-patch .rig-placement { position: static; align-items: end; }
-.rig-placement label { width: min(100%, 22rem); }
 .rigging-truss { padding: 0.75rem; }
 .rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
 .rigging-truss h2 { font-size: 1.15rem; }
@@ -28,14 +26,8 @@
 .rigging-area h3 { font-size: 1rem; }
 .rig-fixture-list { isolation: isolate; }
 .rig-fixture-list table { table-layout: fixed; }
-.rig-fixture-list thead .data-table__actions { width: 7.5rem; }
 .rig-fixture-list .data-table :is(td, th) { vertical-align: middle; overflow-wrap: anywhere; }
 .rig-fixture-list .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; }
-.rig-fixture-actions { display: flex; gap: 0.5rem; }
-.rig-fixture-actions .button { min-width: 44px; min-height: 44px; }
-.rig-fixture-editor { padding-block-start: 0.5rem; border: 1px solid var(--color-border); }
-.rig-fixture-list [data-rig-fixture-editor]:empty,
-.rig-fixture-list .list-view__pagination:has([data-rig-fixture-editor]:empty) { display: none; }
 .rigging-truss summary {
   min-height: 44px;
   padding: 0.45rem 0.25rem;
@@ -51,6 +43,9 @@
   gap: 0.5rem 0.75rem;
   padding: 0.25rem 0.5rem 0.75rem;
 }
+.rigging-truss-fields { display: flex; flex-wrap: wrap; }
+.rigging-truss-fields > label { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
+.rigging-truss-status { align-self: center; color: var(--color-text-subtle); }
 
 .rig-patch :is(button:not(.button), input, select) {
   min-height: 44px;
@@ -70,3 +65,18 @@
 .rig-patch [aria-invalid='true'] { border-color: var(--color-danger); }
 .rig-patch-error { display: block; color: var(--color-danger); font-size: 0.875rem; }
 .rig-patch summary .rig-patch-error { display: inline; }
+
+@media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
+  .rig-patch { max-width: none; margin: 0; }
+  .rig-patch-toolbar, .rigging-truss { padding: .375rem .5rem; }
+  .rigging-truss h2 { margin-block-end: .125rem; }
+  .rigging-truss h3 { margin-block-end: .25rem; }
+  .rigging-truss summary { min-height: 2rem; padding-block: .125rem; }
+  .rigging-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .rigging-area { margin: .25rem 0; padding-inline-start: .5rem; }
+  .rigging-fields { padding: .25rem .5rem .5rem; }
+  .rig-patch :is(.rig-patch-toolbar, .rigging-fields) :is(button:not(.button), input, select, .searchable-select__trigger, a.button) {
+    min-height: 2rem;
+    padding-block: .125rem;
+  }
+}

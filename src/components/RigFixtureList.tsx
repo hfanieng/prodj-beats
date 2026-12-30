@@ -7,11 +7,9 @@ interface Props {
   empty: boolean;
   emptyMessage: string;
   children: ComponentChildren;
-  editor: ComponentChildren;
-  onRender: () => void;
 }
 
-export default function RigFixtureList({ label, empty, emptyMessage, children, editor, onRender }: Props) {
+export default function RigFixtureList({ label, empty, emptyMessage, children }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<HTMLElement>();
 
@@ -33,11 +31,9 @@ export default function RigFixtureList({ label, empty, emptyMessage, children, e
     const emptyState = list.querySelector<HTMLElement>('[data-list-empty]')!;
     emptyState.hidden = !empty;
     emptyState.querySelector('strong')!.textContent = emptyMessage;
-    onRender();
-  }, [list, label, empty, emptyMessage, children, editor, onRender]);
+  }, [list, label, empty, emptyMessage]);
 
   return <div ref={host} class="rig-fixture-list">
     {list && createPortal(children, list.querySelector('tbody')!)}
-    {list && createPortal(editor, list.querySelector('[data-rig-fixture-editor]')!)}
   </div>;
 }

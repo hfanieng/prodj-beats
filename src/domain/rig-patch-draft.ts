@@ -45,8 +45,11 @@ const patchSchema = z.object({
   fixtures: z.array(fixtureFields.extend({ trussId })).max(maxRigFixtures)
 }).refine(({ trusses, fixtures }) => {
   const errors = validateRigDraft(trusses, fixtures);
-  const positions = [...RIG_POSITIONS, ...trusses.flatMap(truss => truss.positions?.map(position => position.id) ?? [])];
-  return new Set(positions.map(id => id.toLowerCase())).size === positions.length
+  const uniquePositions = trusses.every(truss => {
+    const positions = rigPositionIds(truss).map(id => id.toLowerCase());
+    return new Set(positions).size === positions.length;
+  });
+  return uniquePositions
     && new Set(trusses.map(truss => truss.id)).size === trusses.length
     && errors.trusses.every(error => !error) && errors.fixtures.every(error => !Object.keys(error).length);
 });
