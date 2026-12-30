@@ -233,6 +233,8 @@ npm run --silent osc:compare -- --matches --json
 This private report covers each observation, including cache restores and tracks
 without playback. Repeated observations can share one library ID. It needs only
 the two databases. The same assessment runs in the playback comparison.
+When rechecking a stored metadata supplement, the full title is compared
+without regard to ASCII capitalization. Nearby versions can still veto a match.
 Neither mode updates history, authorizes lighting or proves audio identity.
 
 The Library Lighting detail API (`/api/library?detail=lighting&track=<id>`)

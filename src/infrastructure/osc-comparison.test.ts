@@ -250,6 +250,8 @@ test('recorder evidence is rechecked for both reports without exposing library f
     ]);
     assert.ok(!JSON.stringify(match).includes('private'));
     assert.equal((await compareHistory(dir))[0].grade, 'supplemented');
+    db.exec("UPDATE v_library_tracks SET title='Private Title' WHERE id=1");
+    assert.equal(inspectMatches(dir)[0].grade, 'supplemented');
     db.exec("INSERT INTO v_library_tracks VALUES (2,'another','private title','other',12000,12000,'Dm')");
     assert.equal(inspectMatches(dir)[0].grade, 'ambiguous');
     assert.equal(readOscLibraryLinks(dir).size, 0);

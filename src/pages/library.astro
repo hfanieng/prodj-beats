@@ -7,6 +7,7 @@ import FormField from '@hfanieng/ui/form-field';
 import Icon from '@hfanieng/ui/icon';
 import ListView from '@hfanieng/ui/list-view';
 import LinkButton from '@hfanieng/ui/link-button';
+import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
 
 const filters = [
@@ -52,6 +53,12 @@ const columns = [
         ))}
       </tr></thead>
       <tbody data-library-rows></tbody>
+      <TableFooter columns={columns.length + 1}>
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-copy disabled
+          aria-label="Angezeigte Library-Seite als Markdown kopieren" title="Angezeigte Library-Seite als Markdown kopieren">
+          <Icon name="copy-markdown" size={16} />
+        </ActionButton>
+      </TableFooter>
     </DataTable>
     <div slot="pagination" class="library-pagination">
       <nav aria-label="Library-Ergebnisseiten">
@@ -62,6 +69,7 @@ const columns = [
           aria-label="Nächste Seite" title="Nächste Seite"><Icon name="chevron-right" size={16} /></ActionButton>
       </nav>
       <span data-library-status role="status">Library wird geladen …</span>
+      <span class="library-copy-status" data-library-copy-status role="status"></span>
       <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
     </div>
   </ListView>
@@ -84,6 +92,9 @@ const columns = [
   const empty = list.querySelector<HTMLElement>('[data-list-empty]')!;
   const status = list.querySelector<HTMLElement>('[data-library-status]')!;
   const lyricsStatus = list.querySelector<HTMLElement>('[data-library-lyrics-status]')!;
+  const copyButton = list.querySelector<HTMLButtonElement>('[data-library-copy]')!;
+  const copyStatus = list.querySelector<HTMLElement>('[data-library-copy-status]')!;
+  const dataHeaders = list.querySelectorAll<HTMLTableCellElement>('thead th[data-column]');
   const pageNumber = list.querySelector<HTMLElement>('[data-library-page]')!;
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
@@ -152,6 +163,47 @@ const columns = [
     cell.title = label.textContent;
     cell.append(symbol, label);
   }
+
+  function markdownRow(values: string[]) {
+    const cells = values.map(value => value.trim().replace(/\s+/gu, ' ').replace(/[\\|*`_[\]<>&]/gu, '\\$&'));
+    return `| ${cells.join(' | ')} |`;
+  }
+
+  function copyOnLan(text: string) {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none';
+    const focused = document.activeElement;
+    document.body.append(field);
+    try {
+      field.focus({ preventScroll: true });
+      field.select();
+      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+    } finally {
+      field.remove();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    }
+  }
+
+  copyButton.addEventListener('click', async () => {
+    const headers = Array.from(dataHeaders, header => header.textContent ?? '');
+    const data = Array.from(rows.rows, row => Array.from(row.querySelectorAll<HTMLTableCellElement>('td[data-column]'),
+      cell => cell.dataset.column === 'osc' ? cell.title : cell.textContent ?? ''));
+    if (!data.length) return;
+    const text = [
+      markdownRow(headers),
+      markdownRow(headers.map(() => '---')),
+      ...data.map(markdownRow),
+    ].join('\n');
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else copyOnLan(text);
+      copyStatus.textContent = `${data.length} ${data.length === 1 ? 'Track kopiert' : 'Tracks kopiert'}.`;
+    } catch {
+      copyStatus.textContent = 'Kopieren in die Zwischenablage war nicht möglich.';
+    }
+  });
 
   function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
     const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
@@ -246,6 +298,8 @@ const columns = [
     const request = pending = new AbortController();
     list.setAttribute('aria-busy', 'true');
     previous.disabled = next.disabled = true;
+    copyButton.disabled = true;
+    copyStatus.textContent = '';
     status.textContent = 'Library wird geladen …';
     renderSort();
     try {
@@ -254,6 +308,7 @@ const columns = [
       const { tracks, page, pageSize, filtered, total } = await response.json() as CatalogPage;
       if (request.signal.aborted) return;
       rows.replaceChildren(...tracks.map(renderTrack));
+      copyButton.disabled = tracks.length === 0;
       empty.hidden = tracks.length !== 0;
       if (page > 1) search.set('page', String(page));
       else search.delete('page');
@@ -326,8 +381,8 @@ const columns = [
     min-width: 2ch;
     text-align: center;
   }
-  .library-lyrics-status { flex-basis: 100%; }
-  .library-lyrics-status:empty { display: none; }
+  .library-lyrics-status, .library-copy-status { flex-basis: 100%; }
+  .library-lyrics-status:empty, .library-copy-status:empty { display: none; }
   th { white-space: nowrap; }
   :global(#library-list td) { min-width: 5ch; }
   :global(.library-actions) { display: flex; gap: .5rem; }

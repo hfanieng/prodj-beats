@@ -36,7 +36,8 @@ function snapshot(directory: string, observationIds?: readonly number[]) {
 }
 
 function options(db: DatabaseSync, s: Track) {
-  return s.title ? libraryOptions(db, s.title, s.artist) : [];
+  // A reimport can change title capitalization. Recheck all variants for stored supplements.
+  return s.title ? libraryOptions(db, s.title, s.artist, s.supplement_library_id == null ? 'BINARY' : 'NOCASE') : [];
 }
 
 function assess(s: Track, rows: ReturnType<typeof options>) {
