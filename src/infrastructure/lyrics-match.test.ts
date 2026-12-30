@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { DjayOscEventSource } from './djay-osc-source';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
-import { handleLyricsMatch, resolveLocalLyrics } from './lyrics-match';
+import { handleLyricsMatch, matchPlaybackCachedLyrics, resolveLocalLyrics } from './lyrics-match';
 import { cacheLyrics, matchCachedLyrics, migrateLyricsCache } from './lyrics-sqlite';
 
 function loadTrack(source: DjayOscEventSource, title: string, ms: number, artist: string | null = 'Test Duo') {
@@ -120,6 +120,25 @@ test('a SQLite hit resolves without reading LRC or MP3', async t => {
     track => matchCachedLyrics(path, track));
   assert.deepEqual(result, { status: 'matched', source: 'sqlite', format: 'sylt', libraryArtist: 'Test Duo', lines });
   assert.equal(matchCachedLyrics(path, { ...identity, duration: 181_001 }).status, 'not-found');
+});
+
+test('live lyrics reuse a linked Library release when OSC duration and cached tags differ', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'prodj-live-linked-lyrics-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'lyrics.sqlite');
+  const lines = [{ timeMs: 1200, text: 'Erste Testzeile' }];
+  cacheLyrics(path, { title: 'Probe', artist: 'Test Duo', album: 'Album – 2024', durationMs: 178500 }, 'lrc', lines);
+  const source = new DjayOscEventSource(null);
+  loadTrack(source, 'Probe', 1000, null);
+  const trackFor = () => source.trackFor(1, 1);
+  const readDirectory = async () => ({ status: 'missing' } as const);
+  const linked = { title: 'Probe', artist: 'Test Duo', album: 'Album - 2024', duration: 179000 };
+  const read = (findLinked?: () => typeof linked | undefined) => resolveLocalLyrics(trackFor, readDirectory,
+    () => 'Test Duo', undefined, track => matchPlaybackCachedLyrics(path, track, findLinked));
+  assert.deepEqual(await read(), { status: 'missing', libraryArtist: 'Test Duo' });
+  assert.deepEqual(await read(() => linked),
+    { status: 'matched', source: 'sqlite', format: 'lrc', libraryArtist: 'Test Duo', lines });
+  assert.deepEqual(await read(() => ({ ...linked, album: 'Other release' })), { status: 'missing', libraryArtist: 'Test Duo' });
 });
 
 test('migrates existing SYLT and LRCLIB references and reads LRC from the same cache', async t => {

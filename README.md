@@ -684,6 +684,9 @@ ID3v2.3 und ID3v2.4 mit Millisekunden-Zeitmarken. Die Anzeige nennt dann
 ablegen und eine passende LRC-Datei vorübergehend außerhalb des Ordners halten.
 Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
 OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
+Bei einem eindeutigen Library-Treffer mit LRCLIB-Verknüpfung verwenden
+`/lyrics/` und `/artwork/` auch lokal gespeicherte Zeilen, die zur
+Library-Fassung statt zu den direkt gemeldeten OSC-Metadaten passen.
 
 Der Tab **Artwork** direkt nach **Lyrics** öffnet die Seite `/artwork/`.
 Sie zeigt das Cover des aktiven djay-Pro-OSC-Tracks auf rund 80 % der
@@ -1487,6 +1490,9 @@ the source. To test a tagged copy, place it in the lyrics folder and temporarily
 keep any matching LRC file outside that folder.
 For a unique match, `/lyrics/` shows the line at the reported OSC playback
 position. Empty timed lines clear the display.
+When the playing track uniquely matches a Library entry with a saved LRCLIB
+link, `/lyrics/` and `/artwork/` can also use local lyrics matched against
+that Library entry's metadata.
 
 The **Artwork** tab directly after **Lyrics** opens `/artwork/`.
 It shows the active djay Pro OSC track’s cover in roughly 80% of the

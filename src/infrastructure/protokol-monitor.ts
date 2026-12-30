@@ -33,10 +33,9 @@ import { WebSocketEventSource } from './event-sources';
 import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
-import { handleLyricsMatch } from './lyrics-match';
+import { handleLyricsMatch, matchPlaybackCachedLyrics } from './lyrics-match';
 import { readOscTrackQuery } from './osc-track-query';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
-import { matchCachedLyrics } from './lyrics-sqlite';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -86,7 +85,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             if (track.title && track.artist && track.duration) {
               return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
             }
-          }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
+          }), track => matchPlaybackCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track, library?.findLinkedLyricsTrack));
       });
       server.middlewares.use('/api/artwork/track', (request, response) => {
         response.setHeader('Cache-Control', 'no-store');

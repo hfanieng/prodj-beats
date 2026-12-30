@@ -2,13 +2,21 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { matchLrc, type LrcMatchStatus, type TrackIdentity } from '../domain/lrc-match';
 import type { DjayOscEventSource } from './djay-osc-source';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
-import type { matchCachedLyrics } from './lyrics-sqlite';
+import { matchCachedLyrics } from './lyrics-sqlite';
 import { readOscTrackQuery } from './osc-track-query';
 
 type OscTrack = ReturnType<DjayOscEventSource['trackFor']>;
 type FindLibraryArtist = (title: string, durationMs: number) => string | undefined;
 type ReadEmbeddedLyrics = (track: TrackIdentity) => ReturnType<typeof matchLocalSylt>;
 type ReadCachedLyrics = (track: TrackIdentity) => ReturnType<typeof matchCachedLyrics>;
+
+export function matchPlaybackCachedLyrics(path: string, track: TrackIdentity,
+  findLinkedTrack?: (track: TrackIdentity) => TrackIdentity | undefined) {
+  const cached = matchCachedLyrics(path, track);
+  if (cached.status !== 'not-found' || !findLinkedTrack) return cached;
+  const linked = findLinkedTrack(track);
+  return linked ? matchCachedLyrics(path, linked, true) : cached;
+}
 
 function lyricsIdentity(track: OscTrack, findArtist?: FindLibraryArtist) {
   const title = track?.title?.trim();
