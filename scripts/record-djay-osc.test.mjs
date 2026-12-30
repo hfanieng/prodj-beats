@@ -348,7 +348,8 @@ test('restores a stopped deck after recorder restart without putting track text 
     const rows = history.prepare('SELECT * FROM tracks ORDER BY id').all();
     assert.equal(rows.length, 2);
     assert.deepEqual(rows.map(t => t.origin), ['osc', 'cache']);
-    assert.ok(rows.every(t => t.title === 'Saved title' && t.album === 'Saved album' && t.duration_ms === 200000));
+    assert.deepEqual(rows.map(t => t.title), ['Saved title', 'Saved title’s reprise']);
+    assert.ok(rows.every(t => t.album === 'Saved album' && t.duration_ms === 200000));
     assert.equal(rows[1].loaded_ms, null);
     assert.equal(rows[0].end_byte, rows[1].first_byte);
     assert.equal(rows[1].end_byte, Buffer.byteLength(rawLog));

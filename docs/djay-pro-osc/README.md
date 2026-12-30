@@ -47,6 +47,9 @@ Die ersten Werte sind `0` C-Dur, `1` a-Moll, `2` Des-Dur, `3` b-Moll, `4` D-Dur.
 
 ## Auswertung in ProDJ Beats
 
+- **Trackdaten:** Der OSC-Empfänger dekodiert Unicode-Escapes wie `\u2019` in
+  Titel, Interpret und Album. Live-Ansichten, Bibliotheksabgleich und neue
+  Einträge der Wiedergabehistorie erhalten dieselben dekodierten Werte.
 - **Timing:** `playback/beat` entspricht `beatWithinBar`. Die Eins markiert den
   Taktbeginn. `trackBeat` steht im Projektvertrag für die absolute Beatnummer im
   Track und bleibt für diese Quelle offen.
