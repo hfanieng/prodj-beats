@@ -45,6 +45,7 @@ interface Deck {
 }
 
 const cueWindowMs = 40;
+const positionIntervalMs = 100;
 const signalTimeoutMs = 1500;
 const beatTimeoutMs = 2000;
 const readyToTransfer = (mix: DjayMix, leader: number) =>
@@ -227,6 +228,11 @@ export class DjayOscEventSource implements EventSource {
     return last !== undefined && now - last < signalTimeoutMs;
   }
 
+  trackFor(player: number, trackId: number) {
+    const event = this.retained.get(`track:${player}`);
+    if (this.status === 'live' && event?.type === 'track' && event.payload.source?.id === trackId) return event.payload;
+  }
+
   lightingInput(now: number): DjayLightingInput {
     const players = [1, 2, 3, 4];
     const decks = players.map(player => {
@@ -272,7 +278,8 @@ export class DjayOscEventSource implements EventSource {
           this.position(player, deck, now, deck.positionSeconds);
         }
       }
-      if (!deck.last || now - deck.last.ms < signalTimeoutMs) continue;
+      // Transport still arrives at the start cue even when bar and beat are zero.
+      if (deck.lastTransportMs === undefined || this.hasTransport(player, now)) continue;
       this.clearTrack(player, deck, now);
       this.decks.delete(player);
     }
@@ -358,7 +365,8 @@ export class DjayOscEventSource implements EventSource {
     const before = deck.last;
     const oldPosition = deck.positionSeconds;
     if (seconds !== null && seconds >= 0) deck.positionSeconds = seconds;
-    const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
+    const backwardSeek = seconds !== null && seconds >= 0 && oldPosition !== undefined && seconds < oldPosition - 0.02;
+    const seek = backwardSeek || !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
       sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
     const oldPlaying = deck.playing;
     const previousSection = deck.section;
@@ -379,6 +387,7 @@ export class DjayOscEventSource implements EventSource {
 
     if (seek) {
       deck.section = deck.next = undefined;
+      if (!sample) deck.last = undefined;
     }
     if (seek || deck.playing === false) {
       if (seek || oldPlaying === true) this.lineFaders.delete(player);
@@ -446,14 +455,18 @@ export class DjayOscEventSource implements EventSource {
       }
     }
     if (sample) deck.last = sample;
+    const boundary = sample && before && !seek && (sample.bar !== before.bar || sample.beat !== before.beat);
+    // Forward position samples between beats for views that need finer timing.
+    const positionAdvanced = seconds !== null && seconds >= 0 && seconds !== oldPosition
+      && (!boundary || deck.playing !== true)
+      && (deck.playing === false || ms - (this.retained.get(`position:${player}`)?.ms ?? -Infinity) >= positionIntervalMs);
     if (newTrack || deck.spectrum !== previousSpectrum || seek || oldPlaying !== deck.playing || oldTempo !== deck.tempo || oldKey !== deck.key ||
-        (!sample && deck.positionSeconds !== undefined && Math.floor(deck.positionSeconds) !== Math.floor(oldPosition ?? -1))) {
+        positionAdvanced || (!sample && deck.positionSeconds !== undefined && Math.floor(deck.positionSeconds) !== Math.floor(oldPosition ?? -1))) {
       this.position(player, deck, ms, deck.positionSeconds);
     }
     if (seek) {
       this.publish({ type: 'beat', version: 2, ms, payload: { player, beatWithinBar: null, trackBeat: null } });
     }
-    const boundary = sample && before && !seek && (sample.bar !== before.bar || sample.beat !== before.beat);
     const consecutive = boundary && sample.bar * 4 + sample.beat === before.bar * 4 + before.beat + 1;
     const previousBeatPeakDb = consecutive ? deck.peak : undefined;
     if (boundary) deck.peak = undefined;

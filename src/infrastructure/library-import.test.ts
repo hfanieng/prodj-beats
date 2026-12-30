@@ -13,6 +13,7 @@ import { syncLibrary } from './library/sync';
 import { importMedia } from './library/media';
 import { importAnalysis } from './library/analysis';
 import { importLibrary } from './library/import';
+import { importPlaylists } from './library/playlists';
 import { normalizeMusicalKey } from '../domain/djay-key';
 
 function fixture(t: { after(fn: () => void): void }) {
@@ -66,7 +67,7 @@ test('first import reads committed WAL data, retains incomplete tracks, and leav
     assert.equal(db.prepare('SELECT sum(waveform_count) n FROM v_track_analysis').get()?.n, 0);
     assert.equal(db.prepare('SELECT status FROM import_runs').get()?.status, 'complete');
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
-    for (const table of ['artwork','beatgrids','song_structures','phrases','cue_points','source_files','playlists','tags','histories']) {
+    for (const table of ['artwork','beatgrids','song_structures','phrases','cue_points','source_files','playlists','tags','histories','track_lyrics_links']) {
       assert.equal(db.prepare('SELECT count(*) n FROM ' + table).get()?.n, 0);
     }
   } finally { db.close(); }
@@ -278,6 +279,69 @@ async function syncFixture(t: Parameters<typeof fixture>[0]) {
   return { ...ctx, sync: () => syncLibrary(target, source, root) };
 }
 
+function addPlaylists(db: DatabaseSync) {
+  db.exec(`CREATE TABLE djmdPlaylist(ID,ParentID,Name,Seq,Attribute,SmartList,rb_local_deleted);
+    INSERT INTO djmdPlaylist VALUES('a','root','Folder',1,1,NULL,0),('b','a','Set',2,0,NULL,0),
+      ('c','root','Smart',3,4,'<RULE/>',0),('z','root','Deleted',4,0,NULL,1);
+    CREATE TABLE djmdSongPlaylist(PlaylistID,ContentID,TrackNo,rb_local_deleted);
+    INSERT INTO djmdSongPlaylist VALUES('b','5',1,0),('b','6',2,0),('b','5',3,0),
+      ('b','7',4,0),('b','6',5,1),('z','5',1,0)`);
+}
+
+test('first import keeps playlist hierarchy, source order and duplicate tracks', t => {
+  const { db, root, source, target } = fixture(t);
+  addPlaylists(db);
+  importLibrary(source, root);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare(`SELECT parent.name FROM playlists child JOIN playlists parent ON parent.id=child.parent_id
+      WHERE child.source_playlist_id='b'`).get()?.name, 'Folder');
+    assert.equal(local.prepare("SELECT smart_list FROM playlists WHERE source_playlist_id='c'").get()?.smart_list, '<RULE/>');
+    assert.deepEqual(local.prepare(`SELECT t.source_track_id FROM playlist_tracks e JOIN tracks t ON t.id=e.track_id
+      ORDER BY e.position`).all().map(row => row.source_track_id), ['5','6','5']);
+    assert.equal(local.prepare('SELECT count(*) n FROM playlists').get()?.n, 3);
+  } finally { local.close(); }
+});
+
+test('backfill and incremental sync update playlists independently of tracks', async t => {
+  const { db, source, target, sync } = await syncFixture(t);
+  addPlaylists(db);
+  assert.deepEqual(importPlaylists(target, source), { changed: true, playlists: 3, entries: 3 });
+  assert.deepEqual(importPlaylists(target, source), { changed: false, playlists: 3, entries: 3 });
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    const playlist = local.prepare("SELECT id,parent_id,name FROM playlists WHERE source_playlist_id='b'");
+    const id = playlist.get()?.id;
+    db.exec(`UPDATE djmdPlaylist SET rb_local_deleted=1 WHERE ID='a';
+      UPDATE djmdPlaylist SET Name='Set neu',ParentID='root' WHERE ID='b';
+      UPDATE djmdSongPlaylist SET rb_local_deleted=1 WHERE PlaylistID='b' AND TrackNo=2`);
+    const updated = await sync();
+    assert.equal(updated.changed, true);
+    assert.equal(updated.updated, 0);
+    assert.deepEqual({ ...playlist.get() }, { id, parent_id: null, name: 'Set neu' });
+    assert.equal(local.prepare('SELECT count(*) n FROM playlist_tracks').get()?.n, 2);
+    assert.equal((await sync()).changed, false);
+  } finally { local.close(); }
+});
+
+test('sync adds the lyrics link table to older imports and retains one link per track', async t => {
+  const { db, target, sync } = await syncFixture(t);
+  const local = new DatabaseSync(target);
+  try {
+    local.exec('PRAGMA foreign_keys=ON; DROP TABLE track_lyrics_links');
+    assert.equal((await sync()).changed, true);
+    const track = local.prepare("SELECT id FROM tracks WHERE source_track_id='5'").get()!;
+    const link = local.prepare('INSERT INTO track_lyrics_links(track_id,lrclib_id) VALUES(?,?)');
+    link.run(track.id, 123);
+    assert.throws(() => link.run(track.id, 456), /UNIQUE/);
+    assert.throws(() => link.run(-1, 456), /FOREIGN KEY/);
+    db.exec("UPDATE djmdContent SET Title='Updated title' WHERE ID='5'");
+    assert.equal((await sync()).changed, true);
+    assert.equal(local.prepare('SELECT lrclib_id FROM track_lyrics_links WHERE track_id=?').get(track.id)?.lrclib_id, 123);
+    assert.equal((await sync()).changed, false);
+  } finally { local.close(); }
+});
+
 test('sync is byte-stable, tracks metadata changes and preserves unrelated asset references', async t => {
   const { root, db, target, sync } = await syncFixture(t);
   const original = readFileSync(target);
@@ -418,6 +482,15 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   t.after(() => playback.close());
   const identity = { title: String(track.title), artist: String(track.artist), durationMs: Number(track.duration_ms),
     phrases: [{ startBeat: 1, beats: 2, kind: 'verse-1b' }] };
+  assert.ok([...playback.lyricsTracks()].some(entry => entry.title === identity.title &&
+    entry.artist === identity.artist && entry.album === 'Album' && entry.duration === identity.durationMs));
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs + 1000), identity.artist);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs + 1001), undefined);
+  assert.equal(playback.findLyricsArtist(`${identity.title} (Live)`, identity.durationMs), undefined);
+  const lyricsAudio = join(root, 'lyrics-test.mp3');
+  library.prepare('UPDATE audio_properties SET file_path=? WHERE track_id=?').run(lyricsAudio, track.id);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs + 1000, 'Album'), lyricsAudio);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Other'), undefined);
   const assets = playback.resolve(identity);
   assert.equal(assets?.cachedBank, undefined); // Duplicate cache fingerprint, unique active library track.
   assert.equal(assets?.library.album, 'Album');
@@ -468,12 +541,14 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
       FROM track_artists WHERE role='artist';
     INSERT INTO song_structures SELECT (SELECT id FROM tracks WHERE master_song_id='26'),
       mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Album'), undefined);
   assert.equal(playback.resolve(identity), null);
   assert.equal(playback.resolveOsc(osc), undefined);
   assert.deepEqual(playback.identifyOsc(missing), { grade: 'ambiguous', spectrum: undefined });
   library.exec(`DELETE FROM song_structures WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
-    DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
-    UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'`);
+    DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26')`);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs), undefined);
+  library.exec("UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'");
   db.exec("UPDATE djmdContent SET Title='Changed' WHERE ID='5'");
   await sync();
   assert.equal(bank(), undefined);

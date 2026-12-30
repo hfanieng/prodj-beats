@@ -1,0 +1,354 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ActionButton from '@hfanieng/ui/action-button';
+import DataTable from '@hfanieng/ui/data-table';
+import FilterBar from '@hfanieng/ui/filter-bar';
+import FormField from '@hfanieng/ui/form-field';
+import Icon from '@hfanieng/ui/icon';
+import ListView from '@hfanieng/ui/list-view';
+import LinkButton from '@hfanieng/ui/link-button';
+import '@hfanieng/ui/controls.css';
+
+const filters = [
+  ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'], ['key', 'Tonart'],
+];
+const columns = [
+  ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
+  ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
+  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['', 'Analyse'], ['lrclibId', 'LRCLIB-ID'],
+];
+---
+
+<BaseLayout view="library" title="ProDJ Beats | Library"
+  description="Track-Metadaten und verfügbare Analysedaten aus dem lokalen Library-Import.">
+  <h1 class="sr-only">Library</h1>
+  <ListView id="library-list" title="Library" showHeader={false} emptyMessage="Keine passenden Tracks vorhanden.">
+    <div slot="filters" data-library-filters>
+      <FilterBar iconActions fieldColumns={4} actionLabel="Library filtern">
+        {filters.map(([name, label]) => (
+          <FormField label={`${label} filtern`} hideLabel>
+            <input class="text-field" type="search" name={name} maxlength="120" placeholder={`${label} filtern`} />
+          </FormField>
+        ))}
+        <ActionButton slot="actions" type="reset" iconOnly variant="secondary" aria-label="Filter zurücksetzen" title="Filter zurücksetzen">
+          <Icon name="reset" />
+        </ActionButton>
+      </FilterBar>
+    </div>
+    <DataTable slot="table" label="Library" scrollable>
+      <thead><tr>
+        <th scope="col" class="data-table__actions">Aktionen</th>
+        {columns.map(([key, label]) => (
+          <th scope="col" data-column={key || 'analysis'} aria-sort={key === 'title' ? 'ascending' : undefined}>
+            {key ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
+              {label}
+              <span class="table-sort__indicator" aria-hidden="true">
+                <span class="sort-up"><Icon name="chevron-up" size={16} /></span>
+                <span class="sort-down"><Icon name="chevron-down" size={16} /></span>
+              </span>
+            </button> : label}
+          </th>
+        ))}
+      </tr></thead>
+      <tbody data-library-rows></tbody>
+    </DataTable>
+    <div slot="pagination" class="library-pagination">
+      <nav aria-label="Library-Ergebnisseiten">
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-previous disabled
+          aria-label="Vorherige Seite" title="Vorherige Seite"><Icon name="chevron-left" size={16} /></ActionButton>
+        <span data-library-page aria-current="page">1</span>
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-next disabled
+          aria-label="Nächste Seite" title="Nächste Seite"><Icon name="chevron-right" size={16} /></ActionButton>
+      </nav>
+      <span data-library-status role="status">Library wird geladen …</span>
+      <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
+    </div>
+  </ListView>
+  <template id="library-view-action">
+    <LinkButton href="/library/" size="compact"><Icon name="view" size={16} /><span></span></LinkButton>
+  </template>
+  <template id="library-lyrics-refresh">
+    <ActionButton type="button" variant="secondary" size="compact" iconOnly><Icon name="reset" size={16} /></ActionButton>
+  </template>
+</BaseLayout>
+
+<script>
+  import { paginationRange } from '@hfanieng/ui/pagination-state';
+  import { normalizeMusicalKey } from '../domain/djay-key';
+  import type { CatalogPage, CatalogTrack } from '../infrastructure/library/catalog';
+
+  const list = document.querySelector<HTMLElement>('#library-list')!;
+  const form = list.querySelector<HTMLFormElement>('[data-library-filters] form')!;
+  const rows = list.querySelector<HTMLTableSectionElement>('[data-library-rows]')!;
+  const empty = list.querySelector<HTMLElement>('[data-list-empty]')!;
+  const status = list.querySelector<HTMLElement>('[data-library-status]')!;
+  const lyricsStatus = list.querySelector<HTMLElement>('[data-library-lyrics-status]')!;
+  const pageNumber = list.querySelector<HTMLElement>('[data-library-page]')!;
+  const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
+  const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
+  const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
+  const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
+  const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
+  const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+  let search = new URLSearchParams();
+  let pending: AbortController | undefined;
+  const refreshing = new Set<number>();
+
+  function renderTrack(track: CatalogTrack) {
+    const row = document.createElement('tr');
+    row.dataset.trackId = String(track.id);
+    const seconds = track.durationMs === null ? null : Math.floor(track.durationMs / 1000);
+    const duration = seconds === null ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const analysis = [
+      track.hasBeatgrid && 'Beatgrid',
+      track.hasPhrases && 'Phrasen',
+      track.hasWaveform && 'Waveform',
+    ].filter(Boolean).join(' · ');
+    const columns = Object.entries({
+      title: track.title, artist: track.artist, album: track.album, trackNumber: track.trackNumber, genre: track.genre,
+      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis, lrclibId: track.lrclibId,
+    });
+    const actions = row.insertCell();
+    actions.className = 'data-table__actions';
+    const links = document.createElement('div');
+    links.className = 'library-actions';
+    if (track.hasLyrics) links.append(viewAction(track, 'lyrics', 'Lyrics'));
+    else if (track.lrclibId) links.append(refreshAction(track));
+    if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
+    if (links.childElementCount) actions.append(links);
+    else actions.textContent = '–';
+    for (const [column, value] of columns) {
+      const cell = row.insertCell();
+      cell.dataset.column = column;
+      cell.textContent = String(value || '–');
+      if (value && ['title', 'artist', 'album', 'genre', 'analysis'].includes(column)) cell.title = String(value);
+      if (column === 'key' && track.key) {
+        const key = normalizeMusicalKey(track.key);
+        if (key) cell.style.setProperty('--library-key-hue', String(315 + (8 - key.number) * 30));
+      }
+    }
+    return row;
+  }
+
+  function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
+    const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
+    const params = new URLSearchParams(location.search);
+    params.set('track', String(track.id));
+    link.href = `/library/${detail}/?${params}`;
+    link.dataset.detail = detail;
+    const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
+    link.title = description;
+    link.setAttribute('aria-label', description);
+    link.querySelector('span')!.textContent = label;
+    return link;
+  }
+
+  function refreshAction(track: CatalogTrack) {
+    const button = refreshTemplate.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+    const title = track.title || `Track ${track.id}`;
+    const label = `Lyrics für ${title} von LRCLIB abrufen`;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.dataset.lyricsRefresh = '';
+    button.setAttribute('aria-disabled', String(refreshing.has(track.id)));
+    button.addEventListener('click', () => void refreshLyrics(track, title));
+    return button;
+  }
+
+  const refreshErrors: Record<number, string> = {
+    404: 'Track nicht mehr in der Library vorhanden.',
+    409: 'LRCLIB-Zuordnung oder Trackdaten passen nicht.',
+    422: 'LRCLIB hat keine verwendbaren synchronisierten Lyrics geliefert.',
+    429: 'Der Abruf läuft bereits.',
+  };
+
+  async function refreshLyrics(track: CatalogTrack, title: string) {
+    if (refreshing.has(track.id)) return;
+    refreshing.add(track.id);
+    const action = () => rows.querySelector<HTMLButtonElement>(`[data-track-id="${track.id}"] [data-lyrics-refresh]`);
+    action()?.setAttribute('aria-disabled', 'true');
+    lyricsStatus.textContent = `${title} · Lyrics werden abgerufen …`;
+    try {
+      const response = await fetch('/api/library/lyrics-refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trackId: track.id }),
+      });
+      if (response.status !== 204) {
+        lyricsStatus.textContent = `${title} · ${refreshErrors[response.status] || 'Lyrics-Abruf fehlgeschlagen.'}`;
+        return;
+      }
+      const keepFocus = document.activeElement === action();
+      await load();
+      if (action()) {
+        lyricsStatus.textContent = `${title} · Die Lyrics konnten dem Track noch nicht zugeordnet werden.`;
+        return;
+      }
+      lyricsStatus.textContent = `${title} · Lyrics sind lokal verfügbar.`;
+      if (keepFocus && document.activeElement === document.body) {
+        rows.querySelector<HTMLElement>(`[data-track-id="${track.id}"] [data-detail="lyrics"]`)?.focus({ preventScroll: true });
+      }
+    } catch {
+      lyricsStatus.textContent = `${title} · Lyrics-Abruf fehlgeschlagen.`;
+    } finally {
+      refreshing.delete(track.id);
+      action()?.setAttribute('aria-disabled', 'false');
+    }
+  }
+
+  function renderSort() {
+    for (const button of sortButtons) {
+      const direction = button.dataset.librarySort === currentSort() ? search.get('direction') ?? 'asc' : null;
+      const header = button.closest('th')!;
+      if (direction) header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+      else header.removeAttribute('aria-sort');
+      const action = `${button.dataset.label} ${direction === 'asc' ? 'absteigend' : 'aufsteigend'} sortieren`;
+      button.setAttribute('aria-label', action);
+      button.title = action;
+    }
+  }
+
+  function currentSort() {
+    return search.get('sort') ?? (search.has('album') ? 'album' : 'title');
+  }
+
+  async function load() {
+    pending?.abort();
+    const request = pending = new AbortController();
+    list.setAttribute('aria-busy', 'true');
+    previous.disabled = next.disabled = true;
+    status.textContent = 'Library wird geladen …';
+    renderSort();
+    try {
+      const response = await fetch(`/api/library?${search}`, { signal: request.signal });
+      if (!response.ok) throw new Error();
+      const { tracks, page, pageSize, filtered, total } = await response.json() as CatalogPage;
+      if (request.signal.aborted) return;
+      rows.replaceChildren(...tracks.map(renderTrack));
+      empty.hidden = tracks.length !== 0;
+      search.set('page', String(page));
+      pageNumber.textContent = String(page);
+      pageNumber.setAttribute('aria-label', `Seite ${page}`);
+      previous.disabled = page <= 1;
+      next.disabled = page * pageSize >= filtered;
+      const range = paginationRange(page, pageSize, tracks.length, filtered);
+      status.textContent = `${range} Tracks${filtered !== total ? ` (${decimal.format(total)} in der Library)` : ''}`;
+    } catch {
+      if (request.signal.aborted) return;
+      rows.replaceChildren();
+      empty.hidden = true;
+      status.textContent = 'Der lokale Library-Import ist nicht verfügbar.';
+    } finally {
+      if (pending === request) list.removeAttribute('aria-busy');
+    }
+  }
+
+  function applyFilters(data: FormData) {
+    const nextSearch = new URLSearchParams();
+    for (const [name, value] of data) {
+      if (typeof value === 'string' && value.trim()) nextSearch.set(name, value.trim());
+    }
+    if (nextSearch.get('album') === search.get('album')) {
+      const sort = search.get('sort');
+      const direction = search.get('direction');
+      if (sort) nextSearch.set('sort', sort);
+      if (direction) nextSearch.set('direction', direction);
+    }
+    search = nextSearch;
+    void load();
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    applyFilters(new FormData(form));
+  });
+  form.addEventListener('reset', () => applyFilters(new FormData()));
+  for (const button of sortButtons) button.addEventListener('click', () => {
+    const column = button.dataset.librarySort!;
+    const descending = currentSort() === column && search.get('direction') !== 'desc';
+    search.set('sort', column);
+    search.set('direction', descending ? 'desc' : 'asc');
+    search.delete('page');
+    void load();
+  });
+  previous.addEventListener('click', () => changePage(-1));
+  next.addEventListener('click', () => changePage(1));
+  function changePage(delta: number) {
+    search.set('page', String(Number(search.get('page')) + delta));
+    void load();
+  }
+  void load();
+</script>
+
+<style>
+  .library-pagination, .library-pagination nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+  .library-pagination {
+    justify-content: space-between;
+    color: var(--color-text-muted);
+  }
+  .library-pagination [aria-current] {
+    min-width: 2ch;
+    text-align: center;
+  }
+  .library-lyrics-status { flex-basis: 100%; }
+  .library-lyrics-status:empty { display: none; }
+  th { white-space: nowrap; }
+  :global(#library-list td) { min-width: 5ch; }
+  :global(.library-actions) { display: flex; gap: .5rem; }
+  :global(.library-actions [aria-disabled="true"]) { opacity: .6; cursor: wait; }
+  :global(#library-list td:nth-child(2)),
+  :global(#library-list td:nth-child(3)),
+  :global(#library-list td:nth-child(4)) { min-width: 12ch; }
+  :global(#library-list td[data-column="key"]) {
+    color: hsl(var(--library-key-hue) 87% 76%);
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+  }
+  .table-sort__indicator span { display: flex; }
+  [aria-sort="ascending"] .sort-down, [aria-sort="descending"] .sort-up { display: none; }
+
+  @media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
+    :global(#library-list) {
+      --data-table-max-height: calc(100dvh - 11.5rem);
+      --data-table-actions-width: 10.5rem;
+    }
+    :global(#library-list table) { table-layout: fixed; }
+    :global(#library-list .data-table :is(th, td)) {
+      padding: 2px .5rem;
+      vertical-align: middle;
+    }
+    :global(#library-list td) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :global(#library-list td.data-table__actions) { overflow: visible; }
+    :global(#library-list th.data-table__actions) { width: var(--data-table-actions-width); }
+    :global(#library-list th[data-column="artist"]) { width: 10%; }
+    :global(#library-list th[data-column="album"]) { width: 11%; }
+    :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
+    :global(#library-list th[data-column="genre"]),
+    :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
+    :global(#library-list th[data-column="durationMs"]),
+    :global(#library-list th[data-column="key"]) { width: 6rem; }
+    :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
+    :global(#library-list th[data-column="analysis"]) { width: 15%; }
+    .table-sort { gap: .3rem; }
+    .table-sort__indicator { flex-direction: column; }
+    .table-sort__indicator :global(svg) { width: 12px; height: 12px; }
+    :global(#library-list .library-actions) { gap: .3rem; }
+    :global(#library-list .library-actions .button) {
+      min-height: 1.75rem;
+      min-width: 1.75rem;
+      padding: .125rem .375rem;
+      font-size: .85rem;
+      line-height: 1.2;
+    }
+    :global(#library-list .library-actions .button--icon) { width: 1.75rem; }
+  }
+</style>

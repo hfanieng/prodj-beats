@@ -1,0 +1,25 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import LibraryDetail from '../components/LibraryDetail';
+import LinkButton from '@hfanieng/ui/link-button';
+
+const { kind } = Astro.props as { kind: 'lyrics' | 'lighting' };
+const label = kind === 'lyrics' ? 'Lyrics' : 'Lighting';
+---
+<BaseLayout view="library" title={`ProDJ Beats | Library · ${label}`}>
+  <div class="library-detail">
+    <LinkButton href="/library/" size="compact">Zur Library</LinkButton>
+    <LibraryDetail client:load kind={kind} label={label} />
+  </div>
+</BaseLayout>
+
+<style is:global>
+  .library-detail { max-width: 70rem; margin-block: 1rem; }
+  .library-detail section { margin-block: 1rem; }
+  .library-detail h1 { margin-block: .75rem .25rem; }
+  .library-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; }
+  .library-detail dd { margin: 0; overflow-wrap: anywhere; }
+  .library-detail dt, .library-detail time { color: var(--color-text-muted); }
+  .library-detail ol { list-style: none; padding: 0; }
+  .library-detail li { display: grid; grid-template-columns: minmax(6ch, max-content) 1fr; gap: 1rem; padding: .35rem 0; }
+</style>

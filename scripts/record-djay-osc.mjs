@@ -6,6 +6,17 @@ import { openHistory } from './djay-osc-history.mjs';
 
 const bundleHeader = Buffer.from('#bundle\0');
 export const DJAY_OSC_PORT = 10000;
+const trackTextAddress = /^\/djay\/turntable[1-4]\/song\/(?:title|artist|album)$/;
+
+function decodeTrackText(value) {
+  if (typeof value !== 'string') return value;
+  // djay can send Unicode as literal escapes in song metadata.
+  return value.replace(/\\\\|\\u[dD][89a-bA-B][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}/g, escape => {
+    if (escape.length === 2) return escape;
+    const decoded = JSON.parse(`"${escape}"`);
+    return /[\\\p{Cc}\p{Cs}]/u.test(decoded) ? escape : decoded;
+  });
+}
 
 function readString(packet, offset) {
   const end = packet.indexOf(0, offset);
@@ -52,7 +63,7 @@ export function decodePacket(packet, depth = 0) {
         break;
       case 's': {
         const [value, next] = readString(packet, offset);
-        args.push(value);
+        args.push(trackTextAddress.test(address) ? decodeTrackText(value) : value);
         offset = next;
         break;
       }
@@ -294,7 +305,9 @@ function readTrackCache(path, logger) {
     if (!Array.isArray(tracks)) throw new Error('Invalid track cache');
     return { text, tracks: tracks.filter((track) => track && typeof track.player === 'string' && /^[1-4]$/.test(track.player) &&
       hasTrackLabel(track.artist) && hasTrackLabel(track.title) && Number.isFinite(track.observedAt) &&
-      Number.isFinite(track.position) && Number.isInteger(track.bar) && Number.isInteger(track.beat)) };
+      Number.isFinite(track.position) && Number.isInteger(track.bar) && Number.isInteger(track.beat))
+      .map(track => ({ ...track, artist: decodeTrackText(track.artist), title: decodeTrackText(track.title),
+        album: decodeTrackText(track.album) })) };
   } catch (error) {
     if (error.code !== 'ENOENT') logger.warn('[djay OSC] Track cache could not be read');
     return { text: '[]\n', tracks: [] };

@@ -248,6 +248,12 @@ h2 {
   padding: 18px;
 }
 
+.lyrics-card { max-width: 48rem; min-height: 0; gap: 1rem; }
+.lyrics-card h2 { overflow-wrap: anywhere; }
+.lyrics-card .deck-card__header { flex-wrap: wrap; }
+.lyrics-card__notice { color: var(--color-text-muted); }
+.lyrics-card__line { margin: 0; min-height: 1.4em; font-size: clamp(1.25rem, 3vw, 2rem); white-space: pre-line; overflow-wrap: anywhere; }
+
 .deck-card__header,
 .deck-card__body {
   display: flex;

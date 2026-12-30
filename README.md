@@ -619,6 +619,62 @@ bleiben für rekordbox verfügbar. OSC benötigt weiterhin UDP 10000.
 Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
 `npm run dev`, sobald die Pro-DJ-Link-Ports frei sind.
 
+**Library** (`/library/`) zeigt zwischen Decks und Lyrics aktive Tracks des
+lokalen SQLite-Imports (`.local/library.sqlite` oder `PRODJ_LIBRARY_PATH`).
+Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
+filtern. Der Albumfilter sortiert standardmäßig nach Disc- und Tracknummer
+aus rekordbox. Zeigen mehrere Einträge an derselben Albumposition auf dieselbe
+Audiodatei, erscheint dort der zuletzt importierte Eintrag. Die Liste zeigt
+Metadaten einschließlich Titelnummer, Genre und farbiger Tonart sowie vorhandene Analysedaten und gespeicherte
+LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
+Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
+startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie
+`npm run lyrics:id:syncedLyrics`. Bei Erfolg erscheint das Lyrics-Auge.
+Der manuelle Abruf protokolliert die LRCLIB-JSON-Antwort im lokalen
+Vite-Terminal. Darunter erscheint das Feld `syncedLyrics` als LRC-Block
+mit einer Zeitmarke und ihrem Text pro Zeile.
+In der Spalte **Aktionen** öffnet das Auge **Lyrics**, wenn synchronisierte
+Zeilen im lokalen SQLite-Bestand oder als passende LRC-Datei vorhanden sind.
+Das Auge **Lighting** öffnet die zum Track importierten rekordbox-Analysedaten,
+einschließlich einer eindeutig verknüpften Lighting-Bank, sofern vorhanden.
+
+Für die lokale LRC-Prüfung liest `npm run lyrics:check` UTF-8-Dateien mit
+der Endung `.lrc` direkt aus `.local/lyrics`. Mit `PRODJ_LRC_DIR` in
+`.env.local` lässt sich ein anderer Ordner wählen. Die Prüfung zählt Dateien
+und Zeitmarken und gleicht Titel, Interpret, Album und Dauer mit den aktiven
+Tracks im bestehenden lokalen rekordbox-Import ab (`.local/library.sqlite`
+oder `PRODJ_LIBRARY_PATH`). Sie gibt nur Summen aus.
+`/lyrics/` ordnet dem aktuellen OSC-Deck
+eine lokale LRC-Datei anhand von `[ti:…]` und `[ar:…]` zu. Wenn beide Seiten
+Album oder Dauer kennen, werden abweichende Alben und Dauerunterschiede von
+mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
+`[al:…]` und `[length:MM:SS]`. Bei mehreren Treffern bleibt die Zuordnung offen.
+Fehlt der Interpret aus OSC, kann ihn die Lyrics-Ansicht aus dem lokalen
+rekordbox-Import ergänzen. Dazu muss genau ein aktiver Track denselben Titel
+und eine Dauer innerhalb von ±1 Sekunde haben. Die Ergänzung gilt nur für Lyrics.
+Mit `npm run lyrics:import-sylt -- /pfad/zur/datei.mp3` oder
+`npm run lyrics:import-lrc -- /pfad/zur/datei.lrc` lassen sich Zeitmarken
+für einen eindeutig zugeordneten rekordbox-Track in `.local/lyrics.sqlite`
+übernehmen. Ein erneuter Import derselben Fassung ersetzt ihren Eintrag.
+Der SQLite-Treffer hat Vorrang und wird als `SQLite · SYLT` oder
+`SQLite · LRC` angezeigt. Für diesen Treffer benötigt `/lyrics/` zur
+Laufzeit keine Quelldatei.
+Für die Trackvorbereitung kann `npm run lyrics:id:syncedLyrics -- 3396226`
+die `syncedLyrics` einer bestimmten LRCLIB-ID über
+`https://lrclib.net/api/get/{id}` in `.local/lyrics.sqlite` übernehmen.
+Ohne ID-Argument nutzt derselbe Befehl weiterhin die bestehende
+Bibliotheks-basierte Suche über `https://lrclib.net/api/search?q=...`.
+Der Import setzt einen `User-Agent`-Header (`ProDJ Beats Lyrics/0.1 ...`
+als Standard). Bei Bedarf kann `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
+gesetzt werden.
+Ohne passende LRC-Datei liest `/lyrics/` SYLT aus einer MP3 im selben Ordner
+oder aus der eindeutig zugeordneten lokalen rekordbox-Datei. Unterstützt sind
+ID3v2.3 und ID3v2.4 mit Millisekunden-Zeitmarken. Die Anzeige nennt dann
+`MP3 · SYLT` als Quelle. Zum Test einer getaggten Kopie diese im Lyrics-Ordner
+ablegen und eine passende LRC-Datei vorübergehend außerhalb des Ordners halten.
+Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
+OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
+
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
 Player 1 in der lokalen, von Git ignorierten `.env.local` ein, zum Beispiel
@@ -1336,6 +1392,59 @@ instead. The web app defaults to djay OSC for this session and skips the
 Pro DJ Link receiver, leaving UDP 50000–50002 available for rekordbox.
 OSC still requires UDP 10000. Press `Ctrl+C` to stop the web app. For the
 XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
+
+**Library** (`/library/`), between Decks and Lyrics, lists active tracks
+from the local SQLite import (`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`).
+The filters search the entire catalog by title, artist, album and key.
+The album filter defaults to the disc and track order from rekordbox. When
+multiple entries for the same album position refer to the same audio file,
+the list shows the most recently added catalog entry.
+The list shows track metadata, available analysis data and saved LRCLIB IDs.
+The development server opens the import read-only.
+For a track with a saved LRCLIB ID and missing synchronized lyrics, the refresh
+icon in **Actions** runs the same single-track import as
+`npm run lyrics:id:syncedLyrics`. The Lyrics eye appears after a successful import.
+The manual request logs the LRCLIB JSON response in the local Vite terminal.
+It prints the `syncedLyrics` field below as an LRC block with one timestamp
+and its text per line.
+In **Actions**, the **Lyrics** eye opens synchronized lines from the local
+SQLite cache or a matching LRC file. The **Lighting** eye opens imported
+rekordbox analysis and the linked lighting bank when the link is unambiguous.
+
+Run `npm run lyrics:check` to validate UTF-8 `.lrc` files directly inside
+`.local/lyrics`. Set `PRODJ_LRC_DIR` in `.env.local` to use another folder.
+The check counts files and timestamps and uses title, artist, album and duration
+to measure coverage of active tracks in the existing local rekordbox import
+(`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`). It prints aggregate counts.
+`/lyrics/` matches the
+current OSC track to a local LRC file by title `[ti:…]` and artist `[ar:…]`.
+When both sides provide album or duration, different albums and duration
+differences over one second are excluded. The optional LRC tags are
+`[al:…]` and `[length:MM:SS]`. Multiple matches remain unresolved.
+When OSC omits the artist, Lyrics can use the local rekordbox import if exactly
+one active track has the same title and a duration within one second. This
+fallback applies only to Lyrics.
+Use `npm run lyrics:import-sylt -- /path/to/track.mp3` or
+`npm run lyrics:import-lrc -- /path/to/track.lrc` to copy timed lyrics for
+one uniquely identified rekordbox track into `.local/lyrics.sqlite`.
+Reimporting the same recording replaces its entry. A SQLite match takes
+priority and displays `SQLite · SYLT` or `SQLite · LRC`. The source file
+is not required at playback time.
+For track preparation, run `npm run lyrics:id:syncedLyrics -- 3396226` to
+import `syncedLyrics` for one LRCLIB ID via
+`https://lrclib.net/api/get/{id}` into `.local/lyrics.sqlite`.
+Without an ID argument, the same command keeps the existing
+library-based search flow via `https://lrclib.net/api/search?q=...`.
+The import sends a `User-Agent` header (`ProDJ Beats Lyrics/0.1 ...`
+by default). Override it with `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
+when needed.
+When no LRC file matches, `/lyrics/` reads SYLT from an MP3 in the same folder
+or from the uniquely identified local rekordbox file. ID3v2.3 and ID3v2.4
+with millisecond timestamps are supported. The view shows `MP3 · SYLT` as
+the source. To test a tagged copy, place it in the lyrics folder and temporarily
+keep any matching LRC file outside that folder.
+For a unique match, `/lyrics/` shows the line at the reported OSC playback
+position. Empty timed lines clear the display.
 
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
 VS Code terminal. For automatic login, set the device MAC announced by

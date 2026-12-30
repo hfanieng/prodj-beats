@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getLrclibLrcById, matchLrclibLrc } from './lrclib';
+
+test('queries LRCLIB with User-Agent and matches synced lyrics', async () => {
+  let url = '';
+  let userAgent = '';
+  const result = await matchLrclibLrc({ title: 'Still Alive', artist: 'Lisa Miskovsky', duration: 201_000 }, {
+    fetch: async (input, init) => {
+      url = String(input);
+      userAgent = String((init?.headers as Record<string, string>)['User-Agent']);
+      return new Response(JSON.stringify([{ trackName: 'Still Alive', artistName: 'Lisa Miskovsky', duration: 201,
+        syncedLyrics: '[00:10.000]This is a line\n[00:20.000]Second line' }]), { status: 200 });
+    },
+    userAgent: 'MyApp v1.0 (https://example.com)'
+  });
+
+  assert.equal(url, 'https://lrclib.net/api/search?q=Still%20Alive%20Lisa%20Miskovsky');
+  assert.equal(userAgent, 'MyApp v1.0 (https://example.com)');
+  assert.deepEqual(result, { status: 'matched', lines: [{ timeMs: 10000, text: 'This is a line' }, { timeMs: 20000, text: 'Second line' }] });
+});
+
+test('returns ambiguous when multiple LRCLIB candidates match', async () => {
+  const result = await matchLrclibLrc({ title: 'Probe', artist: 'Test Duo', duration: 180_000 }, {
+    fetch: async () => new Response(JSON.stringify([
+      { syncedLyrics: '[00:02.500]Zeile A', trackName: 'Probe', artistName: 'Test Duo', duration: 180 },
+      { syncedLyrics: '[00:02.500]Zeile B', trackName: 'Probe', artistName: 'Test Duo', duration: 180 }
+    ]), { status: 200 })
+  });
+  assert.deepEqual(result, { status: 'ambiguous' });
+});
+
+test('returns not-found for invalid or unavailable LRCLIB payloads', async () => {
+  const invalid = await matchLrclibLrc({ title: 'Probe', artist: 'Test Duo', duration: 180_000 }, {
+    fetch: async () => new Response(JSON.stringify([{ syncedLyrics: '[ar:Other]\nline without timestamp' }]), { status: 200 })
+  });
+  assert.deepEqual(invalid, { status: 'not-found' });
+
+  const unavailable = await matchLrclibLrc({ title: 'Probe', artist: 'Test Duo', duration: 180_000 }, {
+    fetch: async () => new Response('fail', { status: 500 })
+  });
+  assert.deepEqual(unavailable, { status: 'not-found' });
+});
+
+test('loads synced lyrics by LRCLIB id via /api/get/{id}', async () => {
+  let url = '';
+  let userAgent = '';
+  const result = await getLrclibLrcById(3396226, {
+    fetch: async (input, init) => {
+      url = String(input);
+      userAgent = String((init?.headers as Record<string, string>)['User-Agent']);
+      return new Response(JSON.stringify({
+        id: 3396226,
+        trackName: 'I Want to Live',
+        artistName: 'Borislav Slavov',
+        albumName: "Baldur's Gate 3 (Original Game Soundtrack)",
+        duration: 233,
+        syncedLyrics: '[00:17.120]I feel your breath upon my neck'
+      }), { status: 200 });
+    },
+    userAgent: 'MyApp v1.0 (https://example.com)'
+  });
+
+  assert.equal(url, 'https://lrclib.net/api/get/3396226');
+  assert.equal(userAgent, 'MyApp v1.0 (https://example.com)');
+  assert.deepEqual(result, {
+    status: 'matched',
+    id: 3396226,
+    file: {
+      status: 'ready',
+      metadata: {
+        title: 'I Want to Live',
+        artist: 'Borislav Slavov',
+        album: "Baldur's Gate 3 (Original Game Soundtrack)",
+        durationMs: 233000
+      },
+      lines: [{ timeMs: 17120, text: 'I feel your breath upon my neck' }]
+    }
+  });
+});
+
+test('returns not-found when LRCLIB id has no usable syncedLyrics', async () => {
+  const result = await getLrclibLrcById(3396226, {
+    fetch: async () => new Response(JSON.stringify({ id: 3396226, syncedLyrics: null }), { status: 200 })
+  });
+
+  assert.deepEqual(result, { status: 'not-found' });
+});

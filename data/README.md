@@ -153,10 +153,12 @@ sich auf die sortierten, als JSON serialisierten Felder der Quellabfrage
 (`metadata-json-v1`). Die Quellversion stammt aus `djmdProperty.DBVersion`.
 
 Das [Schema](../src/infrastructure/library/schema.sql) enthält auch Tabellen
-für spätere Schritte. Der Erstimport befüllt nur Stammdaten, Mitwirkende,
+für spätere Schritte. Der Erstimport befüllt Stammdaten, Mitwirkende,
 Tonarten, technische Audioeigenschaften, Importnachweis und Qualitätsbefunde.
-Datei-, Analyse- und Bildpfade sind private Metadaten. Bilder, Audioinhalte,
-Analysedateien, Cue Points, Playlists, Tags und History werden nicht eingelesen.
+Wenn die Quelle Playlist-Tabellen enthält, übernimmt er auch Playlist-Ordner,
+Playlist-Eigenschaften und die Reihenfolge der Trackeinträge. Datei-, Analyse-
+und Bildpfade sind private Metadaten. Bilder, Audioinhalte, Analysedateien,
+Cue Points, Tags und History werden nicht eingelesen.
 Leere Analysefelder bedeuten hier, dass noch kein Analyseimport erfolgt ist.
 Für frei erfasste Textdichter verwendet der Import eine lokale Kennung mit
 dem Präfix `lyricist:`. Fehlende Künstler und unbekannte Tempi bleiben NULL.
@@ -169,9 +171,9 @@ aktualisiert weder die Bibliothek noch den Lighting- oder Live-Cache.
 **English.** Run the command above with absolute paths and a private directory
 outside the checkout. Supply `REKORDBOX_DB_KEY` for encrypted sources via
 a password manager for the duration of this process only. The first import
-reads committed metadata in one read-only query and creates a new, unencrypted
+reads committed track and available playlist metadata in one read-only query and creates a new, unencrypted
 `library.sqlite` on a filesystem supporting hard links. It never replaces an
-existing library. Artwork, analyses, cues, playlists, tags and history remain
+existing library. Artwork, analyses, cues, tags and history remain
 empty. The digest covers the ordered metadata projection. Keep the database
 and its backups private.
 
@@ -258,16 +260,26 @@ Erstimport verwenden. Die beiden Prüfbefehle benötigen keinen Schlüssel.
 
 ```sh
 npm run library:sync -- /path/to/private-directory/library.sqlite /path/to/master.db /path/to/share
+npm run library:playlists -- /path/to/private-directory/library.sqlite /path/to/master.db
 npm run library:check -- /path/to/private-directory/library.sqlite
 npm run library:check -- /path/to/private-directory/library.sqlite /path/to/share
 ```
 
-Der Abgleich liest aktive Stammdaten und Dateiverweise in einer gemeinsamen
+Der Abgleich liest aktive Stammdaten, Dateiverweise und verfügbare Playlists in einer gemeinsamen
 Abfrage. Er vergleicht normalisierte Metadaten und prüft alle referenzierten
 Dateien per SHA-256. Geänderte Dateien werden mit den bestehenden Parsern
 neu eingelesen. Unveränderte Blöcke bleiben erhalten. Die Quellhistorie
 kennzeichnet ersetzte Verweise mit `superseded`. Erledigte Warnungen behalten
 ihren ursprünglichen Eintrag und erhalten einen Zeitstempel in `resolved_at`.
+`library:playlists` befüllt gezielt die beiden Playlist-Tabellen eines
+bestehenden Imports. Fehlen referenzierte aktive Tracks im Ziel, muss zuerst
+der vollständige Abgleich laufen. Smart-Playlist-Regeln werden gespeichert,
+und die Quelle bestimmt die verfügbaren Trackeinträge.
+
+`track_lyrics_links` speichert pro lokalem Track höchstens eine ausgewählte
+LRCLIB-ID. `track_id` verweist auf `tracks.id`. Erstimport und Abgleich
+stellen die Tabelle bereit. Der Abgleich erhält die Zuordnungen zusammen mit
+den stabilen Track-IDs. Synchronisierte Textzeilen liegen in `.local/lyrics.sqlite`.
 
 - Neue Tracks erhalten eine interne ID. Entfernte Tracks behalten ihre Daten
   und werden inaktiv. Eine Rückkehr mit derselben Identität reaktiviert sie.

@@ -3,6 +3,8 @@ import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openPlaybackLibrary } from './library/playback';
+import { handleLibraryCatalog } from './library/catalog';
+import { libraryLyricsRefresh } from './library/lyrics-refresh';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
@@ -31,6 +33,9 @@ import { WebSocketEventSource } from './event-sources';
 import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
+import { handleLyricsMatch } from './lyrics-match';
+import { matchLocalSylt, readLocalLrc } from './local-lrc';
+import { matchCachedLyrics } from './lyrics-sqlite';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -73,7 +78,29 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         oscClients.add(close);
         response.once('close', close);
       });
+      server.middlewares.use('/api/lyrics/match', (request, response) => {
+        const root = server.config.root;
+        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, root), library?.findLyricsArtist,
+          track => matchLocalSylt(track, env, root, () => {
+            if (track.title && track.artist && track.duration) {
+              return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
+            }
+          }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
+      });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
+      const lyricsSources = {
+        cachePath: resolve(server.config.root, '.local/lyrics.sqlite'),
+        readDirectory: () => readLocalLrc(env, server.config.root),
+      };
+      server.middlewares.use('/api/library/lyrics-refresh', libraryLyricsRefresh({
+        ...lyricsSources,
+        libraryPath,
+        userAgent: env.PRODJ_LRCLIB_USER_AGENT,
+        log: message => server.config.logger.info(message),
+      }));
+      server.middlewares.use('/api/library', (request, response) => {
+        void handleLibraryCatalog(request, response, libraryPath, lyricsSources);
+      });
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
       let cache: LightingDatabase | undefined;
       try {

@@ -1,11 +1,12 @@
 import { statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { readLibraryRows } from '../rekordbox-library';
 import { completedLibrary, validateLibrary } from './check';
-import { metadataQuery, type Row } from './import';
+import { metadataQuery } from './import';
+import { readCatalog, syncPlaylists } from './playlists';
 import { sha, type FileType } from './sources';
 import { syncFiles, type FileRef } from './sync-files';
 import { syncMetadata } from './sync-metadata';
+import { ensureTrackLyricsLinks } from './track-lyrics-links';
 
 // Read metadata and references in one SQLite statement, including committed WAL changes.
 const query = `WITH metadata AS (${metadataQuery}), files AS (
@@ -16,7 +17,7 @@ const query = `WITH metadata AS (${metadataQuery}), files AS (
   ORDER BY metadata.source_id`;
 
 function snapshot(source: string, key?: string) {
-  const rows = readLibraryRows(source, query, key) as Row[];
+  const { rows, playlists } = readCatalog(source, query, key);
   const references = new Map<string, Map<FileType, FileRef>>();
   for (const row of rows) {
     const files = new Map<FileType, FileRef>();
@@ -28,7 +29,7 @@ function snapshot(source: string, key?: string) {
     references.set(String(row.source_id), files);
     delete row.refs;
   }
-  return { rows, references };
+  return { rows, references, playlists };
 }
 
 export async function syncLibrary(target: string, source: string, root: string, key?: string) {
@@ -38,18 +39,20 @@ export async function syncLibrary(target: string, source: string, root: string, 
     db.exec('PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; BEGIN IMMEDIATE; PRAGMA defer_foreign_keys=ON');
     const library = completedLibrary(db);
     const started = new Date().toISOString();
-    const { rows, references } = snapshot(source, key);
+    const { rows, references, playlists } = snapshot(source, key);
     if (!rows.length || rows.some(row => row.library !== library.source_library_id)) {
       throw new Error('Empty or unrelated source library');
     }
     // Reserve the next ID under the write lock. An unchanged run leaves no persistent record.
     const run = Number(db.prepare('SELECT max(id)+1 AS id FROM import_runs').get()!.id);
     const { added, updated, inactive } = syncMetadata(db, rows, run, started);
+    const playlistsChanged = playlists ? syncPlaylists(db, playlists) : false;
+    const lyricsSchemaChanged = ensureTrackLyricsLinks(db);
     const media = await syncFiles(db, run, root, started, references);
     for (const id of media.changed) if (!added.has(id)) updated.add(id);
-    const changed = added.size + updated.size + inactive.size > 0;
+    const changed = playlistsChanged || lyricsSchemaChanged || added.size + updated.size + inactive.size > 0;
     if (changed) {
-      const digest = sha(JSON.stringify([rows, media.digest]));
+      const digest = sha(JSON.stringify(playlists ? [rows, media.digest, playlists] : [rows, media.digest]));
       const finished = new Date().toISOString();
       db.prepare(`INSERT INTO import_runs(id,library_id,started_at,finished_at,importer_version,source_version,
         snapshot_sha256,snapshot_scope,status,tracks_total,tracks_imported,tracks_updated,tracks_inactive,issue_count)

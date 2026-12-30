@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openHistory } from './djay-osc-history.mjs';
 import { createSocket } from 'node:dgram';
 import { EventEmitter, once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -145,6 +145,22 @@ test('preserves empty segment notifications and decodes song text', () => {
   assert.deepEqual(decodePacket(message(segment, ',')), [{ address: segment, types: ',', args: [] }]);
   assert.deepEqual(decodePacket(message(title, ',s', oscString('Test title'))), [
     { address: title, types: ',s', args: ['Test title'] }
+  ]);
+});
+
+test('decodes djay Unicode escapes in track metadata while preserving literal and malformed escapes', () => {
+  const song = '/djay/turntable1/song/';
+  const segment = '/djay/turntable1/playback/segment/type';
+  const original = String.raw`It\u2019s a test`;
+  const literal = String.raw`\\u2019 \u0000 \ud800 \u20ZZ`;
+  const bundle = oscBundle(
+    message(song + 'title', ',s', oscString(original)),
+    message(song + 'artist', ',s', oscString(String.raw`Ren\u00e9`)),
+    message(song + 'album', ',s', oscString(String.raw`Zürich \ud83c\udfb5 ${literal}`)),
+    message(segment, ',s', oscString(original))
+  );
+  assert.deepEqual(decodePacket(bundle).map(({ args: [value] }) => value), [
+    'It’s a test', 'René', `Zürich 🎵 ${literal}`, original
   ]);
 });
 
@@ -308,11 +324,17 @@ test('restores a stopped deck after recorder restart without putting track text 
   assert.equal(JSON.parse(readFileSync(join(root, '.local/djay-osc-tracks.json'), 'utf8'))[0]?.title, 'Saved title');
   await first.close();
 
+  const cachePath = join(root, '.local/djay-osc-tracks.json');
+  const cached = JSON.parse(readFileSync(cachePath, 'utf8'));
+  cached[0].title = String.raw`Saved title\u2019s reprise`;
+  writeFileSync(cachePath, JSON.stringify(cached));
+
   let restored;
   const second = await startOscRecorder({ root, logger, port: 0, onPacket(messages, ms, tracks) { restored = tracks; } });
   t.after(() => second.close());
-  assert.equal(await send(oscBundle(...sample), second.port, ' · CACHE'), '[djay OSC] D2 · Saved artist · Saved title · CACHE');
-  assert.deepEqual(restored, [{ player: 2, artist: 'Saved artist', title: 'Saved title', album: 'Saved album', duration: 200, baseBpm: 128, liveBpm: 130, key: 1 }]);
+  assert.equal(await send(oscBundle(...sample), second.port, ' · CACHE'), '[djay OSC] D2 · Saved artist · Saved title’s reprise · CACHE');
+  assert.deepEqual(restored, [{ player: 2, artist: 'Saved artist', title: 'Saved title’s reprise', album: 'Saved album',
+    duration: 200, baseBpm: 128, liveBpm: 130, key: 1 }]);
   const rawLog = readFileSync(join(root, '.local/djay-osc.ndjson'), 'utf8');
   assert.doesNotMatch(rawLog, /Saved artist|Saved title|Saved album/);
   assert.ok(rawLog.trim().split('\n').flatMap(line => JSON.parse(line).messages)
@@ -326,7 +348,8 @@ test('restores a stopped deck after recorder restart without putting track text 
     const rows = history.prepare('SELECT * FROM tracks ORDER BY id').all();
     assert.equal(rows.length, 2);
     assert.deepEqual(rows.map(t => t.origin), ['osc', 'cache']);
-    assert.ok(rows.every(t => t.title === 'Saved title' && t.album === 'Saved album' && t.duration_ms === 200000));
+    assert.deepEqual(rows.map(t => t.title), ['Saved title', 'Saved title’s reprise']);
+    assert.ok(rows.every(t => t.album === 'Saved album' && t.duration_ms === 200000));
     assert.equal(rows[1].loaded_ms, null);
     assert.equal(rows[0].end_byte, rows[1].first_byte);
     assert.equal(rows[1].end_byte, Buffer.byteLength(rawLog));
