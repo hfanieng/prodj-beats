@@ -1,5 +1,6 @@
 import { cacheLyrics } from './lyrics-sqlite';
 import { getLrclibLrcById, matchLrclibLrc } from './lrclib';
+import { matchLrc, type TrackIdentity } from '../domain/lrc-match';
 
 type LibraryLyricsTrack = { title: string | null; artist: string | null; album: string | null; duration: number | null };
 
@@ -15,6 +16,9 @@ type ImportByIdOptions = {
   userAgent?: string;
   getLyricsById?: typeof getLrclibLrcById;
   cache?: typeof cacheLyrics;
+  expectedTrack?: TrackIdentity;
+  onJson?: (payload: unknown) => void;
+  onTimestamps?: (timestampsMs: readonly number[]) => void;
 };
 
 export type SyncedLyricsImportSummary = {
@@ -36,7 +40,7 @@ export type SyncedLyricsImportByIdResult =
     track: { title: string; artist: string; album: string; durationMs: number };
   }
   | {
-    status: 'not-found' | 'invalid-record';
+    status: 'not-found' | 'invalid-record' | 'mismatch';
     id: number;
     reason?: string;
   };
@@ -105,9 +109,14 @@ export async function importSyncedLyrics(tracks: Iterable<LibraryLyricsTrack>, o
 export async function importSyncedLyricsById(id: number, options: ImportByIdOptions): Promise<SyncedLyricsImportByIdResult> {
   const cache = options.cache ?? cacheLyrics;
   const getLyricsById = options.getLyricsById ?? getLrclibLrcById;
-  const result = await getLyricsById(id, { userAgent: options.userAgent });
+  const result = await getLyricsById(id, { userAgent: options.userAgent, onJson: options.onJson });
   if (result.status !== 'matched') {
     return { status: 'not-found', id };
+  }
+  options.onTimestamps?.(result.file.lines.map(line => line.timeMs));
+  if (!result.file.lines.some(line => line.text.trim())) return { status: 'not-found', id };
+  if (result.id !== id || (options.expectedTrack && matchLrc(options.expectedTrack, [result.file]).status !== 'matched')) {
+    return { status: 'mismatch', id };
   }
 
   const title = normalize(result.file.metadata.title);

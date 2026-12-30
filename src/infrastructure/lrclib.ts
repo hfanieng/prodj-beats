@@ -1,8 +1,8 @@
-import { parseLrc, type LrcLine } from '../domain/lrc';
+import { parseLrc, type LrcLine, type LrcParseResult } from '../domain/lrc';
 import { matchLrc, type TrackIdentity } from '../domain/lrc-match';
 
 type FetchLike = typeof fetch;
-type LrcCandidate = { status: 'ready'; metadata: TrackIdentity & { durationMs?: number }; lines: readonly LrcLine[] };
+type LrcCandidate = Extract<LrcParseResult, { status: 'ready' }>;
 type LrclibLookup = { status: 'matched'; lines: readonly LrcLine[] } | { status: 'ambiguous' | 'not-found' };
 type LrclibLookupById = { status: 'matched'; id: number; file: LrcCandidate } | { status: 'not-found' };
 
@@ -11,6 +11,8 @@ type LrclibOptions = {
   signal?: AbortSignal;
   userAgent?: string;
 };
+
+type LrclibByIdOptions = LrclibOptions & { onJson?: (payload: unknown) => void };
 
 const defaultUserAgent = 'ProDJ Beats Lyrics/0.1 (+https://github.com/02-solarcs/prodj-beats)';
 const searchUrl = 'https://lrclib.net/api/search';
@@ -82,7 +84,7 @@ export async function matchLrclibLrc(track: TrackIdentity, options: LrclibOption
   return matched.status === 'ambiguous' ? { status: 'ambiguous' } : { status: 'not-found' };
 }
 
-export async function getLrclibLrcById(id: number, options: LrclibOptions = {}): Promise<LrclibLookupById> {
+export async function getLrclibLrcById(id: number, options: LrclibByIdOptions = {}): Promise<LrclibLookupById> {
   const sanitizedId = sanitizeId(id);
   if (!sanitizedId) return { status: 'not-found' };
 
@@ -92,9 +94,10 @@ export async function getLrclibLrcById(id: number, options: LrclibOptions = {}):
   } catch {
     return { status: 'not-found' };
   }
-  if (!response.ok) return { status: 'not-found' };
-
+  if (!response.ok && !options.onJson) return { status: 'not-found' };
   const payload = await response.json().catch(() => undefined);
+  if (payload !== undefined) options.onJson?.(payload);
+  if (!response.ok) return { status: 'not-found' };
   const file = candidate(payload);
   if (!file) return { status: 'not-found' };
 

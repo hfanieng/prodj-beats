@@ -624,6 +624,11 @@ lokalen SQLite-Imports (`.local/library.sqlite` oder `PRODJ_LIBRARY_PATH`).
 Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
 filtern. Die Liste zeigt Metadaten, vorhandene Analysedaten und gespeicherte
 LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
+Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
+startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie
+`npm run lyrics:id:syncedLyrics`. Bei Erfolg erscheint das Lyrics-Auge.
+Der manuelle Abruf protokolliert die LRCLIB-JSON-Antwort und die geparsten
+Zeitmarken in Millisekunden im lokalen Vite-Terminal.
 In der Spalte **Aktionen** öffnet das Auge **Lyrics**, wenn synchronisierte
 Zeilen im lokalen SQLite-Bestand oder als passende LRC-Datei vorhanden sind.
 Das Auge **Lighting** öffnet die zum Track importierten rekordbox-Analysedaten,
@@ -1389,6 +1394,11 @@ from the local SQLite import (`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`).
 The filters search the entire catalog by title, artist, album and key.
 The list shows track metadata, available analysis data and saved LRCLIB IDs.
 The development server opens the import read-only.
+For a track with a saved LRCLIB ID and missing synchronized lyrics, the refresh
+icon in **Actions** runs the same single-track import as
+`npm run lyrics:id:syncedLyrics`. The Lyrics eye appears after a successful import.
+The manual request logs the LRCLIB JSON response and parsed timestamps in
+milliseconds in the local Vite terminal.
 In **Actions**, the **Lyrics** eye opens synchronized lines from the local
 SQLite cache or a matching LRC file. The **Lighting** eye opens imported
 rekordbox analysis and the linked lighting bank when the link is unambiguous.

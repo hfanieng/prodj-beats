@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openPlaybackLibrary } from './library/playback';
 import { handleLibraryCatalog } from './library/catalog';
+import { libraryLyricsRefresh } from './library/lyrics-refresh';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
@@ -87,11 +88,18 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
+      const lyricsSources = {
+        cachePath: resolve(server.config.root, '.local/lyrics.sqlite'),
+        readDirectory: () => readLocalLrc(env, server.config.root),
+      };
+      server.middlewares.use('/api/library/lyrics-refresh', libraryLyricsRefresh({
+        ...lyricsSources,
+        libraryPath,
+        userAgent: env.PRODJ_LRCLIB_USER_AGENT,
+        log: message => server.config.logger.info(message),
+      }));
       server.middlewares.use('/api/library', (request, response) => {
-        void handleLibraryCatalog(request, response, libraryPath, {
-          cachePath: resolve(server.config.root, '.local/lyrics.sqlite'),
-          readDirectory: () => readLocalLrc(env, server.config.root),
-        });
+        void handleLibraryCatalog(request, response, libraryPath, lyricsSources);
       });
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
       let cache: LightingDatabase | undefined;

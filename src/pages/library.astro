@@ -60,10 +60,14 @@ const columns = [
           aria-label="Nächste Seite" title="Nächste Seite"><Icon name="chevron-right" size={16} /></ActionButton>
       </nav>
       <span data-library-status role="status">Library wird geladen …</span>
+      <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
     </div>
   </ListView>
   <template id="library-view-action">
     <LinkButton href="/library/" size="compact"><Icon name="view" size={16} /><span></span></LinkButton>
+  </template>
+  <template id="library-lyrics-refresh">
+    <ActionButton type="button" variant="secondary" size="compact" iconOnly><Icon name="reset" size={16} /></ActionButton>
   </template>
 </BaseLayout>
 
@@ -76,17 +80,21 @@ const columns = [
   const rows = list.querySelector<HTMLTableSectionElement>('[data-library-rows]')!;
   const empty = list.querySelector<HTMLElement>('[data-list-empty]')!;
   const status = list.querySelector<HTMLElement>('[data-library-status]')!;
+  const lyricsStatus = list.querySelector<HTMLElement>('[data-library-lyrics-status]')!;
   const pageNumber = list.querySelector<HTMLElement>('[data-library-page]')!;
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
   const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
   const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
+  const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
   let search = new URLSearchParams({ sort: 'title', direction: 'asc' });
   let pending: AbortController | undefined;
+  const refreshing = new Set<number>();
 
   function renderTrack(track: CatalogTrack) {
     const row = document.createElement('tr');
+    row.dataset.trackId = String(track.id);
     const seconds = track.durationMs === null ? null : Math.floor(track.durationMs / 1000);
     const duration = seconds === null ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     const analysis = [
@@ -101,6 +109,7 @@ const columns = [
     const links = document.createElement('div');
     links.className = 'library-actions';
     if (track.hasLyrics) links.append(viewAction(track, 'lyrics', 'Lyrics'));
+    else if (track.lrclibId) links.append(refreshAction(track));
     if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
     if (links.childElementCount) actions.append(links);
     else actions.textContent = '–';
@@ -113,11 +122,65 @@ const columns = [
     const params = new URLSearchParams(location.search);
     params.set('track', String(track.id));
     link.href = `/library/${detail}/?${params}`;
+    link.dataset.detail = detail;
     const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
     link.title = description;
     link.setAttribute('aria-label', description);
     link.querySelector('span')!.textContent = label;
     return link;
+  }
+
+  function refreshAction(track: CatalogTrack) {
+    const button = refreshTemplate.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+    const title = track.title || `Track ${track.id}`;
+    const label = `Lyrics für ${title} von LRCLIB abrufen`;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.dataset.lyricsRefresh = '';
+    button.setAttribute('aria-disabled', String(refreshing.has(track.id)));
+    button.addEventListener('click', () => void refreshLyrics(track, title));
+    return button;
+  }
+
+  const refreshErrors: Record<number, string> = {
+    404: 'Track nicht mehr in der Library vorhanden.',
+    409: 'LRCLIB-Zuordnung oder Trackdaten passen nicht.',
+    422: 'LRCLIB hat keine verwendbaren synchronisierten Lyrics geliefert.',
+    429: 'Der Abruf läuft bereits.',
+  };
+
+  async function refreshLyrics(track: CatalogTrack, title: string) {
+    if (refreshing.has(track.id)) return;
+    refreshing.add(track.id);
+    const action = () => rows.querySelector<HTMLButtonElement>(`[data-track-id="${track.id}"] [data-lyrics-refresh]`);
+    action()?.setAttribute('aria-disabled', 'true');
+    lyricsStatus.textContent = `${title} · Lyrics werden abgerufen …`;
+    try {
+      const response = await fetch('/api/library/lyrics-refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trackId: track.id }),
+      });
+      if (response.status !== 204) {
+        lyricsStatus.textContent = `${title} · ${refreshErrors[response.status] || 'Lyrics-Abruf fehlgeschlagen.'}`;
+        return;
+      }
+      const keepFocus = document.activeElement === action();
+      await load();
+      if (action()) {
+        lyricsStatus.textContent = `${title} · Die Lyrics konnten dem Track noch nicht zugeordnet werden.`;
+        return;
+      }
+      lyricsStatus.textContent = `${title} · Lyrics sind lokal verfügbar.`;
+      if (keepFocus && document.activeElement === document.body) {
+        rows.querySelector<HTMLElement>(`[data-track-id="${track.id}"] [data-detail="lyrics"]`)?.focus({ preventScroll: true });
+      }
+    } catch {
+      lyricsStatus.textContent = `${title} · Lyrics-Abruf fehlgeschlagen.`;
+    } finally {
+      refreshing.delete(track.id);
+      action()?.setAttribute('aria-disabled', 'false');
+    }
   }
 
   function renderSort() {
@@ -211,9 +274,12 @@ const columns = [
     min-width: 2ch;
     text-align: center;
   }
+  .library-lyrics-status { flex-basis: 100%; }
+  .library-lyrics-status:empty { display: none; }
   th { white-space: nowrap; }
   :global(#library-list td) { min-width: 5ch; }
   :global(.library-actions) { display: flex; gap: .5rem; }
+  :global(.library-actions [aria-disabled="true"]) { opacity: .6; cursor: wait; }
   :global(#library-list td:nth-child(2)),
   :global(#library-list td:nth-child(3)),
   :global(#library-list td:nth-child(4)) { min-width: 12ch; }

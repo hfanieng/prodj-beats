@@ -22,6 +22,9 @@ if (idArg) {
     } else if (result.status === 'invalid-record') {
       console.error(`LRCLIB-ID ${result.id} liefert keine vollständigen Track-Metadaten für den Cache (${result.reason}).`);
       process.exitCode = 1;
+    } else if (result.status === 'mismatch') {
+      console.error(`Die LRCLIB-Antwort passt nicht zur angeforderten ID ${id}.`);
+      process.exitCode = 1;
     } else {
       console.error(`Keine verwertbaren syncedLyrics für LRCLIB-ID ${id} gefunden.`);
       process.exitCode = 1;
