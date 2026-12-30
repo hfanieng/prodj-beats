@@ -11,7 +11,6 @@ import { LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { fixtureCatalogStateSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
-import { decodeMonitorUniverse } from '../domain/lighting-patch';
 import { rigPatchStateSchema } from '../domain/rig-patch-draft';
 
 async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
@@ -125,56 +124,6 @@ test('trusses can each have a Mitte position with their own fixture and light si
     [patch.fixtures[0].fixtureId, 'B1', 'Mitte'],
     [patch.fixtures[1].fixtureId, 'B2', 'Mitte'],
   ]);
-});
-
-test('truss test isolates each applied truss even when positions share the same source signal', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const store = new RigPatchStore(join(dir, 'rig-patch.json'), message => assert.fail(message));
-  let now = 0;
-  const control = new DmxControl(store.outputPatch(), () => store.outputTrusses(), () => now);
-  const { active } = rigPatchStateSchema.parse((await request(store, control)).body);
-  const patch = {
-    trusses: [...active.trusses,
-      { id: 'empty', name: 'Leer' },
-      { id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'B1' }] },
-      { id: 'rear', name: 'Backtruss 2', positions: [{ id: 'Mitte', sourceId: 'B1' }] },
-    ],
-    fixtures: active.fixtures.map((fixture, index) => {
-      if (index === 0) return { ...fixture, trussId: 'middle', positionId: 'Mitte' };
-      if (index === 1 || index === 2) return { ...fixture, trussId: 'rear', positionId: 'Mitte' };
-      return fixture;
-    }),
-  };
-  assert.equal((await request(store, control, { action: 'save', patch, expectedSaved: active })).status, 204);
-  assert.deepEqual(store.outputTrusses().map(truss => truss.name), ['Fronttruss', 'Backtruss']);
-  assert.equal((await request(store, control, { action: 'apply', patch, expectedSaved: patch })).status, 204);
-  control.apply({ type: 'mode', value: 'manual' });
-  control.apply({ type: 'master', value: 40 });
-  assert.ok(control.apply({ type: 'truss-test', value: true }));
-  const expected = [
-    { name: 'Fronttruss', addresses: [25, 33, 41, 49, 57] },
-    { name: 'Midtruss', addresses: [1] },
-    { name: 'Backtruss', addresses: [65, 73, 81, 89] },
-    { name: 'Backtruss 2', addresses: [9, 17] },
-  ];
-  for (const [index, truss] of expected.entries()) {
-    now = index * 3000;
-    assert.equal(control.snapshot().trussTest, truss.name);
-    const spots = decodeMonitorUniverse(control.frame(() => assert.fail('Manual test uses no live input')), control.patch);
-    for (const spot of spots) {
-      assert.deepEqual(spot.values, [0, 0, 0, truss.addresses.includes(spot.startAddress) ? 6554 : 0]);
-    }
-  }
-  now = 12000;
-  assert.equal(control.snapshot().mode, 'manual');
-  assert.equal(control.snapshot().trussTest, undefined);
-  assert.ok(control.frame(() => assert.fail()).every(value => value === 0));
-  assert.ok(control.apply({ type: 'truss-test', value: true }));
-  control.apply({ type: 'blackout', value: true });
-  assert.equal(control.apply({ type: 'truss-test', value: true }), false);
-  assert.equal(control.snapshot().trussTest, undefined);
-  assert.ok(control.frame(() => assert.fail()).every(value => value === 0));
 });
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {

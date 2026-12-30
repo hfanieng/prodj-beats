@@ -14,7 +14,6 @@ const fixtureLevels = z.object({
 
 export const dmxControlSchema = z.object({
   mode, blackout: z.boolean(), master: percent,
-  trussTest: z.string().optional(),
   spots: z.array(fixtureLevels).length(MONITOR_PATCH.length)
 });
 
@@ -22,7 +21,6 @@ export const dmxCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mode'), value: mode }),
   z.object({ type: z.literal('blackout'), value: z.boolean() }),
   z.object({ type: z.literal('master'), value: percent }),
-  z.object({ type: z.literal('truss-test'), value: z.boolean() }),
   z.object({
     type: z.literal('level'),
     target: z.enum([...Object.keys(DMX_GROUPS), ...MONITOR_PATCH.map(spot => spot.id)]),

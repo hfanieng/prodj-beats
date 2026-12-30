@@ -6,7 +6,6 @@ import { defaultRigPatchFields, rigPatchCommandSchema, rigPatchStateSchema, type
 import { fixtureCatalogCommandSchema, fixtureCatalogSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingPatch } from '../domain/lighting-patch';
-import type { DmxTestTruss } from '../application/dmx-control';
 import { RIG_POSITIONS } from '../domain/rig';
 import { handleJsonCommand } from './dmx-control-api';
 
@@ -67,23 +66,6 @@ export class RigPatchStore {
         positionName: position.id, startAddress: Number(row.startAddress) }] : [];
     });
     return [...standard, ...custom];
-  }
-
-  outputTrusses(): DmxTestTruss[] {
-    const { trusses, fixtures } = this.state.active;
-    const addresses = new Set(this.outputPatch().map(fixture => fixture.startAddress));
-    const back = trusses.find(truss => truss.id === 'back');
-    const rearPrefix = `${back?.name.trim().toLowerCase() ?? 'backtruss'} `;
-    const order = (truss: Patch['trusses'][number]) => {
-      if (truss.id === 'front') return 0;
-      if (truss.id === 'back') return 2;
-      return truss.name.trim().toLowerCase().startsWith(rearPrefix) ? 3 : 1;
-    };
-    return [...trusses].sort((a, b) => order(a) - order(b)).flatMap(truss => {
-      const placed = fixtures.filter(fixture => fixture.trussId === truss.id)
-        .map(fixture => Number(fixture.startAddress)).filter(address => addresses.has(address));
-      return placed.length ? [{ name: truss.name, addresses: placed }] : [];
-    });
   }
 
   get revision() { return this.currentRevision; }

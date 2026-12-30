@@ -253,15 +253,6 @@ Master-Dimmer und Blackout wirken in beiden Modi. Blackout sendet Null-Frames,
 bis er in der Konsole aufgehoben wird. Beim regulären Beenden geht ebenfalls
 ein Null-Frame an die geöffneten Ziele.
 
-Für den Hardwaretest lässt **Traversen-Test** die belegten Traversen des
-übernommenen Rig-Patches nacheinander je drei Sekunden warmweiß leuchten.
-Die Testhelligkeit beträgt 25 % vor dem Master-Dimmer. Auf die Fronttruss folgen
-die mittleren Traversen, die Backtruss und ihre nach dem gleichen Namen
-benannten Erweiterungen (z. B. Backtruss 2). Die Konsole zeigt die aktuelle
-Traverse. Ein zweiter Klick stoppt den Test, und nach einem Durchlauf
-übernimmt wieder der vorherige Modus. Die Hardware-Ausgabe wird separat in
-**Connections** freigegeben.
-
 Modus und Regler gelten für den gemeinsamen Dev-Sender und bleiben bis zum
 Neustart erhalten. Der Sender startet in Automatik mit Master-Dimmer 100 %,
 aufgehobenem Blackout und dunklen manuellen Spots. In **Connections**
@@ -1112,12 +1103,6 @@ groups. Group sliders set the selected parameter on every spot in the group.
 Manual mode works without a DJ source. Switching to Automatic restores the
 configured live source. Master dimmer and blackout apply in both modes.
 Blackout sends zero frames until released in the console.
-
-For hardware checks, **Traversen-Test** lights each occupied truss in the applied
-rig patch in warm white for three seconds, at 25% before the master dimmer.
-It visits the front, middle trusses, back and its named extensions (e.g. Backtruss 2).
-The console shows the current truss. Click again to stop. After one pass, the
-previous mode resumes. Enable hardware output separately in **Connections**.
 
 The development sender shares settings across all browsers until restart. It
 starts in Automatic at 100% master dimmer, with blackout released and manual

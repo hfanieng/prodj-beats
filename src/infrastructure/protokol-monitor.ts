@@ -155,7 +155,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       });
       server.httpServer?.once('close', () => { library?.close(); cache?.close(); });
       const rigPatch = new RigPatchStore(resolve(server.config.root, '.local/rig-patch.json'), message => server.config.logger.warn(message));
-      const control = new DmxControl(rigPatch.outputPatch(), () => rigPatch.outputTrusses());
+      const control = new DmxControl(rigPatch.outputPatch());
       const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
       server.middlewares.use('/api/rig-patch', (request, response) => {
         void rigPatch.handle(request, response, patch => control.setPatch(patch));
