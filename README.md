@@ -627,8 +627,9 @@ LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
 Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
 startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie
 `npm run lyrics:id:syncedLyrics`. Bei Erfolg erscheint das Lyrics-Auge.
-Der manuelle Abruf protokolliert die LRCLIB-JSON-Antwort und die geparsten
-Zeitmarken in Millisekunden im lokalen Vite-Terminal.
+Der manuelle Abruf protokolliert die LRCLIB-JSON-Antwort im lokalen
+Vite-Terminal. Darunter erscheint das Feld `syncedLyrics` als LRC-Block
+mit einer Zeitmarke und ihrem Text pro Zeile.
 In der Spalte **Aktionen** öffnet das Auge **Lyrics**, wenn synchronisierte
 Zeilen im lokalen SQLite-Bestand oder als passende LRC-Datei vorhanden sind.
 Das Auge **Lighting** öffnet die zum Track importierten rekordbox-Analysedaten,
@@ -1397,8 +1398,9 @@ The development server opens the import read-only.
 For a track with a saved LRCLIB ID and missing synchronized lyrics, the refresh
 icon in **Actions** runs the same single-track import as
 `npm run lyrics:id:syncedLyrics`. The Lyrics eye appears after a successful import.
-The manual request logs the LRCLIB JSON response and parsed timestamps in
-milliseconds in the local Vite terminal.
+The manual request logs the LRCLIB JSON response in the local Vite terminal.
+It prints the `syncedLyrics` field below as an LRC block with one timestamp
+and its text per line.
 In **Actions**, the **Lyrics** eye opens synchronized lines from the local
 SQLite cache or a matching LRC file. The **Lighting** eye opens imported
 rekordbox analysis and the linked lighting bank when the link is unambiguous.

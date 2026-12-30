@@ -26,7 +26,7 @@ test('refresh imports a missing linked track by ID and logs JSON and timestamps'
   const logs: string[] = [];
   const payload = {
     id: 123, trackName: "It's a Test", artistName: 'Duo', albumName: 'Album', duration: 180.513,
-    syncedLyrics: '[00:01.20]Erste Testzeile\n[00:04.25]Zweite Testzeile',
+    syncedLyrics: '[00:01.20]Erste Testzeile\n[00:02.30] \n[00:04.25]Zweite Testzeile',
   };
   let requests = 0;
   const post = libraryLyricsRefresh({
@@ -63,8 +63,8 @@ test('refresh imports a missing linked track by ID and logs JSON and timestamps'
   assert.equal(await send(1), 204);
   assert.equal(requests, 2);
   assert.ok(logs.some(message => message.endsWith(JSON.stringify(payload))));
-  assert.ok(logs.some(message => message.endsWith('Zeitmarken (ms) [1200,4250]')));
+  assert.ok(logs.some(message => message.endsWith(` · syncedLyrics\n${payload.syncedLyrics}`)));
   const result = matchCachedLyrics(cachePath, track);
   assert.ok(result.status === 'matched');
-  assert.deepEqual(result.file.lines.map(line => line.timeMs), [1200, 4250]);
+  assert.deepEqual(result.file.lines.map(line => line.timeMs), [1200, 2300, 4250]);
 });

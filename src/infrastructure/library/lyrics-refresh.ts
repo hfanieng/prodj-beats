@@ -44,8 +44,13 @@ export function libraryLyricsRefresh(options: Options) {
           cachePath: options.cachePath,
           userAgent: options.userAgent,
           expectedTrack: track,
-          onJson: payload => options.log(`${prefix} · JSON ${JSON.stringify(payload)}`),
-          onTimestamps: times => options.log(`${prefix} · Zeitmarken (ms) ${JSON.stringify(times)}`)
+          onJson: payload => {
+            options.log(`${prefix} · JSON ${JSON.stringify(payload)}`);
+            if (payload && typeof payload === 'object' && 'syncedLyrics' in payload &&
+                typeof payload.syncedLyrics === 'string' && payload.syncedLyrics.length > 0) {
+              options.log(`${prefix} · syncedLyrics\n${payload.syncedLyrics}`);
+            }
+          },
         });
         if (result.status === 'matched') return 204;
         if (result.status === 'mismatch') return 409;

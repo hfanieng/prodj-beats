@@ -18,7 +18,6 @@ type ImportByIdOptions = {
   cache?: typeof cacheLyrics;
   expectedTrack?: TrackIdentity;
   onJson?: (payload: unknown) => void;
-  onTimestamps?: (timestampsMs: readonly number[]) => void;
 };
 
 export type SyncedLyricsImportSummary = {
@@ -113,7 +112,6 @@ export async function importSyncedLyricsById(id: number, options: ImportByIdOpti
   if (result.status !== 'matched') {
     return { status: 'not-found', id };
   }
-  options.onTimestamps?.(result.file.lines.map(line => line.timeMs));
   if (!result.file.lines.some(line => line.text.trim())) return { status: 'not-found', id };
   if (result.id !== id || (options.expectedTrack && matchLrc(options.expectedTrack, [result.file]).status !== 'matched')) {
     return { status: 'mismatch', id };
