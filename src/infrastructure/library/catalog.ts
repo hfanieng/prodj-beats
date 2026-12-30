@@ -22,6 +22,7 @@ const sortFields = {
   durationMs: 't.duration_ms',
   bpm: 't.bpm_x100',
   key: 'key COLLATE NOCASE',
+  rekordboxId: 'CAST(t.source_track_id AS INTEGER)',
   lrclibId: 'lrclibId',
 } as const;
 
@@ -45,6 +46,7 @@ export interface CatalogTrack {
   hasBeatgrid: number;
   hasPhrases: number;
   hasWaveform: number;
+  rekordboxId: string;
   lrclibId: number | null;
   hasLyrics: boolean;
   hasLighting: boolean;
@@ -137,6 +139,7 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
       EXISTS (SELECT 1 FROM beatgrids b WHERE b.track_id=t.id) AS hasBeatgrid,
       (SELECT s.phrase_count FROM song_structures s WHERE s.track_id=t.id) AS phraseCount,
       EXISTS (SELECT 1 FROM waveforms w WHERE w.track_id=t.id) AS hasWaveform,
+      t.source_track_id AS rekordboxId,
       ${hasLinks ? '(SELECT l.lrclib_id FROM track_lyrics_links l WHERE l.track_id=t.id)' : 'NULL'} AS lrclibId
       ${source} ${where}
       ORDER BY ${order} ${direction} NULLS LAST${albumSequence}, t.id ASC LIMIT ? OFFSET ?`)

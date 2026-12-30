@@ -17,7 +17,7 @@ const columns = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
   ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
   ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['analysis', 'Analyse', false],
-  ['osc', 'OSC', false], ['lrclibId', 'LRCLIB-ID'],
+  ['osc', 'OSC', false], ['rekordboxId', 'RB'], ['lrclibId', 'LRCLIB'],
 ];
 ---
 
@@ -122,7 +122,7 @@ const columns = [
     const columns = Object.entries({
       title: track.title, artist: track.artist, album: track.album, trackNumber: track.trackNumber, genre: track.genre,
       duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis,
-      osc: track.hasOsc, lrclibId: track.lrclibId,
+      osc: track.hasOsc, rekordboxId: track.rekordboxId, lrclibId: track.lrclibId,
     });
     const actions = row.insertCell();
     actions.className = 'data-table__actions';
@@ -427,6 +427,7 @@ const columns = [
     :global(#library-list th[data-column="album"]) { width: 11%; }
     :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
     :global(#library-list th[data-column="genre"]),
+    :global(#library-list th[data-column="rekordboxId"]),
     :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
     :global(#library-list th[data-column="durationMs"]),
     :global(#library-list th[data-column="key"]) { width: 6rem; }
