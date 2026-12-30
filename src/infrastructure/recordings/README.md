@@ -243,6 +243,10 @@ session ID, deck and grade. It is computed from the two read-only databases.
 An empty list indicates no confirmed observations in the available history.
 `null` indicates that the history could not be evaluated.
 
+The Library list uses the same associations for its OSC column. A green dot
+indicates at least one confirmed observation. The list API sends only the
+`hasOsc` status per track, with `null` when the assessment is unavailable.
+
 The recorder's original `match` stays visible beside the current `grade`.
 Candidates require the exact full title including version qualifiers and,
 when supplied, the exact observed artist.

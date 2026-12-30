@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { catalogLyrics, readCatalogDetail, readLibraryCatalog } from './library/catalog';
 import { cacheLyrics } from './lyrics-sqlite';
+import { readOscLibraryLinks } from './osc-comparison';
 
 test('library catalog pages filtered tracks and opens only available local details', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-'));
@@ -46,7 +47,7 @@ test('library catalog pages filtered tracks and opens only available local detai
   assert.deepEqual([filtered.total, filtered.filtered], [28, 1]);
   assert.deepEqual({ ...filtered.tracks[0] }, {
     id: 28, title: 'Track 28', artist: 'Ähnlich', album: 'Album', trackNumber: null, genre: 'Rock', durationMs: 180000, bpm: 118,
-    key: '8A', hasBeatgrid: 1, hasPhrases: 1, hasWaveform: 1, lrclibId: null, hasLyrics: false, hasLighting: true,
+    key: '8A', hasBeatgrid: 1, hasPhrases: 1, hasWaveform: 1, lrclibId: null, hasLyrics: false, hasLighting: true, hasOsc: false,
   });
   assert.equal(read('title=%25').filtered, 0);
 
@@ -69,6 +70,18 @@ test('library catalog pages filtered tracks and opens only available local detai
   assert.equal(lighting.phrases[0]?.endBeatExclusive, 9);
   assert.equal(lighting.waveforms[0]?.type, 'PWV5');
   assert.equal(readCatalogDetail(path, 27, 'lighting'), null);
+
+  const history = new DatabaseSync(join(dir, 'djay-osc-analysis.sqlite'));
+  history.exec(`CREATE TABLE tracks(id,session_id,origin,player,match_status,library_track_id,
+      artist,title,album,duration_ms,base_bpm,song_key);
+    INSERT INTO tracks VALUES
+      (1,1,'osc',1,'candidate',28,'Ähnlich','Track 28','Album',180000,118,NULL),
+      (2,1,'osc',2,'ambiguous',27,'Beispiel','Track 27','Album',180000,117,NULL);`);
+  history.close();
+  const search = new URLSearchParams('title=Track+2&sort=title&direction=desc');
+  const tracks = readLibraryCatalog(path, search, lyrics, readOscLibraryLinks(dir, path)).tracks;
+  assert.deepEqual(tracks.slice(0, 3).map(track => [track.id, track.hasOsc]), [[28, true], [27, false], [26, false]]);
+  assert.equal(readLibraryCatalog(path, search, lyrics, null).tracks[0]?.hasOsc, null);
 });
 
 test('album filters group only matching album slots backed by the same file', t => {

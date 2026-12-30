@@ -47,6 +47,7 @@ export interface CatalogTrack {
   lrclibId: number | null;
   hasLyrics: boolean;
   hasLighting: boolean;
+  hasOsc: boolean | null;
 }
 
 export interface CatalogPage {
@@ -94,7 +95,8 @@ function albumDuplicateIds(db: DatabaseSync, source: string, where: string, valu
   return duplicates;
 }
 
-export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics?: ReadLyrics): CatalogPage {
+export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics?: ReadLyrics,
+  oscLinks?: ReadonlyMap<number, readonly OscLibraryObservation[]> | null): CatalogPage {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
@@ -138,11 +140,12 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
       ${source} ${where}
       ORDER BY ${order} ${direction} NULLS LAST${albumSequence}, t.id ASC LIMIT ? OFFSET ?`)
       .all(...values, DEFAULT_PAGE_SIZE, (page - 1) * DEFAULT_PAGE_SIZE) as unknown as
-        (Omit<CatalogTrack, 'hasLyrics' | 'hasLighting' | 'hasPhrases'> & { phraseCount: number | null })[];
+        (Omit<CatalogTrack, 'hasLyrics' | 'hasLighting' | 'hasPhrases' | 'hasOsc'> & { phraseCount: number | null })[];
     const tracks = records.map(({ phraseCount, ...track }) => ({ ...track,
       hasPhrases: Number(phraseCount !== null && phraseCount > 0),
       hasLighting: Boolean(track.hasBeatgrid || phraseCount !== null || track.hasWaveform),
       hasLyrics: Boolean(lyrics?.({ ...track, duration: track.durationMs })),
+      hasOsc: oscLinks === null ? null : oscLinks?.has(track.id) ?? false,
     }));
     return { tracks, page, pageSize: DEFAULT_PAGE_SIZE, filtered, total };
   } finally { db.close(); }
@@ -204,6 +207,14 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
   } finally { db.close(); }
 }
 
+function catalogOscLinks(directory: string, path: string) {
+  try {
+    return readOscLibraryLinks(directory, path);
+  } catch {
+    return null;
+  }
+}
+
 export async function handleLibraryCatalog(request: IncomingMessage, response: ServerResponse, path: string,
   sources: LyricsSources, oscDirectory: string) {
   response.setHeader('Cache-Control', 'no-store');
@@ -224,19 +235,16 @@ export async function handleLibraryCatalog(request: IncomingMessage, response: S
       }
       const result = readCatalogDetail(path, id, detail, detail === 'lyrics' ? await catalogLyrics(sources) : undefined);
       if (result && detail === 'lighting') {
-        let oscObservations: OscLibraryObservation[] | null;
-        try {
-          oscObservations = readOscLibraryLinks(oscDirectory, path).get(id) ?? [];
-        } catch {
-          oscObservations = null;
-        }
+        const oscLinks = catalogOscLinks(oscDirectory, path);
+        const oscObservations = oscLinks ? oscLinks.get(id) ?? [] : null;
         response.writeHead(200).end(JSON.stringify({ ...result, oscObservations }));
       } else {
         response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
       }
       return;
     }
-    response.end(JSON.stringify(readLibraryCatalog(path, searchParams, await catalogLyrics(sources))));
+    const lyrics = await catalogLyrics(sources);
+    response.end(JSON.stringify(readLibraryCatalog(path, searchParams, lyrics, catalogOscLinks(oscDirectory, path))));
   } catch {
     response.writeHead(503).end(JSON.stringify({ error: 'Der lokale Library-Import ist nicht verfügbar.' }));
   }

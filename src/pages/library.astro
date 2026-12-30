@@ -15,7 +15,8 @@ const filters = [
 const columns = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
   ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
-  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['', 'Analyse'], ['lrclibId', 'LRCLIB-ID'],
+  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['analysis', 'Analyse', false],
+  ['osc', 'OSC', false], ['lrclibId', 'LRCLIB-ID'],
 ];
 ---
 
@@ -38,9 +39,9 @@ const columns = [
     <DataTable slot="table" label="Library" scrollable>
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
-        {columns.map(([key, label]) => (
-          <th scope="col" data-column={key || 'analysis'} aria-sort={key === 'title' ? 'ascending' : undefined}>
-            {key ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
+        {columns.map(([key, label, sortable = true]) => (
+          <th scope="col" data-column={key} aria-sort={key === 'title' ? 'ascending' : undefined}>
+            {sortable ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
               {label}
               <span class="table-sort__indicator" aria-hidden="true">
                 <span class="sort-up"><Icon name="chevron-up" size={16} /></span>
@@ -106,7 +107,8 @@ const columns = [
     ].filter(Boolean).join(' · ');
     const columns = Object.entries({
       title: track.title, artist: track.artist, album: track.album, trackNumber: track.trackNumber, genre: track.genre,
-      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis, lrclibId: track.lrclibId,
+      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis,
+      osc: track.hasOsc, lrclibId: track.lrclibId,
     });
     const actions = row.insertCell();
     actions.className = 'data-table__actions';
@@ -120,6 +122,10 @@ const columns = [
     for (const [column, value] of columns) {
       const cell = row.insertCell();
       cell.dataset.column = column;
+      if (column === 'osc') {
+        renderOscStatus(cell, track.hasOsc);
+        continue;
+      }
       cell.textContent = String(value || '–');
       if (value && ['title', 'artist', 'album', 'genre', 'analysis'].includes(column)) cell.title = String(value);
       if (column === 'key' && track.key) {
@@ -128,6 +134,20 @@ const columns = [
       }
     }
     return row;
+  }
+
+  function renderOscStatus(cell: HTMLTableCellElement, hasOsc: CatalogTrack['hasOsc']) {
+    const symbol = document.createElement('span');
+    symbol.setAttribute('aria-hidden', 'true');
+    if (hasOsc === true) symbol.className = 'library-osc-dot';
+    else symbol.textContent = '–';
+
+    const label = document.createElement('span');
+    label.className = 'sr-only';
+    label.textContent = hasOsc === true ? 'Bestätigte OSC-Aufnahmen vorhanden'
+      : hasOsc === false ? 'Keine bestätigten OSC-Aufnahmen' : 'OSC-Status nicht verfügbar';
+    cell.title = label.textContent;
+    cell.append(symbol, label);
   }
 
   function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
@@ -309,6 +329,14 @@ const columns = [
     font-variant-numeric: tabular-nums;
     font-weight: 650;
   }
+  :global(#library-list [data-column="osc"]) { text-align: center; }
+  :global(#library-list .library-osc-dot) {
+    display: inline-block;
+    width: .65rem;
+    height: .65rem;
+    border-radius: 50%;
+    background: var(--color-accent);
+  }
   .table-sort__indicator span { display: flex; }
   [aria-sort="ascending"] .sort-down, [aria-sort="descending"] .sort-up { display: none; }
 
@@ -338,6 +366,7 @@ const columns = [
     :global(#library-list th[data-column="key"]) { width: 6rem; }
     :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
     :global(#library-list th[data-column="analysis"]) { width: 15%; }
+    :global(#library-list th[data-column="osc"]) { width: 3.5rem; }
     .table-sort { gap: .3rem; }
     .table-sort__indicator { flex-direction: column; }
     .table-sort__indicator :global(svg) { width: 12px; height: 12px; }
