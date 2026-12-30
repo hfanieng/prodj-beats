@@ -49,6 +49,41 @@ test('timed lines follow OSC positions between beats, during pause and after a b
   stop();
 });
 
+test('a paused rewind with zero bar and beat retains the track for lyrics when playback resumes', t => {
+  const source = new DjayOscEventSource(1);
+  const session = new ProDjLinkSession();
+  t.after(observeSession(source, session, () => {}, () => {}));
+  const deck = () => session.snapshot().decks[0]!;
+  const lyrics = [{ timeMs: 400, text: 'Erste Zeile' }, { timeMs: 800, text: 'Zweite Zeile' }];
+  const line = () => currentLrcText(lyrics, deck().positionMs);
+  send(source, 1, 1000, { 'song/loaded': 1, 'song/title': 'Testtitel', 'song/artist': 'Testduo',
+    'playback/playing': 1, 'playback/bar': 14, 'playback/beat': 2, 'playback/time': 29.2 });
+  const track = deck().track?.source;
+  assert.ok(track);
+  send(source, 1, 1100, { 'playback/playing': 0 });
+  assert.equal(line(), 'Zweite Zeile');
+
+  for (let ms = 1150; ms <= 3650; ms += 500) {
+    beat(source, 1, ms, 0, 0, 0);
+    source.expire(ms);
+  }
+  assert.equal(deck().positionMs, 0);
+  assert.equal(deck().beat?.beatWithinBar, null);
+  assert.equal(line(), null);
+  assert.equal(source.trackFor(1, track.id)?.title, 'Testtitel');
+
+  send(source, 1, 3750, { 'playback/playing': 1, 'playback/bar': 0, 'playback/beat': 0, 'playback/time': 0 });
+  beat(source, 1, 4250, 1, 1, 0.5);
+  assert.deepEqual(deck().track?.source, track);
+  assert.equal(deck().playbackStatus, 'playing');
+  assert.equal(line(), 'Erste Zeile');
+
+  beat(source, 2, 5700, 1, 1, 0.5);
+  beat(source, 2, 5750, 1, 1, 0.55);
+  assert.equal(source.trackFor(1, track.id), undefined);
+  assert.equal(deck().track, null);
+});
+
 test('restores both deck cards from matched cache entries and replaces stale metadata on track change', () => {
   const source = new DjayOscEventSource(1);
   const snapshot = new ProDjLinkSession();

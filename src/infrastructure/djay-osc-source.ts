@@ -278,7 +278,8 @@ export class DjayOscEventSource implements EventSource {
           this.position(player, deck, now, deck.positionSeconds);
         }
       }
-      if (!deck.last || now - deck.last.ms < signalTimeoutMs) continue;
+      // Transport still arrives at the start cue even when bar and beat are zero.
+      if (deck.lastTransportMs === undefined || this.hasTransport(player, now)) continue;
       this.clearTrack(player, deck, now);
       this.decks.delete(player);
     }
@@ -364,7 +365,8 @@ export class DjayOscEventSource implements EventSource {
     const before = deck.last;
     const oldPosition = deck.positionSeconds;
     if (seconds !== null && seconds >= 0) deck.positionSeconds = seconds;
-    const seek = !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
+    const backwardSeek = seconds !== null && seconds >= 0 && oldPosition !== undefined && seconds < oldPosition - 0.02;
+    const seek = backwardSeek || !!(before && sample && (sample.seconds < before.seconds - 0.02 ||
       sample.seconds - before.seconds > Math.max(0.25, 2 * (ms - before.ms) / 1000)));
     const oldPlaying = deck.playing;
     const previousSection = deck.section;
@@ -385,6 +387,7 @@ export class DjayOscEventSource implements EventSource {
 
     if (seek) {
       deck.section = deck.next = undefined;
+      if (!sample) deck.last = undefined;
     }
     if (seek || deck.playing === false) {
       if (seek || oldPlaying === true) this.lineFaders.delete(player);

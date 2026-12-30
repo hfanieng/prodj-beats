@@ -53,6 +53,9 @@ Die ersten Werte sind `0` C-Dur, `1` a-Moll, `2` Des-Dur, `3` b-Moll, `4` D-Dur.
 - **Timing:** `playback/beat` entspricht `beatWithinBar`. Die Eins markiert den
   Taktbeginn. `trackBeat` steht im Projektvertrag für die absolute Beatnummer im
   Track und bleibt für diese Quelle offen.
+  Beim Rücksprung an den Start kann djay für Takt und Beat vorübergehend null
+  melden. Solange das Deck Positionsdaten sendet, bleibt der geladene Track
+  verfügbar und Lyrics folgen der neuen Position.
 - **Abschnitte:** Mit `upcomingType` lässt sich ein Licht-Cue vorbereiten. Die
   Adresse liefert einen Abschnittstyp. Für die Cue-Anzeige vergleicht der
   Recorder `type` mit dem empfangenen Beat 1. Der gemessene Vorlauf variiert.
