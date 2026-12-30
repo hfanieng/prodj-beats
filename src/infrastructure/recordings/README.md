@@ -249,8 +249,10 @@ indicates at least one confirmed observation. The list API sends only the
 The Lighting detail page compares the rekordbox analysis with one confirmed
 playback. It prefers the newest complete run and otherwise labels the newest
 readable completed playback as a partial or unverified run. A complete run has
-one continuous observed range whose endpoints are within 250 ms of track start
-and end. `oscPlayback`
+one continuous beat-timed range starting within 250 ms of track start, and a
+continuous position trace reaching within 250 ms of the end. Position samples
+after the last valid beat can confirm playback coverage. They do not extend
+the reported beat or section range. `oscPlayback`
 identifies that playback, the recording interval and the deck. Original BPM
 and key come from OSC song messages in its bounded log range. Beats and section
 positions are grouped by continuous observed track ranges. Gaps and seeks do

@@ -17,10 +17,13 @@ export const OSC_SAMPLE_GAP_MS = 250;
 export class PassageReader {
   readonly passages: Passage[] = [];
   private previous?: Sample;
+  private lastPosition?: { at: number; ms: number };
   private current?: string | null;
   private next?: Cue;
   private prior?: Cue;
   private pending: (Section & { at: number })[] = [];
+
+  get observedEndMs() { return this.lastPosition?.ms ?? null; }
 
   accept(fields: Map<string, unknown>, at: number, active: boolean) {
     if (active && fields.has('segment/upcomingType')) {
@@ -45,10 +48,22 @@ export class PassageReader {
     }
     if (!active) return;
     const time = fields.get('time'), bar = fields.get('bar'), beat = fields.get('beat'), phase = fields.get('phase');
-    if (typeof time !== 'number' || !Number.isFinite(time) || time < 0 ||
-        typeof bar !== 'number' || !Number.isInteger(bar) || bar < 1 ||
-        typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1 || beat > 4) return;
-    const sample: Sample = { at, ms: time * 1000, index: (bar - 1) * 4 + beat - 1,
+    if (typeof time !== 'number' || !Number.isFinite(time) || time < 0) return;
+    const ms = time * 1000;
+    if (typeof bar !== 'number' || !Number.isInteger(bar) || bar < 1 ||
+        typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1 || beat > 4) {
+      // djay can keep sending position through the outro after the beat grid ends.
+      const last = this.lastPosition;
+      if (last) {
+        const dt = at - last.at;
+        const delta = ms - last.ms;
+        this.lastPosition = dt <= OSC_SAMPLE_GAP_MS && delta >= -20 && delta <= Math.max(OSC_SAMPLE_GAP_MS, dt * 2)
+          ? { at, ms } : undefined;
+      }
+      return;
+    }
+    this.lastPosition = { at, ms };
+    const sample: Sample = { at, ms, index: (bar - 1) * 4 + beat - 1,
       phase: typeof phase === 'number' && phase >= 0 && phase < 1 ? phase : undefined };
     this.previous = sample;
     const dt = before ? at - before.at : 0;
@@ -141,5 +156,5 @@ export async function readPlayback(path: string, span: Interval) {
     }
   } finally { stream.destroy(); }
   if (!started || offset !== span.end_byte || !Number.isFinite(end.elapsedMs) || previous > end.elapsedMs) throw new Error('Incomplete recording');
-  return { passages: reader.passages, originalBpm, originalKey, conflict };
+  return { passages: reader.passages, observedEndMs: reader.observedEndMs, originalBpm, originalKey, conflict };
 }

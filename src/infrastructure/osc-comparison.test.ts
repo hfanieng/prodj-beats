@@ -89,6 +89,18 @@ test('segment comparison uses known overlap, actual boundaries and matching cues
   assert.equal(f.transitions[0].leadMs, 120);
 });
 
+test('position-only outro can confirm the end without extending beat coverage', () => {
+  const reader = new PassageReader();
+  reader.accept(new Map([['time', 9], ['bar', 5], ['beat', 1]]), 0, true);
+  for (let i = 1; i <= 6; i++) {
+    reader.accept(new Map([['time', 9 + i / 10], ['bar', 0], ['beat', 0]]), i * 100, true);
+  }
+  assert.equal(reader.observedEndMs, 9600);
+  assert.equal(reader.passages[0].end, 9000);
+  reader.accept(new Map([['time', 29], ['bar', 0], ['beat', 0]]), 700, true);
+  assert.equal(reader.observedEndMs, null);
+});
+
 test('bounded offline reads validate identities and end packets without exposing metadata', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'osc-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -123,7 +135,8 @@ test('bounded offline reads validate identities and end packets without exposing
     append(ms, { time: ms / 1000, bar: Math.floor(ms / 2000) + 1, beat: Math.floor(ms / 500) % 4 + 1,
       phase: ms % 500 / 500 });
   }
-  const end = append(9100, { playing: 0 });
+  for (let ms = 9100; ms <= 9600; ms += 100) append(ms, { time: ms / 1000, bar: 0, beat: 0 });
+  const end = append(9700, { playing: 0 });
   writeFileSync(path, log + '{unfinished');
   const h = new DatabaseSync(history);
   h.exec(`CREATE TABLE sessions(id,sender);
@@ -135,8 +148,8 @@ test('bounded offline reads validate identities and end packets without exposing
       (3,1,'osc',2,0,0,0,'candidate',1,'private','title',NULL,10000,120,0),
       (4,1,'cache',1,0,0,0,'candidate',1,'private','title',NULL,10000,120,0);
     CREATE TABLE playback(id,track_id,started_ms,start_byte,ended_ms,end_byte,end_reason);
-    INSERT INTO playback VALUES(1,1,1,${start},9100,${end},'stop'),(2,1,1,${start},NULL,NULL,NULL),
-      (3,1,1,${start},9100,${end},'snapshot-end'),(4,1,1,${start},9100,${end+1},'stop')`);
+    INSERT INTO playback VALUES(1,1,1,${start},9700,${end},'stop'),(2,1,1,${start},NULL,NULL,NULL),
+      (3,1,1,${start},9700,${end},'snapshot-end'),(4,1,1,${start},9700,${end+1},'stop')`);
   h.close();
   const files = [history, library, path];
   const before = files.map(f => readFileSync(f));
@@ -152,7 +165,7 @@ test('bounded offline reads validate identities and end packets without exposing
   assert.deepEqual(
     [playback.playbackId, playback.observationId, playback.deck, playback.startedAtMs, playback.endedAtMs,
       playback.bpm, playback.key],
-    [1, 1, 1, 1, 9100, 120, '8B'],
+    [1, 1, 1, 1, 9700, 120, '8B'],
   );
   assert.deepEqual(playback.passages, [{
     startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro' }],
@@ -171,7 +184,7 @@ test('bounded offline reads validate identities and end packets without exposing
   const laterEnd = append(10200, { playing: 0 });
   writeFileSync(path, log);
   const fullRun = new DatabaseSync(history);
-  fullRun.exec(`UPDATE tracks SET duration_ms=9000 WHERE id=1;
+  fullRun.exec(`UPDATE tracks SET duration_ms=9600 WHERE id=1;
     INSERT INTO playback VALUES(5,1,10000,${laterStart},10200,${laterEnd},'stop')`);
   assert.deepEqual(await readOscLibraryPlayback(dir, observations), { ...playback, coverage: 'complete' });
   fullRun.exec('DELETE FROM playback WHERE id=5; UPDATE tracks SET duration_ms=10000 WHERE id=1');
