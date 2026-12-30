@@ -70,7 +70,8 @@ export default function LyricsPreview() {
       <div><dt>Deck</dt><dd>{deck.player}</dd></div>
       <div><dt>Trackposition</dt><dd>{formatTime(positionMs)}</dd></div>
       {result?.status === 'matched' && result.source && <div>
-        <dt>Lyrics-Quelle</dt><dd>{result.source === 'sqlite' ? 'SQLite · SYLT' : 'MP3 · SYLT'}</dd>
+        <dt>Lyrics-Quelle</dt><dd>{result.source === 'sqlite'
+          ? `SQLite · ${result.format === 'lrc' ? 'LRC' : 'SYLT'}` : 'MP3 · SYLT'}</dd>
       </div>}
     </dl>}
     {track && notice && <p class="lyrics-card__notice" role="status">{notice}</p>}

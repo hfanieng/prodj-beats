@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { DjayOscEventSource } from './djay-osc-source';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { handleLyricsMatch, resolveLocalLyrics } from './lyrics-match';
-import { cacheSylt, matchCachedLyrics } from './lyrics-sqlite';
+import { cacheLyrics, matchCachedLyrics, migrateLyricsCache } from './lyrics-sqlite';
 
 function loadTrack(source: DjayOscEventSource, title: string, ms: number, artist: string | null = 'Test Duo') {
   const fields = {
@@ -110,13 +111,43 @@ test('a SQLite hit resolves without reading LRC or MP3', async t => {
   const path = join(directory, 'lyrics.sqlite');
   const identity = { title: 'Probe', artist: 'Test Duo', album: 'Album', durationMs: 180_000 };
   const lines = [{ timeMs: 2500, text: 'Testsignal' }];
-  assert.deepEqual(cacheSylt(path, identity, lines), { changed: true, timestamps: 1 });
-  assert.deepEqual(cacheSylt(path, identity, lines), { changed: false, timestamps: 1 });
+  assert.deepEqual(cacheLyrics(path, identity, 'sylt', lines), { changed: true, timestamps: 1 });
+  assert.deepEqual(cacheLyrics(path, identity, 'sylt', lines), { changed: false, timestamps: 1 });
   const source = new DjayOscEventSource(null);
   loadTrack(source, 'Probe', 1000, null);
   const result = await resolveLocalLyrics(() => source.trackFor(1, 1),
     () => assert.fail('LRC must not be read'), () => 'Test Duo', () => assert.fail('MP3 must not be read'),
     track => matchCachedLyrics(path, track));
-  assert.deepEqual(result, { status: 'matched', source: 'sqlite', libraryArtist: 'Test Duo', lines });
+  assert.deepEqual(result, { status: 'matched', source: 'sqlite', format: 'sylt', libraryArtist: 'Test Duo', lines });
   assert.equal(matchCachedLyrics(path, { ...identity, duration: 181_001 }).status, 'not-found');
+});
+
+test('migrates existing SYLT and LRCLIB references and reads LRC from the same cache', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'prodj-lyrics-migration-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'lyrics.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(`CREATE TABLE sylt_tracks (title TEXT,artist TEXT,album TEXT,duration_ms INTEGER,cues TEXT);
+    INSERT INTO sylt_tracks VALUES('Alt','Test Duo','Album',180000,'[{"timeMs":2500,"text":"SYLT-Zeile"}]');
+    CREATE TABLE lrclib_track_matches (lrclib_id INTEGER);
+    INSERT INTO lrclib_track_matches VALUES(123)`);
+  old.close();
+  const identity = { title: 'Alt', artist: 'Test Duo', album: 'Album', duration: 180_000 };
+  assert.equal(matchCachedLyrics(path, identity).status, 'matched');
+  migrateLyricsCache(path);
+  migrateLyricsCache(path);
+  const migrated = new DatabaseSync(path, { readOnly: true });
+  try {
+    assert.equal(migrated.prepare('SELECT lrclib_id FROM lrclib_track_matches').get()?.lrclib_id, 123);
+    assert.equal(migrated.prepare('SELECT format FROM lyrics_tracks').get()?.format, 'sylt');
+    assert.equal(migrated.prepare('SELECT count(*) n FROM sylt_tracks').get()?.n, 1);
+  } finally { migrated.close(); }
+  const lines = [{ timeMs: -500, text: 'LRC-Zeile' }];
+  assert.deepEqual(cacheLyrics(path, { ...identity, title: 'Neu', durationMs: 180_000 }, 'lrc', lines),
+    { changed: true, timestamps: 1 });
+  const source = new DjayOscEventSource(null);
+  loadTrack(source, 'Neu', 1000);
+  const result = await resolveLocalLyrics(() => source.trackFor(1, 1), () => assert.fail('LRC folder must not be read'),
+    undefined, () => assert.fail('MP3 must not be read'), track => matchCachedLyrics(path, track));
+  assert.deepEqual(result, { status: 'matched', source: 'sqlite', format: 'lrc', lines });
 });

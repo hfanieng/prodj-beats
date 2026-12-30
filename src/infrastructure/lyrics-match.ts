@@ -38,7 +38,7 @@ export async function resolveLocalLyrics(trackFor: () => ReturnType<DjayOscEvent
   const cached = readCached?.(initialIdentity.track);
   const initialContext = initialIdentity.libraryArtist ? { libraryArtist: initialIdentity.libraryArtist } : {};
   if (cached?.status === 'matched') {
-    return { status: 'matched', source: 'sqlite', lines: [...cached.file.lines], ...initialContext };
+    return { status: 'matched', source: 'sqlite', format: cached.file.format, lines: [...cached.file.lines], ...initialContext };
   }
   if (cached?.status === 'ambiguous') return { status: 'ambiguous', ...initialContext };
 

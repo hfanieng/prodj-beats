@@ -4,11 +4,21 @@ import { parseLrc, type LrcParseResult } from '../domain/lrc';
 import { matchLrc, type TrackIdentity } from '../domain/lrc-match';
 import { readMp3Lyrics } from './mp3-lyrics';
 
-type LocalLrcFile = { name: string } & (LrcParseResult | { status: 'unreadable' | 'invalid-encoding' });
+type LocalLrcResult = LrcParseResult | { status: 'unreadable' | 'invalid-encoding' };
+type LocalLrcFile = { name: string } & LocalLrcResult;
 type LocalLrcDirectory = { status: 'ready'; files: readonly LocalLrcFile[] } | { status: 'missing' | 'unreadable' };
 
 function lyricsDirectory(env: Readonly<Record<string, string | undefined>>, root: string) {
   return resolve(root, env.PRODJ_LRC_DIR?.trim() || '.local/lyrics');
+}
+
+export async function readLrcFile(path: string): Promise<LocalLrcResult> {
+  let data: Buffer;
+  try { data = await readFile(path); } catch { return { status: 'unreadable' }; }
+  let source: string;
+  try { source = new TextDecoder('utf-8', { fatal: true }).decode(data); }
+  catch { return { status: 'invalid-encoding' }; }
+  return parseLrc(source);
 }
 
 export async function readLocalLrc(env: Readonly<Record<string, string | undefined>> = process.env, root = process.cwd()): Promise<LocalLrcDirectory> {
@@ -22,21 +32,7 @@ export async function readLocalLrc(env: Readonly<Record<string, string | undefin
 
   const files: LocalLrcFile[] = [];
   for (const { name } of entries.filter(entry => entry.isFile() && extname(entry.name).toLowerCase() === '.lrc')) {
-    let data: Buffer;
-    try {
-      data = await readFile(join(directory, name));
-    } catch {
-      files.push({ name, status: 'unreadable' });
-      continue;
-    }
-    let source: string;
-    try {
-      source = new TextDecoder('utf-8', { fatal: true }).decode(data);
-    } catch {
-      files.push({ name, status: 'invalid-encoding' });
-      continue;
-    }
-    files.push({ name, ...parseLrc(source) });
+    files.push({ name, ...await readLrcFile(join(directory, name)) });
   }
   return { status: 'ready', files };
 }

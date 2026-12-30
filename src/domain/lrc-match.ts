@@ -10,16 +10,17 @@ export interface TrackIdentity {
 }
 
 export const lrcDurationToleranceMs = 1000;
-const normalize = (value: string | null | undefined) => value?.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase() || '';
+export const normalizeLyricsField = (value: string | null | undefined) =>
+  value?.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase() || '';
 
 export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: readonly T[]) {
-  const title = normalize(track.title);
-  const artist = normalize(track.artist);
+  const title = normalizeLyricsField(track.title);
+  const artist = normalizeLyricsField(track.artist);
   if (!title || !artist) return { status: 'waiting' } as const;
-  const album = normalize(track.album);
+  const album = normalizeLyricsField(track.album);
   const candidates = files.filter(({ metadata }) => {
-    if (normalize(metadata.title) !== title || normalize(metadata.artist) !== artist) return false;
-    const candidateAlbum = normalize(metadata.album);
+    if (normalizeLyricsField(metadata.title) !== title || normalizeLyricsField(metadata.artist) !== artist) return false;
+    const candidateAlbum = normalizeLyricsField(metadata.album);
     if (album && candidateAlbum && album !== candidateAlbum) return false;
     return !track.duration || !metadata.durationMs || Math.abs(track.duration - metadata.durationMs) <= lrcDurationToleranceMs;
   });
@@ -29,8 +30,10 @@ export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: reado
 }
 
 const matchContext = z.object({ libraryArtist: z.string().optional() });
+export const lyricsFormatSchema = z.enum(['sylt', 'lrc']);
+export type LyricsFormat = z.infer<typeof lyricsFormatSchema>;
 export const lrcMatchStatusSchema = z.union([
-  matchContext.extend({ status: z.literal('matched'), source: z.enum(['sylt', 'sqlite']).optional(),
+  matchContext.extend({ status: z.literal('matched'), source: z.enum(['sylt', 'sqlite']).optional(), format: lyricsFormatSchema.optional(),
     lines: z.array(z.object({ timeMs: z.number().int(), text: z.string() })).min(1) }),
   matchContext.extend({ status: z.enum(['waiting', 'artist-unresolved', 'ambiguous', 'not-found', 'missing', 'unreadable']) })
 ]);
