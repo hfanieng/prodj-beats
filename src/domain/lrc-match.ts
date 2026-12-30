@@ -11,7 +11,7 @@ export interface TrackIdentity {
 
 export const lrcDurationToleranceMs = 1000;
 export const normalizeLyricsField = (value: string | null | undefined) =>
-  value?.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase() || '';
+  value?.normalize('NFC').trim().replace(/[‘’]/gu, "'").replace(/\s+/gu, ' ').toLowerCase() || '';
 
 export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: readonly T[]) {
   const title = normalizeLyricsField(track.title);
