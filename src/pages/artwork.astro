@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ArtworkPreview from '../components/ArtworkPreview';
+---
+
+<BaseLayout view="artwork" title="ProDJ Beats | Artwork" description="Artwork-Ansicht für ProDJ Beats.">
+  <h1 class="sr-only">Artwork</h1>
+  <ArtworkPreview client:load />
+</BaseLayout>

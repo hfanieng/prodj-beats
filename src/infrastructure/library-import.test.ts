@@ -279,6 +279,35 @@ async function syncFixture(t: Parameters<typeof fixture>[0]) {
   return { ...ctx, sync: () => syncLibrary(target, source, root) };
 }
 
+test('live artwork resolves local metadata and covers without guessing between different releases', async t => {
+  const { target } = await syncFixture(t);
+  const library = new DatabaseSync(target);
+  const playback = openPlaybackLibrary(target);
+  t.after(() => { playback.close(); library.close(); });
+  const track = { title: "Über 'Test'", artist: 'Example', album: 'Album', duration: 123500 };
+  const artwork = playback.findTrackArtwork(track);
+  assert.equal(artwork?.title, track.title);
+  assert.equal(artwork?.artist, track.artist);
+  assert.equal(artwork?.album, track.album);
+  assert.ok(artwork?.jpg);
+  assert.deepEqual(playback.findTrackArtwork({ ...track, artist: null, album: null }), artwork);
+  assert.equal(playback.findTrackArtwork({ ...track, album: 'Different release' }), null);
+  assert.equal(playback.findTrackArtwork({ ...track, duration: 124001 }), null);
+  library.exec("UPDATE tracks SET artwork_id=NULL WHERE source_track_id='6'");
+  assert.deepEqual(playback.findTrackArtwork({ title: 'Other', duration: 12000 }),
+    { title: 'Other', artist: null, album: null, jpg: null });
+
+  library.exec(`UPDATE tracks SET title=(SELECT title FROM tracks WHERE source_track_id='5'), duration_ms=123000
+    WHERE source_track_id='6'`);
+  assert.equal(playback.findTrackArtwork({ ...track, artist: null, album: null }), null);
+  assert.deepEqual(playback.findTrackArtwork(track), artwork);
+  library.exec(`UPDATE tracks SET (album_id,artwork_id)=(SELECT album_id,artwork_id FROM tracks WHERE source_track_id='5')
+    WHERE source_track_id='6';
+    INSERT INTO track_artists SELECT (SELECT id FROM tracks WHERE source_track_id='6'),artist_id,role,position
+    FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE source_track_id='5') AND role='artist'`);
+  assert.deepEqual(playback.findTrackArtwork(track), artwork);
+});
+
 function addPlaylists(db: DatabaseSync) {
   db.exec(`CREATE TABLE djmdPlaylist(ID,ParentID,Name,Seq,Attribute,SmartList,rb_local_deleted);
     INSERT INTO djmdPlaylist VALUES('a','root','Folder',1,1,NULL,0),('b','a','Set',2,0,NULL,0),
@@ -541,6 +570,7 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
       FROM track_artists WHERE role='artist';
     INSERT INTO song_structures SELECT (SELECT id FROM tracks WHERE master_song_id='26'),
       mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs), identity.artist);
   assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Album'), undefined);
   assert.equal(playback.resolve(identity), null);
   assert.equal(playback.resolveOsc(osc), undefined);
