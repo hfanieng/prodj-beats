@@ -7,7 +7,8 @@ import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../../domain
 import type { LrcLine } from '../../domain/lrc';
 import { readLocalLrc } from '../local-lrc';
 import { matchCachedLyrics } from '../lyrics-sqlite';
-import { readOscLibraryLinks, type OscLibraryObservation } from '../osc-comparison';
+import { readOscLibraryLinks, readOscLibraryPlayback, type OscLibraryObservation, type OscLibraryPlayback } from '../osc-comparison';
+import { readBeatgrid } from './beatgrid';
 
 type ReadLyrics = (track: TrackIdentity) => { source: string; lines: readonly LrcLine[] } | null;
 type LyricsSources = { cachePath: string; readDirectory: () => ReturnType<typeof readLocalLrc> };
@@ -176,6 +177,11 @@ export type CatalogDetail = { track: DetailTrack; data: NonNullable<ReturnType<R
     phrases: LightingFields[]; waveforms: LightingFields[];
   } };
 
+export type CatalogDetailResponse = CatalogDetail & {
+  oscObservations?: readonly OscLibraryObservation[] | null;
+  oscPlayback?: OscLibraryPlayback;
+};
+
 export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics' | 'lighting',
   lyrics?: ReadLyrics): CatalogDetail | null {
   const db = new DatabaseSync(path, { readOnly: true });
@@ -198,8 +204,13 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
       ? db.prepare(`SELECT bank,macro_pattern_id AS macroPatternId
         FROM v_track_lighting WHERE track_id=? AND identity_matches=1`).get(trackId) as LightingFields | undefined
       : undefined;
-    const phrases = db.prepare(`SELECT kind,start_beat AS startBeat,end_beat_exclusive AS endBeatExclusive
+    const phraseRows = db.prepare(`SELECT kind,start_beat AS startBeat,end_beat_exclusive AS endBeatExclusive
       FROM phrases WHERE track_id=? ORDER BY position`).all(trackId) as LightingFields[];
+    let grid: ReturnType<typeof readBeatgrid> = null;
+    if (beatgrid && phraseRows.length) {
+      try { grid = readBeatgrid(db, trackId); } catch { /* Keep phrase beat positions when timing is unavailable. */ }
+    }
+    const phrases = phraseRows.map(phrase => ({ ...phrase, startMs: grid?.[Number(phrase.startBeat) - 1]?.ms ?? null }));
     const waveforms = db.prepare(`SELECT type,sample_count AS samples,samples_per_second AS sampleRate
       FROM waveforms WHERE track_id=? ORDER BY type`).all(trackId) as LightingFields[];
     return beatgrid || structure || assignment || waveforms.length
@@ -237,7 +248,11 @@ export async function handleLibraryCatalog(request: IncomingMessage, response: S
       if (result && detail === 'lighting') {
         const oscLinks = catalogOscLinks(oscDirectory, path);
         const oscObservations = oscLinks ? oscLinks.get(id) ?? [] : null;
-        response.writeHead(200).end(JSON.stringify({ ...result, oscObservations }));
+        const oscPlayback = oscObservations?.length
+          ? await readOscLibraryPlayback(oscDirectory, oscObservations).catch(() => ({ status: 'unavailable' } as const))
+          : undefined;
+        const payload: CatalogDetailResponse = { ...result, oscObservations, oscPlayback };
+        response.writeHead(200).end(JSON.stringify(payload));
       } else {
         response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
       }

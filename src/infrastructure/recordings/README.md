@@ -246,6 +246,14 @@ An empty list indicates no confirmed observations in the available history.
 The Library list uses the same associations for its OSC column. A green dot
 indicates at least one confirmed observation. The list API sends only the
 `hasOsc` status per track, with `null` when the assessment is unavailable.
+The Lighting detail page compares the rekordbox analysis with the newest
+readable completed playback from the confirmed observations. `oscPlayback`
+identifies that playback, the recording interval and the deck. Original BPM
+and key come from OSC song messages in its bounded log range. Beats and section
+positions are grouped by continuous observed track ranges. Gaps and seeks do
+not extend a range. rekordbox phrase starts use the track position of their
+start beat when the grid can be decoded. A load without a completed playback is shown as metadata
+only. This detail view reads the log and databases without modifying them.
 
 The recorder's original `match` stays visible beside the current `grade`.
 Candidates require the exact full title including version qualifiers and,

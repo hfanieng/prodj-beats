@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
-import { compareHistory, inspectMatches, readOscLibraryLinks } from './osc-comparison';
+import { compareHistory, inspectMatches, readOscLibraryLinks, readOscLibraryPlayback } from './osc-comparison';
 import { openHistory } from '../../scripts/djay-osc-history.mjs';
 import { PassageReader } from './osc-passages';
 
@@ -112,12 +112,12 @@ test('bounded offline reads validate identities and end packets without exposing
   function append(ms: number, fields: Record<string, unknown>) {
     const offset = Buffer.byteLength(log);
     const messages = Object.entries(fields).map(([field, value]) => ({
-      address: '/djay/turntable1/playback/' + field, args: [value]
+      address: '/djay/turntable1/' + (field.startsWith('song/') ? field : 'playback/' + field), args: [value]
     }));
     log += JSON.stringify({ sender: 'private', receivedAt: new Date(ms).toISOString(), elapsedMs: ms, messages }) + '\n';
     return offset;
   }
-  const first = append(0, { 'segment/type': 'Intro' });
+  const first = append(0, { 'segment/type': 'Intro', 'song/bpm': 120, 'song/key': 0 });
   const start = append(1, { playing: 1 });
   for (let ms = 100; ms <= 9000; ms += 100) {
     append(ms, { time: ms / 1000, bar: Math.floor(ms / 2000) + 1, beat: Math.floor(ms / 500) % 4 + 1,
@@ -144,6 +144,20 @@ test('bounded offline reads validate identities and end packets without exposing
     { observationId: 1, sessionId: 1, deck: 1, grade: 'strict' },
     { observationId: 3, sessionId: 1, deck: 2, grade: 'strict' },
   ]]]);
+  const observations = readOscLibraryLinks(dir).get(1)!;
+  const playback = await readOscLibraryPlayback(dir, observations);
+  assert.equal(playback.status, 'ready');
+  if (playback.status !== 'ready') assert.fail('Expected a verified playback');
+  assert.deepEqual(
+    [playback.playbackId, playback.observationId, playback.deck, playback.startedAtMs, playback.endedAtMs,
+      playback.bpm, playback.key],
+    [1, 1, 1, 1, 9100, 120, '8B'],
+  );
+  assert.deepEqual(playback.passages, [{
+    startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro' }],
+  }]);
+  assert.ok(!JSON.stringify(playback).includes('private'));
+  assert.deepEqual(await readOscLibraryPlayback(dir, [observations[1]]), { status: 'metadata-only' });
   const rows = await compareHistory(dir);
   assert.deepEqual(rows.map(r => r.status), ['analyzed', 'open', 'interrupted', 'invalid-input']);
   assert.equal(rows[0].passages?.[0].beats.status, 'ok');

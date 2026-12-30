@@ -7,7 +7,7 @@ const { kind } = Astro.props as { kind: 'lyrics' | 'lighting' };
 const label = kind === 'lyrics' ? 'Lyrics' : 'Lighting';
 ---
 <BaseLayout view="library" title={`ProDJ Beats | Library · ${label}`}>
-  <div class="library-detail">
+  <div class:list={['library-detail', { 'library-detail--lighting': kind === 'lighting' }]}>
     <LinkButton href="/library/" size="compact">Zur Library</LinkButton>
     <LibraryDetail client:load kind={kind} label={label} />
   </div>
@@ -22,4 +22,23 @@ const label = kind === 'lyrics' ? 'Lyrics' : 'Lighting';
   .library-detail dt, .library-detail time { color: var(--color-text-muted); }
   .library-detail ol { list-style: none; padding: 0; }
   .library-detail li { display: grid; grid-template-columns: minmax(6ch, max-content) 1fr; gap: 1rem; padding: .35rem 0; }
+  .library-detail--lighting { max-width: 90rem; }
+  .library-lighting-columns { display: grid; gap: 1.5rem; margin-block-start: 1rem; }
+  .library-lighting-columns > section { min-width: 0; margin-block: 0; }
+  .library-lighting-columns h2 { margin-block-end: .75rem; }
+  .library-lighting-columns dl { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); }
+  .library-lighting-columns dt { overflow-wrap: anywhere; }
+  .library-lighting-columns > section + section {
+    border-block-start: 1px solid var(--color-border);
+    padding-block-start: 1rem;
+  }
+  @media (min-width: 960px) {
+    .library-lighting-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
+    .library-lighting-columns > section + section {
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--color-border);
+      padding-block-start: 0;
+      padding-inline-start: 2rem;
+    }
+  }
 </style>

@@ -17,13 +17,12 @@ test('library catalog pages filtered tracks and opens only available local detai
       musical_key, is_active, file_path, album_id, disc_number, track_number, genre);
     CREATE VIEW v_library_tracks AS SELECT * FROM tracks WHERE is_active=1;
     CREATE TABLE musical_keys(id, camelot_number, camelot_letter);
-    CREATE TABLE beatgrids(track_id, beat_count, first_beat_ms, last_beat_ms);
+    CREATE TABLE beatgrids(track_id, beat_count, first_beat_ms, last_beat_ms, encoding, data);
     CREATE TABLE song_structures(track_id, phrase_count, mood, lighting_bank, end_beat);
     CREATE TABLE phrases(track_id, position, kind, start_beat, end_beat_exclusive);
     CREATE TABLE waveforms(track_id, type, sample_count, samples_per_second);
     CREATE TABLE audio_properties(track_id, file_path);
     INSERT INTO musical_keys VALUES (1, 8, 'A');
-    INSERT INTO beatgrids VALUES (28, 8, 0, 4000);
     INSERT INTO song_structures VALUES (28, 1, 'high', 'bank', 9);
     INSERT INTO phrases VALUES (28, 1, 'intro', 1, 9);
     INSERT INTO waveforms VALUES (28, 'PWV5', 100, 150);
@@ -33,6 +32,13 @@ test('library catalog pages filtered tracks and opens only available local detai
       'Am', i<29, 'private', 1, CASE i WHEN 1 THEN 2 WHEN 2 THEN 1 END,
       CASE i WHEN 1 THEN 1 WHEN 2 THEN 2 WHEN 3 THEN 1 END,
       CASE WHEN i=28 THEN 'Rock' END FROM n;`);
+  const grid = Buffer.alloc(8 * 8);
+  for (let i = 0; i < 8; i++) {
+    grid.writeUInt16BE(i % 4 + 1, i * 8);
+    grid.writeUInt16BE(11800, i * 8 + 2);
+    grid.writeUInt32BE(500 + i * 500, i * 8 + 4);
+  }
+  db.prepare("INSERT INTO beatgrids VALUES (28,8,500,4000,'PQTZ-BE-8',?)").run(grid);
   db.close();
 
   const read = (query: string) => readLibraryCatalog(path, new URLSearchParams(query));
@@ -68,6 +74,7 @@ test('library catalog pages filtered tracks and opens only available local detai
   const lighting = readCatalogDetail(path, 28, 'lighting')?.data;
   assert.ok(lighting && 'phrases' in lighting);
   assert.equal(lighting.phrases[0]?.endBeatExclusive, 9);
+  assert.equal(lighting.phrases[0]?.startMs, 500);
   assert.equal(lighting.waveforms[0]?.type, 'PWV5');
   assert.equal(readCatalogDetail(path, 27, 'lighting'), null);
 
