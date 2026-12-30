@@ -67,7 +67,7 @@ test('first import reads committed WAL data, retains incomplete tracks, and leav
     assert.equal(db.prepare('SELECT sum(waveform_count) n FROM v_track_analysis').get()?.n, 0);
     assert.equal(db.prepare('SELECT status FROM import_runs').get()?.status, 'complete');
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
-    for (const table of ['artwork','beatgrids','song_structures','phrases','cue_points','source_files','playlists','tags','histories']) {
+    for (const table of ['artwork','beatgrids','song_structures','phrases','cue_points','source_files','playlists','tags','histories','track_lyrics_links']) {
       assert.equal(db.prepare('SELECT count(*) n FROM ' + table).get()?.n, 0);
     }
   } finally { db.close(); }
@@ -320,6 +320,24 @@ test('backfill and incremental sync update playlists independently of tracks', a
     assert.equal(updated.updated, 0);
     assert.deepEqual({ ...playlist.get() }, { id, parent_id: null, name: 'Set neu' });
     assert.equal(local.prepare('SELECT count(*) n FROM playlist_tracks').get()?.n, 2);
+    assert.equal((await sync()).changed, false);
+  } finally { local.close(); }
+});
+
+test('sync adds the lyrics link table to older imports and retains one link per track', async t => {
+  const { db, target, sync } = await syncFixture(t);
+  const local = new DatabaseSync(target);
+  try {
+    local.exec('PRAGMA foreign_keys=ON; DROP TABLE track_lyrics_links');
+    assert.equal((await sync()).changed, true);
+    const track = local.prepare("SELECT id FROM tracks WHERE source_track_id='5'").get()!;
+    const link = local.prepare('INSERT INTO track_lyrics_links(track_id,lrclib_id) VALUES(?,?)');
+    link.run(track.id, 123);
+    assert.throws(() => link.run(track.id, 456), /UNIQUE/);
+    assert.throws(() => link.run(-1, 456), /FOREIGN KEY/);
+    db.exec("UPDATE djmdContent SET Title='Updated title' WHERE ID='5'");
+    assert.equal((await sync()).changed, true);
+    assert.equal(local.prepare('SELECT lrclib_id FROM track_lyrics_links WHERE track_id=?').get(track.id)?.lrclib_id, 123);
     assert.equal((await sync()).changed, false);
   } finally { local.close(); }
 });

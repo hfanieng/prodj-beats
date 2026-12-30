@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { normalizeMusicalKey } from '../../domain/djay-key';
 import { readCatalog, syncPlaylists, type PlaylistSnapshot } from './playlists';
+import { ensureTrackLyricsLinks } from './track-lyrics-links';
 
 const sql = (name: string) => readFileSync(new URL(name + '.sql', import.meta.url), 'utf8');
 const project = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -18,6 +19,7 @@ export function buildMetadata(db: DatabaseSync, rows: Row[], started: string, pl
   }
   db.exec('PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; BEGIN IMMEDIATE;');
   db.exec(sql('schema'));
+  ensureTrackLyricsLinks(db);
   // Only aliases from the fixed SELECT form identifiers. Values are always bound.
   const columns = Object.keys(first);
   if (!columns.every(name => /^[a-z_]+$/.test(name))) throw new Error('Invalid source columns');

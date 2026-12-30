@@ -640,6 +640,14 @@ für einen eindeutig zugeordneten rekordbox-Track in `.local/lyrics.sqlite`
 Der SQLite-Treffer hat Vorrang und wird als `SQLite · SYLT` oder
 `SQLite · LRC` angezeigt. Für diesen Treffer benötigt `/lyrics/` zur
 Laufzeit keine Quelldatei.
+Für die Trackvorbereitung kann `npm run lyrics:id:syncedLyrics -- 3396226`
+die `syncedLyrics` einer bestimmten LRCLIB-ID über
+`https://lrclib.net/api/get/{id}` in `.local/lyrics.sqlite` übernehmen.
+Ohne ID-Argument nutzt derselbe Befehl weiterhin die bestehende
+Bibliotheks-basierte Suche über `https://lrclib.net/api/search?q=...`.
+Der Import setzt einen `User-Agent`-Header (`ProDJ Beats Lyrics/0.1 ...`
+als Standard). Bei Bedarf kann `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
+gesetzt werden.
 Ohne passende LRC-Datei liest `/lyrics/` SYLT aus einer MP3 im selben Ordner
 oder aus der eindeutig zugeordneten lokalen rekordbox-Datei. Unterstützt sind
 ID3v2.3 und ID3v2.4 mit Millisekunden-Zeitmarken. Die Anzeige nennt dann
@@ -1385,6 +1393,14 @@ one uniquely identified rekordbox track into `.local/lyrics.sqlite`.
 Reimporting the same recording replaces its entry. A SQLite match takes
 priority and displays `SQLite · SYLT` or `SQLite · LRC`. The source file
 is not required at playback time.
+For track preparation, run `npm run lyrics:id:syncedLyrics -- 3396226` to
+import `syncedLyrics` for one LRCLIB ID via
+`https://lrclib.net/api/get/{id}` into `.local/lyrics.sqlite`.
+Without an ID argument, the same command keeps the existing
+library-based search flow via `https://lrclib.net/api/search?q=...`.
+The import sends a `User-Agent` header (`ProDJ Beats Lyrics/0.1 ...`
+by default). Override it with `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
+when needed.
 When no LRC file matches, `/lyrics/` reads SYLT from an MP3 in the same folder
 or from the uniquely identified local rekordbox file. ID3v2.3 and ID3v2.4
 with millisecond timestamps are supported. The view shows `MP3 · SYLT` as

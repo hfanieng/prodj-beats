@@ -276,6 +276,11 @@ bestehenden Imports. Fehlen referenzierte aktive Tracks im Ziel, muss zuerst
 der vollständige Abgleich laufen. Smart-Playlist-Regeln werden gespeichert,
 und die Quelle bestimmt die verfügbaren Trackeinträge.
 
+`track_lyrics_links` speichert pro lokalem Track höchstens eine ausgewählte
+LRCLIB-ID. `track_id` verweist auf `tracks.id`. Erstimport und Abgleich
+stellen die Tabelle bereit. Der Abgleich erhält die Zuordnungen zusammen mit
+den stabilen Track-IDs. Synchronisierte Textzeilen liegen in `.local/lyrics.sqlite`.
+
 - Neue Tracks erhalten eine interne ID. Entfernte Tracks behalten ihre Daten
   und werden inaktiv. Eine Rückkehr mit derselben Identität reaktiviert sie.
 - Bei leerer oder fremder Bibliothek, kollidierenden Identitäten, fehlenden

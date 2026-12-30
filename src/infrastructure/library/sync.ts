@@ -6,6 +6,7 @@ import { readCatalog, syncPlaylists } from './playlists';
 import { sha, type FileType } from './sources';
 import { syncFiles, type FileRef } from './sync-files';
 import { syncMetadata } from './sync-metadata';
+import { ensureTrackLyricsLinks } from './track-lyrics-links';
 
 // Read metadata and references in one SQLite statement, including committed WAL changes.
 const query = `WITH metadata AS (${metadataQuery}), files AS (
@@ -46,9 +47,10 @@ export async function syncLibrary(target: string, source: string, root: string, 
     const run = Number(db.prepare('SELECT max(id)+1 AS id FROM import_runs').get()!.id);
     const { added, updated, inactive } = syncMetadata(db, rows, run, started);
     const playlistsChanged = playlists ? syncPlaylists(db, playlists) : false;
+    const lyricsSchemaChanged = ensureTrackLyricsLinks(db);
     const media = await syncFiles(db, run, root, started, references);
     for (const id of media.changed) if (!added.has(id)) updated.add(id);
-    const changed = playlistsChanged || added.size + updated.size + inactive.size > 0;
+    const changed = playlistsChanged || lyricsSchemaChanged || added.size + updated.size + inactive.size > 0;
     if (changed) {
       const digest = sha(JSON.stringify(playlists ? [rows, media.digest, playlists] : [rows, media.digest]));
       const finished = new Date().toISOString();
