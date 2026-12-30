@@ -625,8 +625,9 @@ Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
 filtern. Der Albumfilter sortiert standardmäßig nach Disc- und Tracknummer
 aus rekordbox. Zeigen mehrere Einträge an derselben Albumposition auf dieselbe
 Audiodatei, erscheint dort der zuletzt importierte Eintrag. Die Liste zeigt
-Metadaten einschließlich Titelnummer, Genre und farbiger Tonart sowie vorhandene Analysedaten und gespeicherte
-LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
+Metadaten einschließlich Titelnummer, Genre und farbiger Tonart sowie vorhandene Analysedaten.
+**RB** enthält die ursprüngliche rekordbox-Track-ID, **LRCLIB** die gespeicherte LRCLIB-ID.
+Der Dev-Server liest den Import schreibgeschützt.
 Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
 startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie
 `npm run lyrics:id:syncedLyrics`. Bei Erfolg erscheint das Lyrics-Auge.
@@ -1411,7 +1412,8 @@ The filters search the entire catalog by title, artist, album and key.
 The album filter defaults to the disc and track order from rekordbox. When
 multiple entries for the same album position refer to the same audio file,
 the list shows the most recently added catalog entry.
-The list shows track metadata, available analysis data and saved LRCLIB IDs.
+The list shows track metadata and available analysis data.
+**RB** shows the original rekordbox track ID and **LRCLIB** the saved LRCLIB ID.
 The development server opens the import read-only.
 For a track with a saved LRCLIB ID and missing synchronized lyrics, the refresh
 icon in **Actions** runs the same single-track import as

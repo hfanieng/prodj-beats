@@ -106,6 +106,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         }
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
+      const oscDirectory = resolve(server.config.root, '.local');
       const lyricsSources = {
         cachePath: resolve(server.config.root, '.local/lyrics.sqlite'),
         readDirectory: () => readLocalLrc(env, server.config.root),
@@ -117,7 +118,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         log: message => server.config.logger.info(message),
       }));
       server.middlewares.use('/api/library', (request, response) => {
-        void handleLibraryCatalog(request, response, libraryPath, lyricsSources);
+        void handleLibraryCatalog(request, response, libraryPath, lyricsSources, oscDirectory);
       });
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
       let cache: LightingDatabase | undefined;

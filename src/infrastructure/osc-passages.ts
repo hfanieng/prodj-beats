@@ -10,16 +10,21 @@ export type Interval = {
 type Packet = { sender: string; elapsedMs: number; receivedAt: string; messages: { address: string; args: unknown[] }[] };
 type Sample = { at: number; ms: number; index: number; phase?: number };
 type Cue = { kind: string; at: number };
+type ObservedPassage = Omit<Passage, 'sections'> & { sections: (Section & { trackBeat: number })[] };
 const label = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : null;
+export const OSC_SAMPLE_GAP_MS = 250;
 
 // Use the receiver's monotonic clock only for interpolation and announcement lead times.
 export class PassageReader {
-  readonly passages: Passage[] = [];
+  readonly passages: ObservedPassage[] = [];
   private previous?: Sample;
+  private lastPosition?: { at: number; ms: number };
   private current?: string | null;
   private next?: Cue;
   private prior?: Cue;
   private pending: (Section & { at: number })[] = [];
+
+  get observedEndMs() { return this.lastPosition?.ms ?? null; }
 
   accept(fields: Map<string, unknown>, at: number, active: boolean) {
     if (active && fields.has('segment/upcomingType')) {
@@ -44,15 +49,28 @@ export class PassageReader {
     }
     if (!active) return;
     const time = fields.get('time'), bar = fields.get('bar'), beat = fields.get('beat'), phase = fields.get('phase');
-    if (typeof time !== 'number' || !Number.isFinite(time) || time < 0 ||
-        typeof bar !== 'number' || !Number.isInteger(bar) || bar < 1 ||
-        typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1 || beat > 4) return;
-    const sample: Sample = { at, ms: time * 1000, index: (bar - 1) * 4 + beat - 1,
+    if (typeof time !== 'number' || !Number.isFinite(time) || time < 0) return;
+    const ms = time * 1000;
+    if (typeof bar !== 'number' || !Number.isInteger(bar) || bar < 1 ||
+        typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1 || beat > 4) {
+      // djay can keep sending position through the outro after the beat grid ends.
+      const last = this.lastPosition;
+      if (last) {
+        const dt = at - last.at;
+        const delta = ms - last.ms;
+        this.lastPosition = dt <= OSC_SAMPLE_GAP_MS && delta >= -20 && delta <= Math.max(OSC_SAMPLE_GAP_MS, dt * 2)
+          ? { at, ms } : undefined;
+      }
+      return;
+    }
+    this.lastPosition = { at, ms };
+    const sample: Sample = { at, ms, index: (bar - 1) * 4 + beat - 1,
       phase: typeof phase === 'number' && phase >= 0 && phase < 1 ? phase : undefined };
     this.previous = sample;
     const dt = before ? at - before.at : 0;
     const step = before ? sample.index - before.index : 0;
-    if (!before || dt > 250 || sample.ms < before.ms - 20 || sample.ms - before.ms > Math.max(250, dt * 2)
+    if (!before || dt > OSC_SAMPLE_GAP_MS || sample.ms < before.ms - 20 ||
+        sample.ms - before.ms > Math.max(OSC_SAMPLE_GAP_MS, dt * 2)
         || step < 0 || step > 1) {
       // Do not infer continuity through seeks, loops or missing packets.
       if (before) {
@@ -61,20 +79,22 @@ export class PassageReader {
       }
       this.pending = [];
       this.passages.push({ start: sample.ms, end: sample.ms, beats: [], phaseSamples: 0,
-        sections: this.current ? [{ ms: sample.ms, kind: this.current }] : [] });
+        sections: this.current ? [{ ms: sample.ms, kind: this.current, trackBeat: sample.index + 1 }] : [] });
       return;
     }
     const p = this.passages.at(-1)!;
     p.end = Math.max(p.end, sample.ms);
+    const crossing = step === 1 ? crossingTime(before.ms, sample.ms, before.phase, sample.phase) : null;
     for (const change of this.pending) {
       const fraction = dt ? (change.at - before.at) / dt : 1;
-      p.sections.push({ ms: before.ms + fraction * (sample.ms - before.ms), kind: change.kind, leadMs: change.leadMs });
+      const ms = before.ms + fraction * (sample.ms - before.ms);
+      const trackBeat = (crossing !== null && ms >= crossing ? sample.index : before.index) + 1;
+      p.sections.push({ ms, kind: change.kind, leadMs: change.leadMs, trackBeat });
     }
     this.pending = [];
-    if (step === 1) {
-      const ms = crossingTime(before.ms, sample.ms, before.phase, sample.phase);
+    if (crossing !== null) {
       if (sample.phase != null && before.phase != null && before.phase > sample.phase) p.phaseSamples++;
-      p.beats.push({ ms, barBeat: beat });
+      p.beats.push({ ms: crossing, barBeat: beat });
     }
   }
 }
@@ -139,5 +159,5 @@ export async function readPlayback(path: string, span: Interval) {
     }
   } finally { stream.destroy(); }
   if (!started || offset !== span.end_byte || !Number.isFinite(end.elapsedMs) || previous > end.elapsedMs) throw new Error('Incomplete recording');
-  return { passages: reader.passages, originalBpm, originalKey, conflict };
+  return { passages: reader.passages, observedEndMs: reader.observedEndMs, originalBpm, originalKey, conflict };
 }

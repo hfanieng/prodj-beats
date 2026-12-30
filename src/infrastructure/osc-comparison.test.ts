@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
-import { compareHistory, inspectMatches } from './osc-comparison';
+import { compareHistory, inspectMatches, readOscLibraryLinks, readOscLibraryPlayback } from './osc-comparison';
 import { openHistory } from '../../scripts/djay-osc-history.mjs';
 import { PassageReader } from './osc-passages';
 
@@ -87,6 +87,19 @@ test('segment comparison uses known overlap, actual boundaries and matching cues
   assert.equal(f.sameCategoryPct, 94.74);
   assert.equal(f.transitions[0].deltaMs, 10);
   assert.equal(f.transitions[0].leadMs, 120);
+  assert.equal(p.sections[1].trackBeat, 2);
+});
+
+test('position-only outro can confirm the end without extending beat coverage', () => {
+  const reader = new PassageReader();
+  reader.accept(new Map([['time', 9], ['bar', 5], ['beat', 1]]), 0, true);
+  for (let i = 1; i <= 6; i++) {
+    reader.accept(new Map([['time', 9 + i / 10], ['bar', 0], ['beat', 0]]), i * 100, true);
+  }
+  assert.equal(reader.observedEndMs, 9600);
+  assert.equal(reader.passages[0].end, 9000);
+  reader.accept(new Map([['time', 29], ['bar', 0], ['beat', 0]]), 700, true);
+  assert.equal(reader.observedEndMs, null);
 });
 
 test('bounded offline reads validate identities and end packets without exposing metadata', async t => {
@@ -112,31 +125,54 @@ test('bounded offline reads validate identities and end packets without exposing
   function append(ms: number, fields: Record<string, unknown>) {
     const offset = Buffer.byteLength(log);
     const messages = Object.entries(fields).map(([field, value]) => ({
-      address: '/djay/turntable1/playback/' + field, args: [value]
+      address: '/djay/turntable1/' + (field.startsWith('song/') ? field : 'playback/' + field), args: [value]
     }));
     log += JSON.stringify({ sender: 'private', receivedAt: new Date(ms).toISOString(), elapsedMs: ms, messages }) + '\n';
     return offset;
   }
-  const first = append(0, { 'segment/type': 'Intro' });
+  const first = append(0, { 'segment/type': 'Intro', 'song/bpm': 120, 'song/key': 0 });
   const start = append(1, { playing: 1 });
   for (let ms = 100; ms <= 9000; ms += 100) {
     append(ms, { time: ms / 1000, bar: Math.floor(ms / 2000) + 1, beat: Math.floor(ms / 500) % 4 + 1,
       phase: ms % 500 / 500 });
   }
-  const end = append(9100, { playing: 0 });
+  for (let ms = 9100; ms <= 9600; ms += 100) append(ms, { time: ms / 1000, bar: 0, beat: 0 });
+  const end = append(9700, { playing: 0 });
   writeFileSync(path, log + '{unfinished');
   const h = new DatabaseSync(history);
   h.exec(`CREATE TABLE sessions(id,sender);
     INSERT INTO sessions VALUES(1,'private');
     CREATE TABLE tracks(id,session_id,origin,player,first_byte,first_elapsed_ms,observed_ms,match_status,
       library_track_id,artist,title,album,duration_ms,base_bpm,song_key);
-    INSERT INTO tracks VALUES(1,1,'osc',1,${first},0,0,'candidate',1,'private','title',NULL,10000,120,0);
+    INSERT INTO tracks VALUES
+      (1,1,'osc',1,${first},0,0,'candidate',1,'private','title',NULL,10000,120,0),
+      (3,1,'osc',2,0,0,0,'candidate',1,'private','title',NULL,10000,120,0),
+      (4,1,'cache',1,0,0,0,'candidate',1,'private','title',NULL,10000,120,0);
     CREATE TABLE playback(id,track_id,started_ms,start_byte,ended_ms,end_byte,end_reason);
-    INSERT INTO playback VALUES(1,1,1,${start},9100,${end},'stop'),(2,1,1,${start},NULL,NULL,NULL),
-      (3,1,1,${start},9100,${end},'snapshot-end'),(4,1,1,${start},9100,${end+1},'stop')`);
+    INSERT INTO playback VALUES(1,1,1,${start},9700,${end},'stop'),(2,1,1,${start},NULL,NULL,NULL),
+      (3,1,1,${start},9700,${end},'snapshot-end'),(4,1,1,${start},9700,${end+1},'stop')`);
   h.close();
   const files = [history, library, path];
   const before = files.map(f => readFileSync(f));
+  assert.deepEqual([...readOscLibraryLinks(dir)], [[1, [
+    { observationId: 1, sessionId: 1, deck: 1, grade: 'strict' },
+    { observationId: 3, sessionId: 1, deck: 2, grade: 'strict' },
+  ]]]);
+  const observations = readOscLibraryLinks(dir).get(1)!;
+  const playback = await readOscLibraryPlayback(dir, observations);
+  assert.equal(playback.status, 'ready');
+  if (playback.status !== 'ready') assert.fail('Expected a verified playback');
+  assert.equal(playback.coverage, 'partial');
+  assert.deepEqual(
+    [playback.playbackId, playback.observationId, playback.deck, playback.startedAtMs, playback.endedAtMs,
+      playback.bpm, playback.key],
+    [1, 1, 1, 1, 9700, 120, '8B'],
+  );
+  assert.deepEqual(playback.passages, [{
+    startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro', trackBeat: 1 }],
+  }]);
+  assert.ok(!JSON.stringify(playback).includes('private'));
+  assert.deepEqual(await readOscLibraryPlayback(dir, [observations[1]]), { status: 'metadata-only' });
   const rows = await compareHistory(dir);
   assert.deepEqual(rows.map(r => r.status), ['analyzed', 'open', 'interrupted', 'invalid-input']);
   assert.equal(rows[0].passages?.[0].beats.status, 'ok');
@@ -144,8 +180,34 @@ test('bounded offline reads validate identities and end packets without exposing
   assert.equal(JSON.stringify(rows).includes('private'), false);
   assert.deepEqual(files.map(f => readFileSync(f)), before);
   assert.equal(rows[0].grade, 'strict');
+  const laterStart = append(10000, { playing: 1 });
+  append(10100, { time: 4, bar: 3, beat: 1 });
+  const laterEnd = append(10200, { playing: 0 });
+  writeFileSync(path, log);
+  const fullRun = new DatabaseSync(history);
+  fullRun.exec(`UPDATE tracks SET duration_ms=9600 WHERE id=1;
+    INSERT INTO playback VALUES(5,1,10000,${laterStart},10200,${laterEnd},'stop')`);
+  assert.deepEqual(await readOscLibraryPlayback(dir, observations), { ...playback, coverage: 'complete' });
+  fullRun.exec('DELETE FROM playback WHERE id=5; UPDATE tracks SET duration_ms=10000 WHERE id=1');
+  fullRun.close();
+  writeFileSync(path, before[2]);
+  const keyConflict = new DatabaseSync(history);
+  keyConflict.exec("UPDATE tracks SET artist=NULL, match_status='incomplete', library_track_id=NULL WHERE id=1");
+  keyConflict.close();
+  const otherKey = new DatabaseSync(library);
+  otherKey.exec("UPDATE v_library_tracks SET musical_key='G'");
+  const libraryLinks = readOscLibraryLinks(dir).get(1)!;
+  assert.equal(libraryLinks.find(link => link.observationId === 1)?.grade, 'metadata-match');
+  assert.deepEqual(await readOscLibraryPlayback(dir, libraryLinks), playback);
+  const tempoChanged = new DatabaseSync(history);
+  tempoChanged.exec('UPDATE tracks SET base_bpm=120.01 WHERE id=1');
+  assert.deepEqual(await readOscLibraryPlayback(dir, readOscLibraryLinks(dir).get(1)!), { status: 'unavailable' });
+  tempoChanged.exec('UPDATE tracks SET base_bpm=120 WHERE id=1');
+  tempoChanged.close();
+  otherKey.close();
   const historyUpdate = new DatabaseSync(history);
-  historyUpdate.exec(`UPDATE tracks SET album='different',match_status='conflict',library_track_id=NULL;
+  historyUpdate.exec(`DELETE FROM tracks WHERE id IN (3,4);
+    UPDATE tracks SET artist='private',album='different',match_status='conflict',library_track_id=NULL;
     INSERT INTO tracks VALUES(2,1,'osc',2,0,0,0,'unmatched',NULL,'private','title (Radio Edit)',NULL,10000,120,0)`);
   historyUpdate.close();
   const albumUpdate = new DatabaseSync(library);
@@ -159,6 +221,7 @@ test('bounded offline reads validate identities and end packets without exposing
   assert.equal(provisional[0].grade, 'provisional');
   assert.equal(provisional[0].match, 'conflict');
   assert.equal(provisional[0].selectedId, 1);
+  assert.equal(readOscLibraryLinks(dir).size, 0);
   assert.deepEqual(provisional.map(r => r.status), ['analyzed', 'open', 'interrupted', 'invalid-input']);
   assert.deepEqual(files.map(f => readFileSync(f)), original);
   const changed = new DatabaseSync(library);
@@ -173,6 +236,7 @@ test('recorder evidence is rechecked for both reports without exposing library f
   const db = new DatabaseSync(join(dir, 'library.sqlite'));
   db.exec(`CREATE TABLE v_library_tracks(id,artist,title,album,duration_ms,bpm_x100,musical_key);
     INSERT INTO v_library_tracks VALUES (1,'private artist','private title','private album',10000,12000,'C')`);
+  assert.equal(readOscLibraryLinks(dir).size, 0);
   const history = openHistory(dir);
   const fields = { 'song/title': 'private title', 'song/duration': 10, 'song/bpm': 120, playing: 1 };
   try {
@@ -181,12 +245,19 @@ test('recorder evidence is rechecked for both reports without exposing library f
     history.observe(1, { 'song/key': 0 }, undefined, 'private', 2, 2, 2);
     const match = inspectMatches(dir)[0];
     assert.deepEqual([match.match, match.grade, match.selectedId], ['incomplete', 'supplemented', 1]);
+    assert.deepEqual(readOscLibraryLinks(dir).get(1), [
+      { observationId: match.track, sessionId: match.session, deck: match.deck, grade: 'supplemented' },
+    ]);
     assert.ok(!JSON.stringify(match).includes('private'));
     assert.equal((await compareHistory(dir))[0].grade, 'supplemented');
+    db.exec("UPDATE v_library_tracks SET title='Private Title' WHERE id=1");
+    assert.equal(inspectMatches(dir)[0].grade, 'supplemented');
     db.exec("INSERT INTO v_library_tracks VALUES (2,'another','private title','other',12000,12000,'Dm')");
     assert.equal(inspectMatches(dir)[0].grade, 'ambiguous');
+    assert.equal(readOscLibraryLinks(dir).size, 0);
     db.exec("DELETE FROM v_library_tracks WHERE id=2; UPDATE v_library_tracks SET album='different'");
     assert.equal(inspectMatches(dir)[0].grade, 'stale');
+    assert.equal(readOscLibraryLinks(dir).size, 0);
   } finally { await history.close(3, 3); db.close(); }
 });
 

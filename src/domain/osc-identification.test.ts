@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tempoCandidate, identifyTrack, supplementMetadata, type LibraryOption, type RecordedTrack } from './osc-identification';
+import { tempoCandidate, identifyTrack, matchRecordedLibraryTrack, supplementMetadata, type LibraryOption, type RecordedTrack } from './osc-identification';
 
 const track: RecordedTrack = {
   title: 'Title', artist: 'Artist', album: 'Release', duration_ms: 100000, base_bpm: 120, song_key: 0,
@@ -82,6 +82,20 @@ const recorded: RecordedTrack = {
   artist_source: 'library', album_source: 'library', effective_artist: 'Artist', effective_album: 'Collection',
   supplement_candidates: 1, supplement_song_key: 0, supplement_library_id: 1
 };
+
+test('Library comparison can link unambiguous recorded metadata with a conflicting key', () => {
+  const input: RecordedTrack = { ...partial, song_key: 14, origin: 'osc', match_status: 'incomplete', library_track_id: null };
+  const match = (s: RecordedTrack, rows: LibraryOption[]) => matchRecordedLibraryTrack(s, identifyTrack(s, rows));
+  assert.equal(identifyTrack(input, [complete]).selectedId, null);
+  assert.equal(match(input, [complete]), 1);
+  for (const change of [{ base_bpm: null }, { base_bpm: 117 }, { duration_ms: 97000 }, { album: 'Different release' },
+    { origin: 'cache' }, { library_track_id: 2 }, { supplement_library_id: 2 }, { artist_source: 'cache' as const }]) {
+    assert.equal(match({ ...input, ...change }, [complete]), null);
+  }
+  for (const duration_ms of [101900, null]) {
+    assert.equal(match(input, [complete, { ...complete, id: 2, duration_ms }]), null);
+  }
+});
 
 test('supplemented requires independent original key, tempo and duration even for a single edition', () => {
   for (const input of [partial, { ...partial, artist: 'Artist' }, { ...partial, album: 'Collection' }, recorded]) {

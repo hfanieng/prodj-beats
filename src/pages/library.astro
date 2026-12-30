@@ -7,6 +7,7 @@ import FormField from '@hfanieng/ui/form-field';
 import Icon from '@hfanieng/ui/icon';
 import ListView from '@hfanieng/ui/list-view';
 import LinkButton from '@hfanieng/ui/link-button';
+import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
 
 const filters = [
@@ -14,9 +15,10 @@ const filters = [
 ];
 const columns = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
-  ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
-  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['', 'Analyse'], ['lrclibId', 'LRCLIB-ID'],
-];
+  ['trackNumber', 'T', true, 'Titelnummer'], ['genre', 'Genre'],
+  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['analysis', 'Analyse', false],
+  ['osc', 'OSC', false], ['rekordboxId', 'RB'], ['lrclibId', 'LRCLIB'],
+] as const;
 ---
 
 <BaseLayout view="library" title="ProDJ Beats | Library"
@@ -38,9 +40,10 @@ const columns = [
     <DataTable slot="table" label="Library" scrollable>
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
-        {columns.map(([key, label]) => (
-          <th scope="col" data-column={key || 'analysis'} aria-sort={key === 'title' ? 'ascending' : undefined}>
-            {key ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
+        {columns.map(([key, label, sortable = true, fullLabel]) => (
+          <th scope="col" data-column={key} aria-sort={key === 'title' ? 'ascending' : undefined}>
+            {sortable ? <button type="button" class="table-sort" data-library-sort={key}
+              data-label={fullLabel ?? label} aria-label={fullLabel}>
               {label}
               <span class="table-sort__indicator" aria-hidden="true">
                 <span class="sort-up"><Icon name="chevron-up" size={16} /></span>
@@ -51,6 +54,12 @@ const columns = [
         ))}
       </tr></thead>
       <tbody data-library-rows></tbody>
+      <TableFooter columns={columns.length + 1}>
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-copy disabled
+          aria-label="Angezeigte Library-Seite als Markdown kopieren" title="Angezeigte Library-Seite als Markdown kopieren">
+          <Icon name="copy-markdown" size={16} />
+        </ActionButton>
+      </TableFooter>
     </DataTable>
     <div slot="pagination" class="library-pagination">
       <nav aria-label="Library-Ergebnisseiten">
@@ -61,6 +70,7 @@ const columns = [
           aria-label="Nächste Seite" title="Nächste Seite"><Icon name="chevron-right" size={16} /></ActionButton>
       </nav>
       <span data-library-status role="status">Library wird geladen …</span>
+      <span class="library-copy-status" data-library-copy-status role="status"></span>
       <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
     </div>
   </ListView>
@@ -83,6 +93,9 @@ const columns = [
   const empty = list.querySelector<HTMLElement>('[data-list-empty]')!;
   const status = list.querySelector<HTMLElement>('[data-library-status]')!;
   const lyricsStatus = list.querySelector<HTMLElement>('[data-library-lyrics-status]')!;
+  const copyButton = list.querySelector<HTMLButtonElement>('[data-library-copy]')!;
+  const copyStatus = list.querySelector<HTMLElement>('[data-library-copy-status]')!;
+  const dataHeaders = list.querySelectorAll<HTMLTableCellElement>('thead th[data-column]');
   const pageNumber = list.querySelector<HTMLElement>('[data-library-page]')!;
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
@@ -90,7 +103,10 @@ const columns = [
   const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
   const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-  let search = new URLSearchParams();
+  let search = new URLSearchParams(location.search);
+  for (const field of form.querySelectorAll<HTMLInputElement>('input[type="search"][name]')) {
+    field.value = search.get(field.name) ?? '';
+  }
   let pending: AbortController | undefined;
   const refreshing = new Set<number>();
 
@@ -106,7 +122,8 @@ const columns = [
     ].filter(Boolean).join(' · ');
     const columns = Object.entries({
       title: track.title, artist: track.artist, album: track.album, trackNumber: track.trackNumber, genre: track.genre,
-      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis, lrclibId: track.lrclibId,
+      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis,
+      osc: track.hasOsc, rekordboxId: track.rekordboxId, lrclibId: track.lrclibId,
     });
     const actions = row.insertCell();
     actions.className = 'data-table__actions';
@@ -120,6 +137,10 @@ const columns = [
     for (const [column, value] of columns) {
       const cell = row.insertCell();
       cell.dataset.column = column;
+      if (column === 'osc') {
+        renderOscStatus(cell, track.hasOsc);
+        continue;
+      }
       cell.textContent = String(value || '–');
       if (value && ['title', 'artist', 'album', 'genre', 'analysis'].includes(column)) cell.title = String(value);
       if (column === 'key' && track.key) {
@@ -130,10 +151,64 @@ const columns = [
     return row;
   }
 
+  function renderOscStatus(cell: HTMLTableCellElement, hasOsc: CatalogTrack['hasOsc']) {
+    const symbol = document.createElement('span');
+    symbol.setAttribute('aria-hidden', 'true');
+    if (hasOsc === true) symbol.className = 'library-osc-dot';
+    else symbol.textContent = '–';
+
+    const label = document.createElement('span');
+    label.className = 'sr-only';
+    label.textContent = hasOsc === true ? 'Bestätigte OSC-Aufnahmen vorhanden'
+      : hasOsc === false ? 'Keine bestätigten OSC-Aufnahmen' : 'OSC-Status nicht verfügbar';
+    cell.title = label.textContent;
+    cell.append(symbol, label);
+  }
+
+  function markdownRow(values: string[]) {
+    const cells = values.map(value => value.trim().replace(/\s+/gu, ' ').replace(/[\\|*`_[\]<>&]/gu, '\\$&'));
+    return `| ${cells.join(' | ')} |`;
+  }
+
+  function copyOnLan(text: string) {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none';
+    const focused = document.activeElement;
+    document.body.append(field);
+    try {
+      field.focus({ preventScroll: true });
+      field.select();
+      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+    } finally {
+      field.remove();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    }
+  }
+
+  copyButton.addEventListener('click', async () => {
+    const headers = Array.from(dataHeaders, header => header.textContent ?? '');
+    const data = Array.from(rows.rows, row => Array.from(row.querySelectorAll<HTMLTableCellElement>('td[data-column]'),
+      cell => cell.dataset.column === 'osc' ? cell.title : cell.textContent ?? ''));
+    if (!data.length) return;
+    const text = [
+      markdownRow(headers),
+      markdownRow(headers.map(() => '---')),
+      ...data.map(markdownRow),
+    ].join('\n');
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else copyOnLan(text);
+      copyStatus.textContent = `${data.length} ${data.length === 1 ? 'Track kopiert' : 'Tracks kopiert'}.`;
+    } catch {
+      copyStatus.textContent = 'Kopieren in die Zwischenablage war nicht möglich.';
+    }
+  });
+
   function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
     const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
-    const params = new URLSearchParams(location.search);
-    params.set('track', String(track.id));
+    const params = new URLSearchParams({ track: String(track.id) });
     link.href = `/library/${detail}/?${params}`;
     link.dataset.detail = detail;
     const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
@@ -212,11 +287,20 @@ const columns = [
     return search.get('sort') ?? (search.has('album') ? 'album' : 'title');
   }
 
+  function rememberSearch() {
+    const url = new URL(location.href);
+    url.search = search.toString();
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+
   async function load() {
+    rememberSearch();
     pending?.abort();
     const request = pending = new AbortController();
     list.setAttribute('aria-busy', 'true');
     previous.disabled = next.disabled = true;
+    copyButton.disabled = true;
+    copyStatus.textContent = '';
     status.textContent = 'Library wird geladen …';
     renderSort();
     try {
@@ -225,8 +309,11 @@ const columns = [
       const { tracks, page, pageSize, filtered, total } = await response.json() as CatalogPage;
       if (request.signal.aborted) return;
       rows.replaceChildren(...tracks.map(renderTrack));
+      copyButton.disabled = tracks.length === 0;
       empty.hidden = tracks.length !== 0;
-      search.set('page', String(page));
+      if (page > 1) search.set('page', String(page));
+      else search.delete('page');
+      rememberSearch();
       pageNumber.textContent = String(page);
       pageNumber.setAttribute('aria-label', `Seite ${page}`);
       previous.disabled = page <= 1;
@@ -274,7 +361,7 @@ const columns = [
   previous.addEventListener('click', () => changePage(-1));
   next.addEventListener('click', () => changePage(1));
   function changePage(delta: number) {
-    search.set('page', String(Number(search.get('page')) + delta));
+    search.set('page', String(Number(search.get('page') ?? 1) + delta));
     void load();
   }
   void load();
@@ -295,8 +382,8 @@ const columns = [
     min-width: 2ch;
     text-align: center;
   }
-  .library-lyrics-status { flex-basis: 100%; }
-  .library-lyrics-status:empty { display: none; }
+  .library-lyrics-status, .library-copy-status { flex-basis: 100%; }
+  .library-lyrics-status:empty, .library-copy-status:empty { display: none; }
   th { white-space: nowrap; }
   :global(#library-list td) { min-width: 5ch; }
   :global(.library-actions) { display: flex; gap: .5rem; }
@@ -308,6 +395,14 @@ const columns = [
     color: hsl(var(--library-key-hue) 87% 76%);
     font-variant-numeric: tabular-nums;
     font-weight: 650;
+  }
+  :global(#library-list [data-column="osc"]) { text-align: center; }
+  :global(#library-list .library-osc-dot) {
+    display: inline-block;
+    width: .65rem;
+    height: .65rem;
+    border-radius: 50%;
+    background: var(--color-accent);
   }
   .table-sort__indicator span { display: flex; }
   [aria-sort="ascending"] .sort-down, [aria-sort="descending"] .sort-up { display: none; }
@@ -331,13 +426,15 @@ const columns = [
     :global(#library-list th.data-table__actions) { width: var(--data-table-actions-width); }
     :global(#library-list th[data-column="artist"]) { width: 10%; }
     :global(#library-list th[data-column="album"]) { width: 11%; }
-    :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
+    :global(#library-list th[data-column="trackNumber"]) { width: 4rem; }
     :global(#library-list th[data-column="genre"]),
+    :global(#library-list th[data-column="rekordboxId"]),
     :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
     :global(#library-list th[data-column="durationMs"]),
     :global(#library-list th[data-column="key"]) { width: 6rem; }
     :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
     :global(#library-list th[data-column="analysis"]) { width: 15%; }
+    :global(#library-list th[data-column="osc"]) { width: 3.5rem; }
     .table-sort { gap: .3rem; }
     .table-sort__indicator { flex-direction: column; }
     .table-sort__indicator :global(svg) { width: 12px; height: 12px; }

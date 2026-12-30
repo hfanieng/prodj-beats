@@ -233,7 +233,42 @@ npm run --silent osc:compare -- --matches --json
 This private report covers each observation, including cache restores and tracks
 without playback. Repeated observations can share one library ID. It needs only
 the two databases. The same assessment runs in the playback comparison.
+When rechecking a stored metadata supplement, the full title is compared
+without regard to ASCII capitalization. Nearby versions can still veto a match.
 Neither mode updates history, authorizes lighting or proves audio identity.
+
+The Library Lighting detail API (`/api/library?detail=lighting&track=<id>`)
+returns `oscObservations` for direct OSC observations with a currently verified
+`strict` or `supplemented` match, or a `metadata-match` for a Library comparison.
+The latter links an incomplete direct recording when the exact title, original
+BPM and track duration identify one edition within the usual limits. Known
+artist and album still constrain the match. A nearby edition can veto it, while
+a key discrepancy remains visible in the two source columns. Playback detail
+checks the original BPM against the captured OSC packets. These links do not
+authorize live analysis. An observation can include multiple playback
+intervals or represent a track load alone. The result contains observation ID,
+session ID, deck and grade. It is computed from the two read-only databases.
+An empty list indicates no confirmed observations in the available history.
+`null` indicates that the history could not be evaluated.
+
+The Library list uses the same associations for its OSC column. A green dot
+indicates at least one confirmed observation. The list API sends only the
+`hasOsc` status per track, with `null` when the assessment is unavailable.
+The Lighting detail page compares the rekordbox analysis with one confirmed
+playback. It prefers the newest complete run and otherwise labels the newest
+readable completed playback as a partial or unverified run. A complete run has
+one continuous beat-timed range starting within 250 ms of track start, and a
+continuous position trace reaching within 250 ms of the end. Position samples
+after the last valid beat can confirm playback coverage. They do not extend
+the reported beat or section range. `oscPlayback`
+identifies that playback, the recording interval and the deck. Original BPM
+and key come from OSC song messages in its bounded log range. Beats and section
+positions are grouped by continuous observed track ranges. Gaps and seeks do
+not extend a range. The detail table shows each OSC section's first observed
+track beat, based on the deck's bar and beat messages. rekordbox phrase starts
+use the track position of their start beat when the grid can be decoded. A load without a completed playback is
+shown as metadata only. This detail view reads the log and databases without
+modifying them.
 
 The recorder's original `match` stays visible beside the current `grade`.
 Candidates require the exact full title including version qualifiers and,

@@ -7,6 +7,8 @@ import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../../domain
 import type { LrcLine } from '../../domain/lrc';
 import { readLocalLrc } from '../local-lrc';
 import { matchCachedLyrics } from '../lyrics-sqlite';
+import { readOscLibraryLinks, readOscLibraryPlayback, type OscLibraryObservation, type OscLibraryPlayback } from '../osc-comparison';
+import { readBeatgrid } from './beatgrid';
 
 type ReadLyrics = (track: TrackIdentity) => { source: string; lines: readonly LrcLine[] } | null;
 type LyricsSources = { cachePath: string; readDirectory: () => ReturnType<typeof readLocalLrc> };
@@ -20,6 +22,7 @@ const sortFields = {
   durationMs: 't.duration_ms',
   bpm: 't.bpm_x100',
   key: 'key COLLATE NOCASE',
+  rekordboxId: 'CAST(t.source_track_id AS INTEGER)',
   lrclibId: 'lrclibId',
 } as const;
 
@@ -43,9 +46,11 @@ export interface CatalogTrack {
   hasBeatgrid: number;
   hasPhrases: number;
   hasWaveform: number;
+  rekordboxId: string;
   lrclibId: number | null;
   hasLyrics: boolean;
   hasLighting: boolean;
+  hasOsc: boolean | null;
 }
 
 export interface CatalogPage {
@@ -93,7 +98,8 @@ function albumDuplicateIds(db: DatabaseSync, source: string, where: string, valu
   return duplicates;
 }
 
-export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics?: ReadLyrics): CatalogPage {
+export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics?: ReadLyrics,
+  oscLinks?: ReadonlyMap<number, readonly OscLibraryObservation[]> | null): CatalogPage {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
@@ -133,15 +139,17 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
       EXISTS (SELECT 1 FROM beatgrids b WHERE b.track_id=t.id) AS hasBeatgrid,
       (SELECT s.phrase_count FROM song_structures s WHERE s.track_id=t.id) AS phraseCount,
       EXISTS (SELECT 1 FROM waveforms w WHERE w.track_id=t.id) AS hasWaveform,
+      t.source_track_id AS rekordboxId,
       ${hasLinks ? '(SELECT l.lrclib_id FROM track_lyrics_links l WHERE l.track_id=t.id)' : 'NULL'} AS lrclibId
       ${source} ${where}
       ORDER BY ${order} ${direction} NULLS LAST${albumSequence}, t.id ASC LIMIT ? OFFSET ?`)
       .all(...values, DEFAULT_PAGE_SIZE, (page - 1) * DEFAULT_PAGE_SIZE) as unknown as
-        (Omit<CatalogTrack, 'hasLyrics' | 'hasLighting' | 'hasPhrases'> & { phraseCount: number | null })[];
+        (Omit<CatalogTrack, 'hasLyrics' | 'hasLighting' | 'hasPhrases' | 'hasOsc'> & { phraseCount: number | null })[];
     const tracks = records.map(({ phraseCount, ...track }) => ({ ...track,
       hasPhrases: Number(phraseCount !== null && phraseCount > 0),
       hasLighting: Boolean(track.hasBeatgrid || phraseCount !== null || track.hasWaveform),
       hasLyrics: Boolean(lyrics?.({ ...track, duration: track.durationMs })),
+      hasOsc: oscLinks === null ? null : oscLinks?.has(track.id) ?? false,
     }));
     return { tracks, page, pageSize: DEFAULT_PAGE_SIZE, filtered, total };
   } finally { db.close(); }
@@ -172,6 +180,11 @@ export type CatalogDetail = { track: DetailTrack; data: NonNullable<ReturnType<R
     phrases: LightingFields[]; waveforms: LightingFields[];
   } };
 
+export type CatalogDetailResponse = CatalogDetail & {
+  oscObservations?: readonly OscLibraryObservation[] | null;
+  oscPlayback?: OscLibraryPlayback;
+};
+
 export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics' | 'lighting',
   lyrics?: ReadLyrics): CatalogDetail | null {
   const db = new DatabaseSync(path, { readOnly: true });
@@ -194,8 +207,13 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
       ? db.prepare(`SELECT bank,macro_pattern_id AS macroPatternId
         FROM v_track_lighting WHERE track_id=? AND identity_matches=1`).get(trackId) as LightingFields | undefined
       : undefined;
-    const phrases = db.prepare(`SELECT kind,start_beat AS startBeat,end_beat_exclusive AS endBeatExclusive
+    const phraseRows = db.prepare(`SELECT kind,start_beat AS startBeat,end_beat_exclusive AS endBeatExclusive
       FROM phrases WHERE track_id=? ORDER BY position`).all(trackId) as LightingFields[];
+    let grid: ReturnType<typeof readBeatgrid> = null;
+    if (beatgrid && phraseRows.length) {
+      try { grid = readBeatgrid(db, trackId); } catch { /* Keep phrase beat positions when timing is unavailable. */ }
+    }
+    const phrases = phraseRows.map(phrase => ({ ...phrase, startMs: grid?.[Number(phrase.startBeat) - 1]?.ms ?? null }));
     const waveforms = db.prepare(`SELECT type,sample_count AS samples,samples_per_second AS sampleRate
       FROM waveforms WHERE track_id=? ORDER BY type`).all(trackId) as LightingFields[];
     return beatgrid || structure || assignment || waveforms.length
@@ -203,8 +221,16 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
   } finally { db.close(); }
 }
 
+function catalogOscLinks(directory: string, path: string) {
+  try {
+    return readOscLibraryLinks(directory, path);
+  } catch {
+    return null;
+  }
+}
+
 export async function handleLibraryCatalog(request: IncomingMessage, response: ServerResponse, path: string,
-  sources: LyricsSources) {
+  sources: LyricsSources, oscDirectory: string) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET');
@@ -222,10 +248,21 @@ export async function handleLibraryCatalog(request: IncomingMessage, response: S
         return;
       }
       const result = readCatalogDetail(path, id, detail, detail === 'lyrics' ? await catalogLyrics(sources) : undefined);
-      response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
+      if (result && detail === 'lighting') {
+        const oscLinks = catalogOscLinks(oscDirectory, path);
+        const oscObservations = oscLinks ? oscLinks.get(id) ?? [] : null;
+        const oscPlayback = oscObservations?.length
+          ? await readOscLibraryPlayback(oscDirectory, oscObservations).catch(() => ({ status: 'unavailable' } as const))
+          : undefined;
+        const payload: CatalogDetailResponse = { ...result, oscObservations, oscPlayback };
+        response.writeHead(200).end(JSON.stringify(payload));
+      } else {
+        response.writeHead(result ? 200 : 404).end(JSON.stringify(result));
+      }
       return;
     }
-    response.end(JSON.stringify(readLibraryCatalog(path, searchParams, await catalogLyrics(sources))));
+    const lyrics = await catalogLyrics(sources);
+    response.end(JSON.stringify(readLibraryCatalog(path, searchParams, lyrics, catalogOscLinks(oscDirectory, path))));
   } catch {
     response.writeHead(503).end(JSON.stringify({ error: 'Der lokale Library-Import ist nicht verfügbar.' }));
   }
