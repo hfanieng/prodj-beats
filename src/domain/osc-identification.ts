@@ -167,15 +167,25 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
 export type MetadataGrade = ReturnType<typeof identifyTrack>['grade'];
 export type OscMatchGrade = MetadataGrade | 'grid-verified';
 
-// An incomplete recording can support a Library comparison without supplying live analysis.
+// A recording can support a Library comparison without supplying live analysis.
 export function matchRecordedLibraryTrack(s: RecordedTrack, match: ReturnType<typeof identifyTrack>) {
-  if (s.origin !== 'osc' || s.match_status !== 'incomplete' || match.grade !== 'incomplete' ||
-      s.library_track_id != null || s.supplement_candidates != null || s.supplement_library_id != null ||
+  if (s.origin !== 'osc' || s.library_track_id != null || s.supplement_candidates != null || s.supplement_library_id != null ||
       s.artist_source === 'cache' || s.album_source === 'cache' || !present(s.title)) return null;
+  const incomplete = s.match_status === 'incomplete' && match.grade === 'incomplete';
+  const conflicting = s.match_status === 'conflict' && match.grade === 'review';
+  if (!incomplete && !conflicting) return null;
   const near = match.candidates.filter(nearby);
   if (near.length !== 1) return null;
   const candidate = near[0];
-  return candidate.eligible && candidate.bpmDelta != null ? candidate.id : null;
+  if (incomplete && candidate.eligible && candidate.bpmDelta != null) return candidate.id;
+  if (!positive(s.base_bpm) || candidate.bpmDelta == null || candidate.sameKey !== true ||
+      candidate.sameAlbum === false || candidate.durationDeltaMs == null ||
+      Math.abs(candidate.durationDeltaMs) > durationLimitMs) return null;
+
+  // The original key is required to corroborate a precise half/double-tempo match.
+  const originalBpm = Math.round(s.base_bpm * 100);
+  const libraryBpm = originalBpm - Math.round(candidate.bpmDelta * 100);
+  return libraryBpm > 0 && (originalBpm === libraryBpm * 2 || originalBpm * 2 === libraryBpm) ? candidate.id : null;
 }
 
 // Only live matches with a unique, confirmed identity may supply PWV7 and beatgrid data.

@@ -243,8 +243,11 @@ returns `oscObservations` for direct OSC observations with a currently verified
 The latter links an incomplete direct recording when the exact title, original
 BPM and track duration identify one edition within the usual limits. Known
 artist and album still constrain the match. A nearby edition can veto it, while
-a key discrepancy remains visible in the two source columns. Playback detail
-checks the original BPM against the captured OSC packets. These links do not
+a key discrepancy remains visible in the two source columns. A `tempo-match`
+allows an exact half/double-tempo ratio for one nearby edition when its
+original song key also matches. Playback detail checks the original BPM
+against the captured OSC packets, and also the original key for a
+`tempo-match`. These links do not
 authorize live analysis. An observation can include multiple playback
 intervals or represent a track load alone. The result contains observation ID,
 session ID, deck and grade. It is computed from the two read-only databases.

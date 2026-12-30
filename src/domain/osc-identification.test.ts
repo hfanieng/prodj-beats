@@ -97,6 +97,21 @@ test('Library comparison can link unambiguous recorded metadata with a conflicti
   }
 });
 
+test('recorded half or double tempo links only with one nearby edition and a matching original key', () => {
+  const taking = { ...partial, origin: 'osc', match_status: 'incomplete', library_track_id: null };
+  const row = { ...complete, bpm_x100: 6000 };
+  const link = (recording: RecordedTrack, rows: LibraryOption[]) =>
+    matchRecordedLibraryTrack(recording, identifyTrack(recording, rows));
+  assert.equal(link(taking, [row]), row.id);
+  assert.equal(link({ ...taking, base_bpm: 30 }, [row]), row.id);
+  assert.equal(link({ ...taking, artist: 'Artist', album: 'Collection', match_status: 'conflict' }, [row]), row.id);
+  assert.equal(link(taking, [row, { ...row, id: 2, duration_ms: 101500 }]), null);
+  for (const change of [{ song_key: null }, { song_key: 1 }, { base_bpm: 119.99 },
+    { duration_ms: 100001 }, { album: 'Other album' }]) {
+    assert.equal(link({ ...taking, ...change }, [row]), null);
+  }
+});
+
 test('supplemented requires independent original key, tempo and duration even for a single edition', () => {
   for (const input of [partial, { ...partial, artist: 'Artist' }, { ...partial, album: 'Collection' }, recorded]) {
     const m = identifyTrack(input, [complete]);
