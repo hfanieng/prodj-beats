@@ -13,7 +13,7 @@ test('library catalog pages filtered tracks and opens only available local detai
   const path = join(dir, 'library.sqlite');
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE tracks(id, title, artist, album, duration_ms, bpm_x100, musical_key_id,
-      musical_key, is_active, file_path);
+      musical_key, is_active, file_path, album_id, disc_number, track_number);
     CREATE VIEW v_library_tracks AS SELECT * FROM tracks WHERE is_active=1;
     CREATE TABLE musical_keys(id, camelot_number, camelot_letter);
     CREATE TABLE beatgrids(track_id, beat_count, first_beat_ms, last_beat_ms);
@@ -28,13 +28,16 @@ test('library catalog pages filtered tracks and opens only available local detai
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<29)
     INSERT INTO tracks SELECT i, 'Track ' || printf('%02d', i),
       CASE WHEN i=28 THEN 'Ähnlich' ELSE 'Beispiel' END, 'Album', 180000, 9000+i*100, 1,
-      'Am', i<29, 'private' FROM n;`);
+      'Am', i<29, 'private', 1, CASE i WHEN 1 THEN 2 WHEN 2 THEN 1 END,
+      CASE i WHEN 1 THEN 1 WHEN 2 THEN 2 WHEN 3 THEN 1 END FROM n;`);
   db.close();
 
   const read = (query: string) => readLibraryCatalog(path, new URLSearchParams(query));
   assert.equal(read('').tracks.length, 25);
   assert.equal(read('page=9').tracks.at(-1)?.title, 'Track 28');
   assert.equal(read('sort=bpm&direction=desc').tracks[0]?.bpm, 118);
+  assert.deepEqual(read('album=Alb').tracks.slice(0, 4).map(track => track.id), [3, 2, 1, 4]);
+  assert.deepEqual(read('album=Alb&sort=title&direction=desc').tracks.slice(0, 3).map(track => track.id), [28, 27, 26]);
   const filtered = read('artist=ähnlich&key=8a');
   assert.deepEqual([filtered.total, filtered.filtered], [28, 1]);
   assert.deepEqual({ ...filtered.tracks[0] }, {

@@ -622,7 +622,8 @@ Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
 **Library** (`/library/`) zeigt zwischen Decks und Lyrics aktive Tracks des
 lokalen SQLite-Imports (`.local/library.sqlite` oder `PRODJ_LIBRARY_PATH`).
 Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
-filtern. Die Liste zeigt Metadaten, vorhandene Analysedaten und gespeicherte
+filtern. Der Albumfilter sortiert standardmäßig nach Disc- und Tracknummer
+aus rekordbox. Die Liste zeigt Metadaten, vorhandene Analysedaten und gespeicherte
 LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
 Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
 startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie
@@ -1393,6 +1394,7 @@ XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
 **Library** (`/library/`), between Decks and Lyrics, lists active tracks
 from the local SQLite import (`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`).
 The filters search the entire catalog by title, artist, album and key.
+The album filter defaults to the disc and track order from rekordbox.
 The list shows track metadata, available analysis data and saved LRCLIB IDs.
 The development server opens the import read-only.
 For a track with a saved LRCLIB ID and missing synchronized lyrics, the refresh

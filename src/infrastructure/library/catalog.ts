@@ -56,9 +56,12 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN');
     db.function('catalog_contains', { deterministic: true }, (value, term) =>
       Number(typeof value === 'string' && typeof term === 'string' && value.toLowerCase().includes(term)));
-    const sort = search.get('sort') ?? 'title';
+    const sort = search.get('sort') ?? (search.get('album')?.trim() ? 'album' : 'title');
     const order = Object.hasOwn(sortFields, sort) ? sortFields[sort as keyof typeof sortFields] : sortFields.title;
     const direction = search.get('direction') === 'desc' ? 'DESC' : 'ASC';
+    const albumSequence = sort === 'album' ? `, t.album_id ASC NULLS LAST,
+      (t.track_number IS NULL OR t.track_number <= 0) ASC,
+      CASE WHEN t.disc_number > 0 THEN t.disc_number ELSE 1 END ASC, t.track_number ASC` : '';
     const requestedPage = Number(search.get('page'));
     const filters = Object.entries(filterFields).flatMap(([name, column]) => {
       const value = search.get(name)?.trim().toLowerCase().slice(0, 120);
@@ -82,7 +85,7 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
       EXISTS (SELECT 1 FROM waveforms w WHERE w.track_id=t.id) AS hasWaveform,
       ${hasLinks ? '(SELECT l.lrclib_id FROM track_lyrics_links l WHERE l.track_id=t.id)' : 'NULL'} AS lrclibId
       ${source} ${where}
-      ORDER BY ${order} ${direction} NULLS LAST, t.id ASC LIMIT ? OFFSET ?`)
+      ORDER BY ${order} ${direction} NULLS LAST${albumSequence}, t.id ASC LIMIT ? OFFSET ?`)
       .all(...values, DEFAULT_PAGE_SIZE, (page - 1) * DEFAULT_PAGE_SIZE) as unknown as
         (Omit<CatalogTrack, 'hasLyrics' | 'hasLighting' | 'hasPhrases'> & { phraseCount: number | null })[];
     const tracks = records.map(({ phraseCount, ...track }) => ({ ...track,

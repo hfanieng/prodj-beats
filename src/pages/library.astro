@@ -88,7 +88,7 @@ const columns = [
   const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
   const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-  let search = new URLSearchParams({ sort: 'title', direction: 'asc' });
+  let search = new URLSearchParams();
   let pending: AbortController | undefined;
   const refreshing = new Set<number>();
 
@@ -185,7 +185,7 @@ const columns = [
 
   function renderSort() {
     for (const button of sortButtons) {
-      const direction = button.dataset.librarySort === search.get('sort') ? search.get('direction') : null;
+      const direction = button.dataset.librarySort === currentSort() ? search.get('direction') ?? 'asc' : null;
       const header = button.closest('th')!;
       if (direction) header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
       else header.removeAttribute('aria-sort');
@@ -193,6 +193,10 @@ const columns = [
       button.setAttribute('aria-label', action);
       button.title = action;
     }
+  }
+
+  function currentSort() {
+    return search.get('sort') ?? (search.has('album') ? 'album' : 'title');
   }
 
   async function load() {
@@ -227,13 +231,17 @@ const columns = [
   }
 
   function applyFilters(data: FormData) {
-    search = new URLSearchParams({
-      sort: search.get('sort') ?? 'title',
-      direction: search.get('direction') ?? 'asc',
-    });
+    const nextSearch = new URLSearchParams();
     for (const [name, value] of data) {
-      if (typeof value === 'string' && value.trim()) search.set(name, value.trim());
+      if (typeof value === 'string' && value.trim()) nextSearch.set(name, value.trim());
     }
+    if (nextSearch.get('album') === search.get('album')) {
+      const sort = search.get('sort');
+      const direction = search.get('direction');
+      if (sort) nextSearch.set('sort', sort);
+      if (direction) nextSearch.set('direction', direction);
+    }
+    search = nextSearch;
     void load();
   }
 
@@ -244,7 +252,7 @@ const columns = [
   form.addEventListener('reset', () => applyFilters(new FormData()));
   for (const button of sortButtons) button.addEventListener('click', () => {
     const column = button.dataset.librarySort!;
-    const descending = search.get('sort') === column && search.get('direction') === 'asc';
+    const descending = currentSort() === column && search.get('direction') !== 'desc';
     search.set('sort', column);
     search.set('direction', descending ? 'desc' : 'asc');
     search.delete('page');
