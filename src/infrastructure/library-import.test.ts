@@ -570,6 +570,7 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
       FROM track_artists WHERE role='artist';
     INSERT INTO song_structures SELECT (SELECT id FROM tracks WHERE master_song_id='26'),
       mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs), identity.artist);
   assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Album'), undefined);
   assert.equal(playback.resolve(identity), null);
   assert.equal(playback.resolveOsc(osc), undefined);

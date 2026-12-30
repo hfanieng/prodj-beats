@@ -650,8 +650,9 @@ Album oder Dauer kennen, werden abweichende Alben und Dauerunterschiede von
 mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
 `[al:…]` und `[length:MM:SS]`. Bei mehreren Treffern bleibt die Zuordnung offen.
 Fehlt der Interpret aus OSC, kann ihn die Lyrics-Ansicht aus dem lokalen
-rekordbox-Import ergänzen. Dazu muss genau ein aktiver Track denselben Titel
-und eine Dauer innerhalb von ±1 Sekunde haben. Die Ergänzung gilt nur für Lyrics.
+rekordbox-Import ergänzen. Alle aktiven Einträge mit demselben Titel und einer
+Dauer innerhalb von ±1 Sekunde müssen denselben Interpreten nennen. Die
+Ergänzung gilt nur für Lyrics.
 Mit `npm run lyrics:import-sylt -- /pfad/zur/datei.mp3` oder
 `npm run lyrics:import-lrc -- /pfad/zur/datei.lrc` lassen sich Zeitmarken
 für einen eindeutig zugeordneten rekordbox-Track in `.local/lyrics.sqlite`
@@ -678,7 +679,10 @@ OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
 Der Tab **Artwork** direkt nach **Lyrics** öffnet die Seite `/artwork/`.
 Sie zeigt das Cover des aktiven djay-Pro-OSC-Tracks auf rund 80 % der
 verfügbaren Höhe. Darunter stehen Interpret, Titel und Album aus der lokalen
-Library sowie Platz für Lyrics. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
+Library. Die passenden lokalen Lyrics zur OSC-Wiedergabeposition liegen
+als Overlay über den unteren 20 % des Covers. Mehrzeilige Cues und Zeilen mit derselben Zeitmarke
+erscheinen gemeinsam. Bei fehlender Zuordnung oder einem leeren Cue bleibt
+der Bereich frei. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
 zu Interpret und Album. Bei fehlendem oder mehrdeutigem Cover bleibt ein
 Platzhalter sichtbar. Verfügbare OSC-Trackdaten dienen dann als Textanzeige,
 wenn die Library keinen Treffer liefert.
@@ -1429,9 +1433,9 @@ current OSC track to a local LRC file by title `[ti:…]` and artist `[ar:…]`.
 When both sides provide album or duration, different albums and duration
 differences over one second are excluded. The optional LRC tags are
 `[al:…]` and `[length:MM:SS]`. Multiple matches remain unresolved.
-When OSC omits the artist, Lyrics can use the local rekordbox import if exactly
-one active track has the same title and a duration within one second. This
-fallback applies only to Lyrics.
+When OSC omits the artist, Lyrics can use the local rekordbox import if all
+active entries with the same title and a duration within one second name the
+same artist. This fallback applies only to Lyrics.
 Use `npm run lyrics:import-sylt -- /path/to/track.mp3` or
 `npm run lyrics:import-lrc -- /path/to/track.lrc` to copy timed lyrics for
 one uniquely identified rekordbox track into `.local/lyrics.sqlite`.
@@ -1457,7 +1461,10 @@ position. Empty timed lines clear the display.
 The **Artwork** tab directly after **Lyrics** opens `/artwork/`.
 It shows the active djay Pro OSC track’s cover in roughly 80% of the
 available height. The artist, track title and album from the local library
-sit below it, with room for lyrics. Matching uses the title, duration and any available
+sit below it. The local lyrics at the OSC playback position appear over the
+bottom 20% of the cover. Multiline cues and lines sharing a timestamp appear together.
+When there is no match or the cue is blank, the area stays empty.
+Matching uses the title, duration and any available
 artist and album metadata. A missing or ambiguous cover shows a placeholder.
 If the library cannot match the track, the page displays the available OSC metadata.
 

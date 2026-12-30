@@ -29,7 +29,7 @@ export function openPlaybackLibrary(path: string) {
     const find = db.prepare(`SELECT t.id,t.album,t.musical_key,t.release_year,t.bpm_x100,t.artwork_id
       FROM v_library_tracks t JOIN song_structures s ON s.track_id=t.id
       WHERE t.title=? AND t.artist=? AND t.duration_ms=? AND s.phrase_sha256=? AND s.phrase_count>0 LIMIT 2`);
-    const findLyricsTrack = db.prepare(`SELECT t.artist FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
+    const findLyricsTrack = db.prepare(`SELECT DISTINCT trim(t.artist) AS artist FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
       WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY AND t.duration_ms BETWEEN ? AND ? LIMIT 2`);
     const trackFilter = `WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY
       AND (? IS NULL OR t.artist=? COLLATE BINARY) AND t.duration_ms BETWEEN ? AND ?
