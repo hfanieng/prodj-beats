@@ -35,20 +35,25 @@ export default function ArtworkPreview() {
   }, [key, player, trackId]);
 
   const artwork = lookup?.key === key ? lookup.artwork : undefined;
+  const artist = artwork?.artist ?? track?.artist;
   const title = artwork?.title ?? track?.title;
   const album = artwork?.album ?? track?.album;
   const cover = artwork?.jpg ? `data:image/jpeg;base64,${artwork.jpg}` : null;
   const waiting = status === 'connecting' ? 'Verbinde mit djay Pro OSC …' : 'Kein aktueller Track';
 
-  return <section class="deck-card artwork-card" aria-label="Aktueller Track">
-    <div class="artwork">
+  return <section class="artwork-stage" aria-label="Aktueller Track">
+    <div class="artwork-stage__cover">
       {cover ? <img key={key} src={cover} alt="Albumcover" /> : <div class="artwork__fallback" role="status">
         {key && artwork === undefined ? 'Cover wird geladen …' : 'Kein Cover verfügbar'}
       </div>}
     </div>
-    <div>
-      {title ? <h2>{title}</h2> : <p role="status">{waiting}</p>}
-      {album && <p>{album}</p>}
+    <div class="artwork-stage__lower">
+      <header class="artwork-stage__track">
+        {artist && <p class="artwork-stage__artist">{artist}</p>}
+        {title ? <h2>{title}</h2> : <p role="status">{waiting}</p>}
+        {album && <p class="artwork-stage__album">{album}</p>}
+      </header>
+      <div class="artwork-stage__lyrics" />
     </div>
   </section>;
 }

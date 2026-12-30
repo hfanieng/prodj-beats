@@ -287,6 +287,7 @@ test('live artwork resolves local metadata and covers without guessing between d
   const track = { title: "Über 'Test'", artist: 'Example', album: 'Album', duration: 123500 };
   const artwork = playback.findTrackArtwork(track);
   assert.equal(artwork?.title, track.title);
+  assert.equal(artwork?.artist, track.artist);
   assert.equal(artwork?.album, track.album);
   assert.ok(artwork?.jpg);
   assert.deepEqual(playback.findTrackArtwork({ ...track, artist: null, album: null }), artwork);
@@ -294,7 +295,7 @@ test('live artwork resolves local metadata and covers without guessing between d
   assert.equal(playback.findTrackArtwork({ ...track, duration: 124001 }), null);
   library.exec("UPDATE tracks SET artwork_id=NULL WHERE source_track_id='6'");
   assert.deepEqual(playback.findTrackArtwork({ title: 'Other', duration: 12000 }),
-    { title: 'Other', album: null, jpg: null });
+    { title: 'Other', artist: null, album: null, jpg: null });
 
   library.exec(`UPDATE tracks SET title=(SELECT title FROM tracks WHERE source_track_id='5'), duration_ms=123000
     WHERE source_track_id='6'`);

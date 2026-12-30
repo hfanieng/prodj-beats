@@ -253,9 +253,66 @@ h2 {
 .lyrics-card .deck-card__header { flex-wrap: wrap; }
 .lyrics-card__notice { color: var(--color-text-muted); }
 .lyrics-card__line { margin: 0; min-height: 1.4em; font-size: clamp(1.25rem, 3vw, 2rem); white-space: pre-line; overflow-wrap: anywhere; }
-.artwork-card { max-width: 48rem; min-height: 0; gap: 1rem; overflow-wrap: anywhere; }
-.artwork-card .artwork img { object-fit: contain; }
-.artwork-card .artwork__fallback { padding: .5rem; text-align: center; }
+
+.artwork-stage {
+  display: grid;
+  height: 100%;
+  grid-template-rows: minmax(0, 4fr) minmax(max-content, 1fr);
+  padding-block: .5rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.artwork-stage__cover {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+}
+
+.artwork-stage__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.artwork-stage .artwork__fallback {
+  width: min(100%, 24rem);
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 1;
+  padding: .5rem;
+}
+
+.artwork-stage__lower {
+  display: grid;
+  grid-template-rows: auto minmax(1.5rem, 1fr);
+  gap: .35rem;
+  padding-top: .5rem;
+}
+
+.artwork-stage__track {
+  display: grid;
+  gap: .15rem;
+  line-height: 1.2;
+}
+
+.artwork-stage__track h2 {
+  font-size: clamp(1.1rem, min(4vw, 4.5dvh), 2.75rem);
+}
+
+.artwork-stage__artist,
+.artwork-stage__album {
+  font-size: clamp(.9rem, min(2.4vw, 2.8dvh), 1.625rem);
+}
+
+.artwork-stage__album {
+  color: var(--color-text-muted);
+}
 
 .deck-card__header,
 .deck-card__body {

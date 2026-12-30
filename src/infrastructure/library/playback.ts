@@ -12,6 +12,7 @@ import { libraryOptions } from './osc-options';
 
 export interface TrackArtwork {
   title: string;
+  artist: string | null;
   album: string | null;
   jpg: string | null;
 }
@@ -130,7 +131,8 @@ export function openPlaybackLibrary(path: string) {
       if (rows.length !== 1) return null;
       const track = rows[0]!;
       const image = track.artwork_id == null ? null : cover.get(track.artwork_id)?.data;
-      return { title: String(track.title), album: typeof track.album === 'string' ? track.album : null,
+      return { title: String(track.title), artist: typeof track.artist === 'string' ? track.artist : null,
+        album: typeof track.album === 'string' ? track.album : null,
         jpg: image instanceof Uint8Array ? Buffer.from(image).toString('base64') : null };
     }
 

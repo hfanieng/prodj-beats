@@ -676,8 +676,9 @@ Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
 OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
 
 Der Tab **Artwork** direkt nach **Lyrics** öffnet die Seite `/artwork/`.
-Sie zeigt Cover, Titel und Album zum aktuellen djay-Pro-OSC-Track aus der
-lokalen Library. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
+Sie zeigt das Cover des aktiven djay-Pro-OSC-Tracks auf rund 80 % der
+verfügbaren Höhe. Darunter stehen Interpret, Titel und Album aus der lokalen
+Library sowie Platz für Lyrics. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
 zu Interpret und Album. Bei fehlendem oder mehrdeutigem Cover bleibt ein
 Platzhalter sichtbar. Verfügbare OSC-Trackdaten dienen dann als Textanzeige,
 wenn die Library keinen Treffer liefert.
@@ -1454,8 +1455,9 @@ For a unique match, `/lyrics/` shows the line at the reported OSC playback
 position. Empty timed lines clear the display.
 
 The **Artwork** tab directly after **Lyrics** opens `/artwork/`.
-It shows the cover, title and album for the active djay Pro OSC track from
-the local library. Matching uses the title, duration and any available
+It shows the active djay Pro OSC track’s cover in roughly 80% of the
+available height. The artist, track title and album from the local library
+sit below it, with room for lyrics. Matching uses the title, duration and any available
 artist and album metadata. A missing or ambiguous cover shows a placeholder.
 If the library cannot match the track, the page displays the available OSC metadata.
 
