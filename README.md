@@ -625,7 +625,7 @@ Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
 filtern. Der Albumfilter sortiert standardmäßig nach Disc- und Tracknummer
 aus rekordbox. Zeigen mehrere Einträge an derselben Albumposition auf dieselbe
 Audiodatei, erscheint dort der zuletzt importierte Eintrag. Die Liste zeigt
-Metadaten, vorhandene Analysedaten und gespeicherte
+Metadaten einschließlich Titelnummer, Genre und farbiger Tonart sowie vorhandene Analysedaten und gespeicherte
 LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
 Fehlen einem Track mit gespeicherter LRCLIB-ID die synchronisierten Zeilen,
 startet das Aktualisieren-Symbol in **Aktionen** denselben Einzelimport wie

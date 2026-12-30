@@ -14,6 +14,7 @@ const filters = [
 ];
 const columns = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
+  ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
   ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['', 'Analyse'], ['lrclibId', 'LRCLIB-ID'],
 ];
 ---
@@ -38,7 +39,7 @@ const columns = [
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
         {columns.map(([key, label]) => (
-          <th scope="col" aria-sort={key === 'title' ? 'ascending' : undefined}>
+          <th scope="col" data-column={key || 'analysis'} aria-sort={key === 'title' ? 'ascending' : undefined}>
             {key ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
               {label}
               <span class="table-sort__indicator" aria-hidden="true">
@@ -73,6 +74,7 @@ const columns = [
 
 <script>
   import { paginationRange } from '@hfanieng/ui/pagination-state';
+  import { normalizeMusicalKey } from '../domain/djay-key';
   import type { CatalogPage, CatalogTrack } from '../infrastructure/library/catalog';
 
   const list = document.querySelector<HTMLElement>('#library-list')!;
@@ -102,8 +104,10 @@ const columns = [
       track.hasPhrases && 'Phrasen',
       track.hasWaveform && 'Waveform',
     ].filter(Boolean).join(' · ');
-    const columns = [track.title, track.artist, track.album, duration,
-      track.bpm === null ? null : decimal.format(track.bpm), track.key, analysis, track.lrclibId];
+    const columns = Object.entries({
+      title: track.title, artist: track.artist, album: track.album, trackNumber: track.trackNumber, genre: track.genre,
+      duration, bpm: track.bpm === null ? null : decimal.format(track.bpm), key: track.key, analysis, lrclibId: track.lrclibId,
+    });
     const actions = row.insertCell();
     actions.className = 'data-table__actions';
     const links = document.createElement('div');
@@ -113,7 +117,16 @@ const columns = [
     if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
     if (links.childElementCount) actions.append(links);
     else actions.textContent = '–';
-    for (const value of columns) row.insertCell().textContent = String(value || '–');
+    for (const [column, value] of columns) {
+      const cell = row.insertCell();
+      cell.dataset.column = column;
+      cell.textContent = String(value || '–');
+      if (value && ['title', 'artist', 'album', 'genre', 'analysis'].includes(column)) cell.title = String(value);
+      if (column === 'key' && track.key) {
+        const key = normalizeMusicalKey(track.key);
+        if (key) cell.style.setProperty('--library-key-hue', String(315 + (8 - key.number) * 30));
+      }
+    }
     return row;
   }
 
@@ -291,6 +304,48 @@ const columns = [
   :global(#library-list td:nth-child(2)),
   :global(#library-list td:nth-child(3)),
   :global(#library-list td:nth-child(4)) { min-width: 12ch; }
+  :global(#library-list td[data-column="key"]) {
+    color: hsl(var(--library-key-hue) 87% 76%);
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+  }
   .table-sort__indicator span { display: flex; }
   [aria-sort="ascending"] .sort-down, [aria-sort="descending"] .sort-up { display: none; }
+
+  @media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
+    :global(#library-list) {
+      --data-table-max-height: calc(100dvh - 11.5rem);
+      --data-table-actions-width: 10.5rem;
+    }
+    :global(#library-list table) { table-layout: fixed; }
+    :global(#library-list .data-table :is(th, td)) {
+      padding: 2px .5rem;
+      vertical-align: middle;
+    }
+    :global(#library-list td) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :global(#library-list td.data-table__actions) { overflow: visible; }
+    :global(#library-list th.data-table__actions) { width: var(--data-table-actions-width); }
+    :global(#library-list th[data-column="artist"]),
+    :global(#library-list th[data-column="album"]) { width: 12%; }
+    :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
+    :global(#library-list th[data-column="genre"]),
+    :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
+    :global(#library-list th[data-column="durationMs"]),
+    :global(#library-list th[data-column="key"]) { width: 6rem; }
+    :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
+    :global(#library-list th[data-column="analysis"]) { width: 12%; }
+    :global(#library-list .library-actions) { gap: .3rem; }
+    :global(#library-list .library-actions .button) {
+      min-height: 1.75rem;
+      min-width: 1.75rem;
+      padding: .125rem .375rem;
+      font-size: .85rem;
+      line-height: 1.2;
+    }
+    :global(#library-list .library-actions .button--icon) { width: 1.75rem; }
+  }
 </style>

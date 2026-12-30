@@ -15,6 +15,8 @@ const sortFields = {
   title: 't.title COLLATE NOCASE',
   artist: 't.artist COLLATE NOCASE',
   album: 't.album COLLATE NOCASE',
+  trackNumber: 'trackNumber',
+  genre: 't.genre COLLATE NOCASE',
   durationMs: 't.duration_ms',
   bpm: 't.bpm_x100',
   key: 'key COLLATE NOCASE',
@@ -33,6 +35,8 @@ export interface CatalogTrack {
   title: string | null;
   artist: string | null;
   album: string | null;
+  trackNumber: number | null;
+  genre: string | null;
   durationMs: number | null;
   bpm: number | null;
   key: string | null;
@@ -123,7 +127,8 @@ export function readLibraryCatalog(path: string, search: URLSearchParams, lyrics
     const lastPage = Math.max(1, Math.ceil(filtered / DEFAULT_PAGE_SIZE));
     const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
     // The browser receives metadata and presence flags only.
-    const records = db.prepare(`SELECT t.id, t.title, t.artist, t.album, t.duration_ms AS durationMs,
+    const records = db.prepare(`SELECT t.id, t.title, t.artist, t.album,
+      CASE WHEN t.track_number > 0 THEN t.track_number END AS trackNumber, t.genre, t.duration_ms AS durationMs,
       t.bpm_x100 / 100.0 AS bpm, ${filterFields.key} AS key,
       EXISTS (SELECT 1 FROM beatgrids b WHERE b.track_id=t.id) AS hasBeatgrid,
       (SELECT s.phrase_count FROM song_structures s WHERE s.track_id=t.id) AS phraseCount,
