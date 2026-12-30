@@ -15,10 +15,10 @@ const filters = [
 ];
 const columns = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
-  ['trackNumber', 'Titelnummer'], ['genre', 'Genre'],
+  ['trackNumber', 'T', true, 'Titelnummer'], ['genre', 'Genre'],
   ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['analysis', 'Analyse', false],
   ['osc', 'OSC', false], ['rekordboxId', 'RB'], ['lrclibId', 'LRCLIB'],
-];
+] as const;
 ---
 
 <BaseLayout view="library" title="ProDJ Beats | Library"
@@ -40,9 +40,10 @@ const columns = [
     <DataTable slot="table" label="Library" scrollable>
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
-        {columns.map(([key, label, sortable = true]) => (
+        {columns.map(([key, label, sortable = true, fullLabel]) => (
           <th scope="col" data-column={key} aria-sort={key === 'title' ? 'ascending' : undefined}>
-            {sortable ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
+            {sortable ? <button type="button" class="table-sort" data-library-sort={key}
+              data-label={fullLabel ?? label} aria-label={fullLabel}>
               {label}
               <span class="table-sort__indicator" aria-hidden="true">
                 <span class="sort-up"><Icon name="chevron-up" size={16} /></span>
@@ -425,7 +426,7 @@ const columns = [
     :global(#library-list th.data-table__actions) { width: var(--data-table-actions-width); }
     :global(#library-list th[data-column="artist"]) { width: 10%; }
     :global(#library-list th[data-column="album"]) { width: 11%; }
-    :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
+    :global(#library-list th[data-column="trackNumber"]) { width: 4rem; }
     :global(#library-list th[data-column="genre"]),
     :global(#library-list th[data-column="rekordboxId"]),
     :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
