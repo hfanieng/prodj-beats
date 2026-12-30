@@ -1,0 +1,199 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ActionButton from '@hfanieng/ui/action-button';
+import DataTable from '@hfanieng/ui/data-table';
+import FilterBar from '@hfanieng/ui/filter-bar';
+import FormField from '@hfanieng/ui/form-field';
+import Icon from '@hfanieng/ui/icon';
+import ListView from '@hfanieng/ui/list-view';
+import '@hfanieng/ui/controls.css';
+
+const filters = [
+  ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'], ['key', 'Tonart'],
+];
+const columns = [
+  ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'],
+  ['durationMs', 'Dauer'], ['bpm', 'BPM'], ['key', 'Tonart'], ['', 'Analyse'], ['lrclibId', 'LRCLIB-ID'],
+];
+---
+
+<BaseLayout view="library" title="ProDJ Beats | Library"
+  description="Track-Metadaten und verfügbare Analysedaten aus dem lokalen Library-Import.">
+  <h1 class="sr-only">Library</h1>
+  <ListView id="library-list" title="Library" showHeader={false} emptyMessage="Keine passenden Tracks vorhanden.">
+    <div slot="filters" data-library-filters>
+      <FilterBar iconActions fieldColumns={4} actionLabel="Library filtern">
+        {filters.map(([name, label]) => (
+          <FormField label={`${label} filtern`} hideLabel>
+            <input class="text-field" type="search" name={name} maxlength="120" placeholder={`${label} filtern`} />
+          </FormField>
+        ))}
+        <ActionButton slot="actions" type="reset" iconOnly variant="secondary" aria-label="Filter zurücksetzen" title="Filter zurücksetzen">
+          <Icon name="reset" />
+        </ActionButton>
+      </FilterBar>
+    </div>
+    <DataTable slot="table" label="Library" scrollable>
+      <thead><tr>
+        <th scope="col" class="data-table__actions">Aktionen</th>
+        {columns.map(([key, label]) => (
+          <th scope="col" aria-sort={key === 'title' ? 'ascending' : undefined}>
+            {key ? <button type="button" class="table-sort" data-library-sort={key} data-label={label}>
+              {label}
+              <span class="table-sort__indicator" aria-hidden="true">
+                <span class="sort-up"><Icon name="chevron-up" size={16} /></span>
+                <span class="sort-down"><Icon name="chevron-down" size={16} /></span>
+              </span>
+            </button> : label}
+          </th>
+        ))}
+      </tr></thead>
+      <tbody data-library-rows></tbody>
+    </DataTable>
+    <div slot="pagination" class="library-pagination">
+      <nav aria-label="Library-Ergebnisseiten">
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-previous disabled
+          aria-label="Vorherige Seite" title="Vorherige Seite"><Icon name="chevron-left" size={16} /></ActionButton>
+        <span data-library-page aria-current="page">1</span>
+        <ActionButton type="button" variant="secondary" size="compact" iconOnly data-library-next disabled
+          aria-label="Nächste Seite" title="Nächste Seite"><Icon name="chevron-right" size={16} /></ActionButton>
+      </nav>
+      <span data-library-status role="status">Library wird geladen …</span>
+    </div>
+  </ListView>
+</BaseLayout>
+
+<script>
+  import { paginationRange } from '@hfanieng/ui/pagination-state';
+  import type { CatalogPage, CatalogTrack } from '../infrastructure/library/catalog';
+
+  const list = document.querySelector<HTMLElement>('#library-list')!;
+  const form = list.querySelector<HTMLFormElement>('[data-library-filters] form')!;
+  const rows = list.querySelector<HTMLTableSectionElement>('[data-library-rows]')!;
+  const empty = list.querySelector<HTMLElement>('[data-list-empty]')!;
+  const status = list.querySelector<HTMLElement>('[data-library-status]')!;
+  const pageNumber = list.querySelector<HTMLElement>('[data-library-page]')!;
+  const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
+  const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
+  const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
+  const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+  let search = new URLSearchParams({ sort: 'title', direction: 'asc' });
+  let pending: AbortController | undefined;
+
+  function renderTrack(track: CatalogTrack) {
+    const row = document.createElement('tr');
+    const seconds = track.durationMs === null ? null : Math.floor(track.durationMs / 1000);
+    const duration = seconds === null ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const analysis = [
+      track.hasBeatgrid && 'Beatgrid',
+      track.hasPhrases && 'Phrasen',
+      track.hasWaveform && 'Waveform',
+    ].filter(Boolean).join(' · ');
+    const columns = [track.title, track.artist, track.album, duration,
+      track.bpm === null ? null : decimal.format(track.bpm), track.key, analysis, track.lrclibId];
+    const actions = row.insertCell();
+    actions.className = 'data-table__actions';
+    actions.textContent = '–';
+    for (const value of columns) row.insertCell().textContent = String(value || '–');
+    return row;
+  }
+
+  function renderSort() {
+    for (const button of sortButtons) {
+      const direction = button.dataset.librarySort === search.get('sort') ? search.get('direction') : null;
+      const header = button.closest('th')!;
+      if (direction) header.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+      else header.removeAttribute('aria-sort');
+      const action = `${button.dataset.label} ${direction === 'asc' ? 'absteigend' : 'aufsteigend'} sortieren`;
+      button.setAttribute('aria-label', action);
+      button.title = action;
+    }
+  }
+
+  async function load() {
+    pending?.abort();
+    const request = pending = new AbortController();
+    list.setAttribute('aria-busy', 'true');
+    previous.disabled = next.disabled = true;
+    status.textContent = 'Library wird geladen …';
+    renderSort();
+    try {
+      const response = await fetch(`/api/library?${search}`, { signal: request.signal });
+      if (!response.ok) throw new Error();
+      const { tracks, page, pageSize, filtered, total } = await response.json() as CatalogPage;
+      if (request.signal.aborted) return;
+      rows.replaceChildren(...tracks.map(renderTrack));
+      empty.hidden = tracks.length !== 0;
+      search.set('page', String(page));
+      pageNumber.textContent = String(page);
+      pageNumber.setAttribute('aria-label', `Seite ${page}`);
+      previous.disabled = page <= 1;
+      next.disabled = page * pageSize >= filtered;
+      const range = paginationRange(page, pageSize, tracks.length, filtered);
+      status.textContent = `${range} Tracks${filtered !== total ? ` (${decimal.format(total)} in der Library)` : ''}`;
+    } catch {
+      if (request.signal.aborted) return;
+      rows.replaceChildren();
+      empty.hidden = true;
+      status.textContent = 'Der lokale Library-Import ist nicht verfügbar.';
+    } finally {
+      if (pending === request) list.removeAttribute('aria-busy');
+    }
+  }
+
+  function applyFilters(data: FormData) {
+    search = new URLSearchParams({
+      sort: search.get('sort') ?? 'title',
+      direction: search.get('direction') ?? 'asc',
+    });
+    for (const [name, value] of data) {
+      if (typeof value === 'string' && value.trim()) search.set(name, value.trim());
+    }
+    void load();
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    applyFilters(new FormData(form));
+  });
+  form.addEventListener('reset', () => applyFilters(new FormData()));
+  for (const button of sortButtons) button.addEventListener('click', () => {
+    const column = button.dataset.librarySort!;
+    const descending = search.get('sort') === column && search.get('direction') === 'asc';
+    search.set('sort', column);
+    search.set('direction', descending ? 'desc' : 'asc');
+    search.delete('page');
+    void load();
+  });
+  previous.addEventListener('click', () => changePage(-1));
+  next.addEventListener('click', () => changePage(1));
+  function changePage(delta: number) {
+    search.set('page', String(Number(search.get('page')) + delta));
+    void load();
+  }
+  void load();
+</script>
+
+<style>
+  .library-pagination, .library-pagination nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+  .library-pagination {
+    justify-content: space-between;
+    color: var(--color-text-muted);
+  }
+  .library-pagination [aria-current] {
+    min-width: 2ch;
+    text-align: center;
+  }
+  th { white-space: nowrap; }
+  :global(#library-list td) { min-width: 5ch; }
+  :global(#library-list td:nth-child(2)),
+  :global(#library-list td:nth-child(3)),
+  :global(#library-list td:nth-child(4)) { min-width: 12ch; }
+  .table-sort__indicator span { display: flex; }
+  [aria-sort="ascending"] .sort-down, [aria-sort="descending"] .sort-up { display: none; }
+</style>

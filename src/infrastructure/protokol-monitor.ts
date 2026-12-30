@@ -3,6 +3,7 @@ import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openPlaybackLibrary } from './library/playback';
+import { handleLibraryCatalog } from './library/catalog';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
@@ -86,6 +87,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
+      server.middlewares.use('/api/library', (request, response) => {
+        handleLibraryCatalog(request, response, libraryPath);
+      });
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');
       let cache: LightingDatabase | undefined;
       try {

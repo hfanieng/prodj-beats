@@ -619,6 +619,12 @@ bleiben für rekordbox verfügbar. OSC benötigt weiterhin UDP 10000.
 Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
 `npm run dev`, sobald die Pro-DJ-Link-Ports frei sind.
 
+**Library** (`/library/`) zeigt zwischen Decks und Lyrics aktive Tracks des
+lokalen SQLite-Imports (`.local/library.sqlite` oder `PRODJ_LIBRARY_PATH`).
+Titel, Interpret, Album und Tonart lassen sich über den gesamten Bestand
+filtern. Die Liste zeigt Metadaten, vorhandene Analysedaten und gespeicherte
+LRCLIB-IDs. Der Dev-Server liest den Import schreibgeschützt.
+
 Für die lokale LRC-Prüfung liest `npm run lyrics:check` UTF-8-Dateien mit
 der Endung `.lrc` direkt aus `.local/lyrics`. Mit `PRODJ_LRC_DIR` in
 `.env.local` lässt sich ein anderer Ordner wählen. Die Prüfung zählt Dateien
@@ -1373,6 +1379,12 @@ instead. The web app defaults to djay OSC for this session and skips the
 Pro DJ Link receiver, leaving UDP 50000–50002 available for rekordbox.
 OSC still requires UDP 10000. Press `Ctrl+C` to stop the web app. For the
 XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
+
+**Library** (`/library/`), between Decks and Lyrics, lists active tracks
+from the local SQLite import (`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`).
+The filters search the entire catalog by title, artist, album and key.
+The list shows track metadata, available analysis data and saved LRCLIB IDs.
+The development server opens the import read-only.
 
 Run `npm run lyrics:check` to validate UTF-8 `.lrc` files directly inside
 `.local/lyrics`. Set `PRODJ_LRC_DIR` in `.env.local` to use another folder.
