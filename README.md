@@ -253,6 +253,15 @@ Master-Dimmer und Blackout wirken in beiden Modi. Blackout sendet Null-Frames,
 bis er in der Konsole aufgehoben wird. Beim regulären Beenden geht ebenfalls
 ein Null-Frame an die geöffneten Ziele.
 
+Für den Hardwaretest lässt **Traversen-Test** die belegten Traversen des
+übernommenen Rig-Patches nacheinander je drei Sekunden warmweiß leuchten.
+Die Testhelligkeit beträgt 25 % vor dem Master-Dimmer. Auf die Fronttruss folgen
+die mittleren Traversen, die Backtruss und ihre nach dem gleichen Namen
+benannten Erweiterungen (z. B. Backtruss 2). Die Konsole zeigt die aktuelle
+Traverse. Ein zweiter Klick stoppt den Test, und nach einem Durchlauf
+übernimmt wieder der vorherige Modus. Die Hardware-Ausgabe wird separat in
+**Connections** freigegeben.
+
 Modus und Regler gelten für den gemeinsamen Dev-Sender und bleiben bis zum
 Neustart erhalten. Der Sender startet in Automatik mit Master-Dimmer 100 %,
 aufgehobenem Blackout und dunklen manuellen Spots. In **Connections**
@@ -280,8 +289,9 @@ Unter jeder Kennung L1–L4 oder R1–R4 zeigen ein schmaler 10°-Lichtkegel
 und ein Lichtfleck am Boden die gemischte Farbe und Helligkeit des ApeCoin.
 Im Standard-Rig bilden diese acht Spots die Fronttruss. Die Backtruss hat vier
 mittig angeordnete Spots an den DMX-Startadressen 65, 73, 81 und 89.
-**Lighting** zeigt die gespeicherten Traversen, Lichtpositionen und platzierten
-Fixtures mit ihrem Katalognamen und ihrer DMX-Startadresse. Abweichungen werden
+**Lighting** zeigt die Traversen mit den belegten Lichtpositionen aus dem
+gespeicherten Entwurf und dem aktiven Patch. Die Fixtures erscheinen mit
+Katalognamen und DMX-Startadresse. Abweichungen werden
 als Entwurf oder als nur noch im aktiven Patch gekennzeichnet.
 Gesendete DMX-Werte erscheinen an den zugehörigen aktiven Fixtures.
 In der Automatik entscheidet Beat 1 jedes Takts anhand der über zwei Sekunden
@@ -836,23 +846,26 @@ DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adress
 optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
-Die Spalte **Venue** ist ein Platzhalter. Im Dropdown **Rig-Position** wählst
-du Traverse und Lichtposition. „–“ steht für ein Fixture ohne Zuordnung und
-löst eine bestehende Zuordnung aus dem Entwurf. Neue Platzierungen benötigen
-eine DMX-Startadresse. Für die Ausgabe übernimmst du den Entwurf in **Rigs**.
-Die Listenfilter suchen nach Name, Geräteprofil, DMX-Startadresse und
-Rig-Position. Über dieselben Spaltenköpfe sortierst du auf- oder absteigend.
+Die Spalte **Venue** ist ein Platzhalter. Wähle zuerst **Truss**, dann eine
+der in **Rigs** definierten **Positionen** dieser Traverse. Die Zuordnung wird
+mit der Positionswahl gespeichert. „–“ löst eine bestehende Zuordnung aus dem
+Entwurf. Neue Platzierungen benötigen eine DMX-Startadresse. Für die Ausgabe
+übernimmst du den Entwurf in **Rigs**. Die Listenfilter suchen nach Name,
+Geräteprofil, DMX-Startadresse, Truss und Position. Über dieselben Spaltenköpfe
+sortierst du auf- oder absteigend.
 In der Tabellenfußzeile stehen **Fixture hinzufügen** und die Markdown-Kopieraktion.
 Sie kopiert die sichtbaren Fixtures in der aktuellen Sortierung ohne Aktionsspalte.
 Auf breiten Desktop-Ansichten nutzt **Rigs** die volle Breite des Inhaltsbereichs.
 Die Fixture-Listen für Links und Rechts stehen dort nebeneinander, bei Tablet-Breite untereinander.
 Lege unter **Rigs** zuerst die Traversen und ihre Lichtpositionen an und speichere
-den Entwurf. Über **Zuordnungen in Fixtures** wechselst du zur Spalte
-**Rig-Position**, um Fixtures zu platzieren, umzuplatzieren oder zu lösen.
+den Entwurf. Über **Zuordnungen in Fixtures** wechselst du zu den Spalten
+**Truss** und **Position**, um Fixtures zu platzieren, umzuplatzieren oder zu lösen.
 Eigene Positionsnamen wie „Mitte“ können auf mehreren Traversen vorkommen.
+Beim Anlegen einer Lichtposition genügt ihr Name. Rigs verwendet automatisch
+das Signal der ersten eigenen Position dieser Traverse oder ein Standardsignal.
 **Rigs** zeigt die gespeicherten Zuordnungen zur Kontrolle und übernimmt den
 Patch erst über **Für DMX übernehmen**.
-Die Dropdowns in **Fixtures** und **Rigs** verwenden den öffentlichen Export
+Die Dropdowns in **Fixtures** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
 versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
 Dropdown-Dateien stimmen mit `packages/ui` in Compliance Tools überein.
@@ -1097,6 +1110,12 @@ Manual mode works without a DJ source. Switching to Automatic restores the
 configured live source. Master dimmer and blackout apply in both modes.
 Blackout sends zero frames until released in the console.
 
+For hardware checks, **Traversen-Test** lights each occupied truss in the applied
+rig patch in warm white for three seconds, at 25% before the master dimmer.
+It visits the front, middle trusses, back and its named extensions (e.g. Backtruss 2).
+The console shows the current truss. Click again to stop. After one pass, the
+previous mode resumes. Enable hardware output separately in **Connections**.
+
 The development sender shares settings across all browsers until restart. It
 starts in Automatic at 100% master dimmer, with blackout released and manual
 spots dark. Select and enable the Art-Net target in **Connections**.
@@ -1121,8 +1140,9 @@ are off. Below each spot label (L1–L4 or R1–R4), a narrow 10° cone and a po
 of light on the floor show the ApeCoin's combined colour and brightness.
 In the default rig these eight spots form the front truss. The back truss has
 four centred spots at DMX start addresses 65, 73, 81 and 89.
-**Lighting** shows the saved trusses, lighting positions and assigned fixtures
-with their catalog names and DMX start addresses. It labels draft changes and
+**Lighting** shows the trusses with occupied positions from the saved draft and
+the active patch. Fixtures appear with their catalog names and DMX start
+addresses. It labels draft changes and
 assignments that only exist in the active patch. Sent DMX values appear on
 their corresponding active fixtures. In automatic mode,
 beat 1 of each bar compares the two-second smoothed waveform energy with
@@ -1589,19 +1609,20 @@ Use the edit action to change the fixture's name and DMX start address in the
 same row. Unplaced fixtures can store an optional address for later assignment.
 For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
-The **Venue** column is a placeholder. Use the **Rig-Position** dropdown to
-select a truss and lighting position. “–” means unassigned and clears an
-assignment in the draft. New placements need a DMX start address. Apply the
-draft in **Rigs** to use it for DMX output.
-The list filters by name, device profile, DMX start address and rig position.
+The **Venue** column is a placeholder. Choose a **Truss**, then a **Position**
+configured for that truss in **Rigs**. Selecting a position saves the placement.
+“–” clears an assignment in the draft. New placements need a DMX start address.
+Apply the draft in **Rigs** to use it for DMX output.
+The list filters by name, device profile, DMX start address, truss and position.
 Select the corresponding column header to sort in either direction. The table
 footer offers add and Markdown copy actions. Copy exports visible fixtures
 in the current order without the actions column.
 On wide desktops, **Rigs** fills the content area and shows the left and right
 fixture lists side by side. At tablet widths the lists are stacked.
 Create the trusses and their lighting positions in **Rigs**, then save the
-draft. Use the **Rig-Position** column in **Fixtures** to create, change or clear
-assignments. Custom position names can be reused on different trusses.
+draft. Use **Truss** and **Position** in **Fixtures** to create, change or clear
+assignments. Custom position names can be reused on different trusses. For a new
+position, Rigs uses the signal of the truss's first custom position or a default signal.
 **Rigs** displays saved assignments for review and has the explicit
 action to apply the patch for DMX.
 

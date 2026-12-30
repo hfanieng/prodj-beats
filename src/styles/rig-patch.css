@@ -37,17 +37,16 @@
 .rigging-empty,
 .rigging-settings p { color: var(--color-text-subtle); }
 .rigging-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 0.5rem 0.75rem;
   padding: 0.25rem 0.5rem 0.75rem;
 }
-.rigging-truss-fields { display: flex; flex-wrap: wrap; }
-.rigging-truss-fields > label { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
+.rigging-fields > label { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
 .rigging-truss-status { align-self: center; color: var(--color-text-subtle); }
 
-.rig-patch :is(button:not(.button), input, select) {
+.rig-patch :is(button:not(.button), input) {
   min-height: 44px;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--color-border);
@@ -57,7 +56,7 @@
   font: inherit;
 }
 
-.rig-patch :is(input, select) { width: 100%; }
+.rig-patch input { width: 100%; }
 .rig-patch button:enabled { cursor: pointer; }
 .rig-patch button:enabled:hover { border-color: var(--color-accent); }
 .rig-patch :disabled { opacity: 0.6; }
@@ -75,7 +74,7 @@
   .rigging-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .rigging-area { margin: .25rem 0; padding-inline-start: .5rem; }
   .rigging-fields { padding: .25rem .5rem .5rem; }
-  .rig-patch :is(.rig-patch-toolbar, .rigging-fields) :is(button:not(.button), input, select, .searchable-select__trigger, a.button) {
+  .rig-patch :is(.rig-patch-toolbar, .rigging-fields) :is(button:not(.button), input, a.button) {
     min-height: 2rem;
     padding-block: .125rem;
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_RIG, riggingGroups } from './rig';
-import { defaultRigPatchFields, sameRigPosition, validateRigDraft, validateRigPatch } from './rig-patch-draft';
+import { configuredRigPositionIds, defaultRigPatchFields, sameRigPosition, validateRigDraft, validateRigPatch } from './rig-patch-draft';
 
 const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
   name: positionId, positionId, startAddress: String(startAddress)
@@ -49,6 +49,15 @@ test('rigging shows ordered left and right areas at the front and direct positio
   assert.deepEqual(riggingGroups('back', back), { areas: [], direct: back });
   assert.deepEqual(riggingGroups('front', [...front, back[0]]).direct, [back[0]]);
   assert.deepEqual(riggingGroups('side', [front[0]]), { areas: [], direct: [front[0]] });
+});
+
+test('fixture placement offers only the built-in or custom positions configured for the chosen truss', () => {
+  const [front, back] = defaultRigPatchFields().trusses;
+  assert.deepEqual(configuredRigPositionIds(front), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(configuredRigPositionIds(back), ['B1', 'B2', 'B3', 'B4']);
+  const side = { id: 'side', name: 'Seitentraverse' };
+  assert.deepEqual(configuredRigPositionIds(side), []);
+  assert.deepEqual(configuredRigPositionIds({ ...side, positions: [{ id: 'Mitte', sourceId: 'B1' }] }), ['Mitte']);
 });
 
 test('blank fields, unknown positions and invalid start addresses receive field errors', () => {

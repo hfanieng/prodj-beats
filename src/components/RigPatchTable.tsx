@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { RIG_POSITIONS, riggingGroups } from '../domain/rig';
+import { riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
-import CatalogSelect from './CatalogSelect';
 import RigFixtureList from './RigFixtureList';
-import { defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft,
-  type AssignedRigPatchFields, type RigPatchState, type RigPositionFields, type RigTrussFields } from '../domain/rig-patch-draft';
+import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft,
+  type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
 const endpoint = '/api/rig-patch';
 
@@ -16,7 +15,7 @@ export default function RigPatchTable() {
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('Lade den gespeicherten Patch …');
   const [failure, setFailure] = useState('');
-  const [newPosition, setNewPosition] = useState<{ trussId: string; name: string; source: string }>();
+  const [newPosition, setNewPosition] = useState<{ trussId: string; name: string }>();
   const nextTrussId = useRef(1);
   const nextFocus = useRef<string | null>(null);
   const expectedSaved = useRef<RigPatchState['saved']>();
@@ -77,7 +76,7 @@ export default function RigPatchTable() {
       return;
     }
     nextFocus.current = fieldId;
-    setNewPosition({ trussId, name: '', source: '' });
+    setNewPosition({ trussId, name: '' });
   }
 
   function removeTruss(id: string) {
@@ -88,10 +87,11 @@ export default function RigPatchTable() {
     setNotice('Ungespeicherte Änderungen.');
   }
 
-  function addPosition(trussId: string, position: RigPositionFields) {
-    setTrusses(current => current.map(truss => truss.id === trussId
-      ? { ...truss, positions: [...(truss.positions ?? []), position] } : truss));
-    nextFocus.current = `rig-add-position-${trussId}`;
+  function addPosition(truss: RigTrussFields, name: string) {
+    const sourceId = truss.positions?.[0]?.sourceId ?? (truss.id === 'front' ? 'L1' : 'B1');
+    setTrusses(current => current.map(item => item.id === truss.id
+      ? { ...item, positions: [...(item.positions ?? []), { id: name, sourceId }] } : item));
+    nextFocus.current = `rig-add-position-${truss.id}`;
     setNewPosition(undefined);
     setNotice('Lichtposition angelegt. Speichere den Entwurf, damit sie in Fixtures auswählbar ist.');
   }
@@ -124,12 +124,11 @@ export default function RigPatchTable() {
     if (newPosition?.trussId !== trussId) return null;
     const fieldId = `rig-new-truss-position-${trussId}`;
     const name = newPosition.name.trim();
-    const source = RIG_POSITIONS.find(position => position === newPosition.source);
     const duplicate = Boolean(name && rigPositionIds(truss).some(position => position.toLowerCase() === name.toLowerCase()));
     return <form class="rigging-fields" aria-label="Neue Traversenposition"
       onSubmit={event => {
         event.preventDefault();
-        if (!locked && name && !duplicate && source) addPosition(trussId, { id: name, sourceId: source });
+        if (!locked && name && !duplicate) addPosition(truss, name);
       }}>
       <label>
         Name der neuen Position
@@ -138,15 +137,7 @@ export default function RigPatchTable() {
           onInput={event => setNewPosition({ ...newPosition, name: event.currentTarget.value })} />
         {duplicate && <span id={`${fieldId}-error`} class="rig-patch-error">Dieser Positionsname ist hier bereits vergeben oder als Standardposition reserviert.</span>}
       </label>
-      <label>
-        Lichtsignal übernehmen von
-        <CatalogSelect value={newPosition.source} required disabled={locked}
-          onChange={event => setNewPosition({ ...newPosition, source: event.currentTarget.value })}>
-          <option value="">Lichtsignal auswählen</option>
-          {RIG_POSITIONS.map(position => <option key={position} value={position}>{position}</option>)}
-        </CatalogSelect>
-      </label>
-      <button type="submit" disabled={locked || !name || duplicate || !source}>Position anlegen</button>
+      <button type="submit" disabled={locked || !name || duplicate}>Position anlegen</button>
       <button type="button" onClick={() => {
         nextFocus.current = `rig-add-position-${trussId}`;
         setNewPosition(undefined);
@@ -182,6 +173,7 @@ export default function RigPatchTable() {
       const groups = riggingGroups(id, fixtures);
       const error = errors.trusses[index];
       const label = name.trim() || `Traverse ${index + 1}`;
+      const positions = configuredRigPositionIds(truss);
       const saved = expectedSaved.current?.trusses.find(traverse => traverse.id === id);
       const changed = !saved || saved.name !== name.trim() ||
         JSON.stringify(saved.positions ?? []) !== JSON.stringify(truss.positions ?? []);
@@ -189,7 +181,7 @@ export default function RigPatchTable() {
         <h2 id={`rig-truss-heading-${id}`}>{label}</h2>
         <details class="rigging-settings">
           <summary>{`${label} bearbeiten`}{error && <span class="rig-patch-error"> · Name prüfen</span>}</summary>
-          <form class="rigging-fields rigging-truss-fields" aria-label={`Entwurf für ${label} bearbeiten`}
+          <form class="rigging-fields" aria-label={`Entwurf für ${label} bearbeiten`}
             onSubmit={event => {
               event.preventDefault();
               if (!invalid && changed) void submit('save');
@@ -215,7 +207,7 @@ export default function RigPatchTable() {
               {!saved ? 'Noch nicht gespeichert' : changed ? 'Ungespeicherte Änderungen' : 'Im Entwurf gespeichert'}
             </small>}
           </form>
-          {truss.positions?.length ? <p>Lichtpositionen: {truss.positions.map(position => position.id).join(', ')}</p> : null}
+          {positions.length > 0 && <p>Lichtpositionen: {positions.join(', ')}</p>}
           {renderPositionForm(truss)}
         </details>
         {groups.areas.length > 0 && <div class="rigging-areas">

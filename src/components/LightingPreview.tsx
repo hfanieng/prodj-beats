@@ -77,20 +77,22 @@ function LightingPositions({ positions, parentStatus, valuesFor }: {
   positions: readonly RigPreviewPosition[]; parentStatus: RigPreviewPosition['status']; valuesFor: (fixture: PreviewFixture) => Rgbw16;
 }) {
   if (!positions.length) return <p class="lighting-empty-position">Keine Lichtpositionen angelegt.</p>;
+  const occupiedPositions = positions.filter(position => position.fixtures.length > 0);
+  if (!occupiedPositions.length) return <p class="lighting-empty-position">Keine Fixtures zugeordnet</p>;
   return <div class="lighting-spots">
-    {positions.map(position => (
+    {occupiedPositions.map(position => (
       <div key={position.positionId} class="lighting-position" role="group" aria-label={position.positionId}>
         <strong class="lighting-position-name">{position.positionId}
           <LayoutLabel status={position.status === parentStatus ? 'shared' : position.status} />
         </strong>
-        {position.fixtures.length ? <div class="lighting-position-fixtures">
+        <div class="lighting-position-fixtures">
           {position.fixtures.map(fixture => (
             <LightingSpot key={`${fixture.status}-${fixture.fixtureKey}`}
               id={fixture.status === 'draft' ? `draft-${fixture.fixtureKey}` : fixture.outputId}
               label={fixture.label} startAddress={fixture.startAddress} values={valuesFor(fixture)}
               status={fixture.status === position.status || fixture.status === parentStatus ? 'shared' : fixture.status} />
           ))}
-        </div> : <small class="lighting-empty-position">Keine Fixtures zugeordnet</small>}
+        </div>
       </div>
     ))}
   </div>;

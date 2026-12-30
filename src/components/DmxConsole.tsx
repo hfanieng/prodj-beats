@@ -72,6 +72,9 @@ export default function DmxConsole() {
             </div>
             <button type="button" class="dmx-blackout" disabled={!control} aria-disabled={blackoutPending} aria-pressed={control?.blackout ?? false}
               onClick={() => { if (control && !blackoutPending) void send({ type: 'blackout', value: !control.blackout }); }}>Blackout</button>
+            <button type="button" disabled={!control || control.blackout} aria-pressed={!!control?.trussTest}
+              onClick={() => void send({ type: 'truss-test', value: !control?.trussTest })}>Traversen-Test</button>
+            {control?.trussTest && <p role="status">{control.trussTest}</p>}
           </div>
         </div>
         {(!control || error) && <div class="dmx-settings">

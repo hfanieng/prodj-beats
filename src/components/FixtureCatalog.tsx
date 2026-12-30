@@ -5,7 +5,7 @@ import Icon from '@hfanieng/ui/icon';
 import { FIXTURE_CATALOG_PROFILES, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, apeLabsStartAddressError, parseApeLabsStartAddress } from '../domain/fixture-profile';
-import { rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, sameRigPosition, validateRigPatch,
+import { configuredRigPositionIds, rigPatchCommandSchema, rigPatchStateSchema, sameRigPosition, validateRigPatch,
   type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
 import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
@@ -23,7 +23,12 @@ const profileLabels: Record<CatalogFixture['profileId'], string> = {
 };
 const endpoint = '/api/fixture-catalog';
 const rigEndpoint = '/api/rig-patch';
-const positionKey = ({ trussId, positionId }: Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>) => JSON.stringify([trussId, positionId]);
+type RigPosition = Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>;
+
+function positionLabel(position: RigPosition) {
+  const area = riggingGroups(position.trussId, [position]).areas.find(group => group.fixtures.length)?.label;
+  return area ? `${area} / ${position.positionId}` : position.positionId;
+}
 
 export default function FixtureCatalog() {
   const [fixtures, setFixtures] = useState<readonly CatalogFixture[]>([]);
@@ -41,6 +46,7 @@ export default function FixtureCatalog() {
   }>();
   const [addressFailure, setAddressFailure] = useState('');
   const [placementFailure, setPlacementFailure] = useState<{ id: string; message: string }>();
+  const [selectedTrusses, setSelectedTrusses] = useState(() => new Map<string, string>());
   const [unlinkFixture, setUnlinkFixture] = useState<CatalogFixture>();
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
@@ -50,11 +56,7 @@ export default function FixtureCatalog() {
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
   const activePlacements = rig?.active.fixtures ?? [];
-  const placementOptions = rig?.saved.trusses.flatMap(truss => rigPositionIds(truss).map(positionId => {
-    const position = { trussId: truss.id, positionId };
-    const area = riggingGroups(truss.id, [position]).areas.find(group => group.fixtures.length)?.label;
-    return { position, key: positionKey(position), label: [truss.name, area, positionId].filter(Boolean).join(' / ') };
-  })) ?? [];
+  const trusses = rig?.saved.trusses ?? [];
   const positionOwners = new Map(savedPlacements.filter(row => isStandardRigPosition(row.positionId))
     .map(row => [row.positionId, row.fixtureId]));
   const placedIds = new Set([...savedPlacements, ...activePlacements].map(row => row.fixtureId));
@@ -227,11 +229,19 @@ export default function FixtureCatalog() {
     setNotice(`${fixture.name} entfernt.`);
   }
 
-  async function assignPosition(fixture: CatalogFixture, key: string, previous: typeof savedPlacements[number] | undefined) {
+  function selectTruss(fixtureId: string, trussId?: string) {
+    setSelectedTrusses(current => {
+      const next = new Map(current);
+      if (trussId) next.set(fixtureId, trussId);
+      else next.delete(fixtureId);
+      return next;
+    });
+  }
+
+  async function assignPosition(fixture: CatalogFixture, target: RigPosition | null, previous: typeof savedPlacements[number] | undefined) {
     if (!rig || pending || editor) return;
     setPlacementFailure(undefined);
-    const target = placementOptions.find(option => option.key === key)?.position;
-    if ((key && !target) || (previous ? positionKey(previous) : '') === key) return;
+    if (previous ? target && sameRigPosition(previous, target) : !target) return;
 
     let rows = savedPlacements.filter(row => row.fixtureId !== fixture.id);
     if (target) {
@@ -258,6 +268,7 @@ export default function FixtureCatalog() {
       return;
     }
     setRig({ ...rig, saved: patch });
+    selectTruss(fixture.id);
     setNotice(`${fixture.name}: ${target ? 'Zuordnung gespeichert' : 'Zuordnung gelöst'}. Für DMX in Rigs übernehmen.`);
   }
 
@@ -296,7 +307,7 @@ export default function FixtureCatalog() {
         {failure && <p class="fixture-catalog-error" role="alert">{failure}</p>}
         <div class="fixture-catalog-actions">
           {unlinkPlacement && <button class="button button--primary" type="button" disabled={pending}
-            onClick={() => void assignPosition(unlinkFixture, '', unlinkPlacement)}>Rig-Zuordnung lösen</button>}
+            onClick={() => void assignPosition(unlinkFixture, null, unlinkPlacement)}>Rig-Zuordnung lösen</button>}
           {!unlinkPlacement && unlinkActive && <a class="button button--primary" data-unlink-next href="/rigs/">Rigs öffnen</a>}
           <button class="button button--secondary" type="button" autoFocus={Boolean(unlinkPlacement)} disabled={pending}
             data-unlink-next={!unlinkActive && !unlinkPlacement ? '' : undefined}
@@ -332,9 +343,15 @@ export default function FixtureCatalog() {
       const saved = savedPlacements.find(row => row.fixtureId === fixture.id);
       const active = activePlacements.find(row => row.fixtureId === fixture.id);
       const positionChanged = saved && active && !sameRigPosition(saved, active);
-      const selection = saved ? positionKey(saved) : '';
+      const selectedTrussId = selectedTrusses.get(fixture.id) ?? saved?.trussId ?? '';
+      const selectedTruss = trusses.find(truss => truss.id === selectedTrussId);
+      const selectedPositionId = saved?.trussId === selectedTrussId ? saved.positionId : '';
+      const positions = selectedTruss ? configuredRigPositionIds(selectedTruss) : [];
+      // Older drafts may already use a standard position on a different truss.
+      if (selectedPositionId && !positions.includes(selectedPositionId)) positions.push(selectedPositionId);
       const startAddress = saved?.startAddress ?? fixture.preferredStartAddress ?? active?.startAddress;
-      const positionLabel = placementOptions.find(option => option.key === selection)?.label;
+      const savedTrussName = trusses.find(truss => truss.id === saved?.trussId)?.name ?? '';
+      const savedPositionLabel = saved ? positionLabel(saved) : '';
       const positionError = placementFailure?.id === fixture.id ? placementFailure.message : undefined;
       const editing = editor?.id === fixture.id;
       const rowError = (showErrors && invalidAddress) || addressFailure;
@@ -379,26 +396,42 @@ export default function FixtureCatalog() {
           {editing && editedAddress !== undefined && saved && !active && <small>Nur im Entwurf</small>}
         </td>
         <td data-markdown="–"><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
-        <td class="fixture-catalog-placement" data-sort-value={positionLabel ?? ''}
-          data-markdown={positionChanged ? `${positionLabel ?? '–'} | Nur im Entwurf` : positionLabel ?? '–'}>
-          <CatalogSelect value={selection} aria-label={`Rig-Position für ${fixture.name}`} disabled={pending || !!editor}
-            aria-invalid={Boolean(positionError)} aria-describedby={positionError ? `fixture-placement-error-${fixture.id}` : undefined}
+        <td class="fixture-catalog-truss" data-sort-value={savedTrussName} data-markdown={savedTrussName || '–'}>
+          <CatalogSelect value={selectedTrussId} aria-label={`Truss für ${fixture.name}`} disabled={pending || !!editor}
             onChange={event => {
-              const key = event.currentTarget.value;
-              // Keep the dropdown on the saved position until the server confirms the change.
-              event.currentTarget.value = selection;
-              void assignPosition(fixture, key, saved);
+              const nextTruss = event.currentTarget.value;
+              setPlacementFailure(undefined);
+              if (!nextTruss && saved) {
+                event.currentTarget.value = selectedTrussId;
+                void assignPosition(fixture, null, saved);
+              } else selectTruss(fixture.id, nextTruss === saved?.trussId ? undefined : nextTruss);
             }}>
             <option value="">–</option>
-            {placementOptions.map(({ key, label, position }) => <option key={key} value={key}
-              disabled={positionOwners.has(position.positionId) && positionOwners.get(position.positionId) !== fixture.id}>
-              {label}
+            {trusses.map(truss => <option key={truss.id} value={truss.id}>{truss.name}</option>)}
+          </CatalogSelect>
+        </td>
+        <td class="fixture-catalog-position" data-sort-value={savedPositionLabel}
+          data-markdown={positionChanged ? `${savedPositionLabel} | Nur im Entwurf` : savedPositionLabel || '–'}>
+          <CatalogSelect value={selectedPositionId} aria-label={`Position für ${fixture.name}`}
+            disabled={pending || !!editor || !positions.length}
+            aria-invalid={Boolean(positionError)} aria-describedby={positionError ? `fixture-placement-error-${fixture.id}` : undefined}
+            onChange={event => {
+              const positionId = event.currentTarget.value;
+              event.currentTarget.value = selectedPositionId;
+              void assignPosition(fixture, positionId ? { trussId: selectedTrussId, positionId } : null, saved);
+            }}>
+            <option value="">{selectedTruss && !positions.length ? 'Keine Positionen' : selectedTruss && !selectedPositionId ? 'Position wählen' : '–'}</option>
+            {positions.map(positionId => <option key={positionId} value={positionId}
+              disabled={positionOwners.has(positionId) && positionOwners.get(positionId) !== fixture.id}>
+              {positionLabel({ trussId: selectedTrussId, positionId })}
             </option>)}
           </CatalogSelect>
-          {positionChanged && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
+          {selectedTruss && !positions.length && <small class="fixture-catalog-draft"><a href="/rigs/">Positionen in Rigs anlegen</a></small>}
+          {!selectedTrusses.has(fixture.id) && positionChanged && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
           {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
         </td>
-        <td hidden>{positionLabel ?? 'Nicht platziert'}</td>
+        <td hidden>{savedTrussName || 'Nicht platziert'}</td>
+        <td hidden>{savedPositionLabel || 'Nicht platziert'}</td>
       </tr>;
     }), listElements.rows)}
   </>;

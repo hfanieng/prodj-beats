@@ -70,6 +70,11 @@ export function rigPositionIds(truss?: RigTrussFields): string[] {
   return [...RIG_POSITIONS, ...(truss?.positions?.map(position => position.id) ?? [])];
 }
 
+export function configuredRigPositionIds(truss: RigTrussFields): string[] {
+  const defaults = DEFAULT_RIG.fixtures.filter(fixture => fixture.trussId === truss.id).map(fixture => fixture.positionId);
+  return [...defaults, ...(truss.positions?.map(position => position.id) ?? [])];
+}
+
 export function validateRigDraft(trusses: readonly RigTrussFields[], fixtures: readonly AssignedRigPatchFields[]) {
   const names = trusses.map(truss => truss.name.trim().toLowerCase());
   const fixtureErrors = validateRigPatch(fixtures, trusses);

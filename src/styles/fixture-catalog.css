@@ -21,12 +21,21 @@
   border-top: 1px solid var(--color-border);
 }
 .fixture-catalog-editor .fixture-catalog-actions { grid-column: 1 / -1; }
-.fixture-catalog table { min-width: 42rem; table-layout: fixed; }
+.fixture-catalog table { min-width: 63rem; table-layout: fixed; }
 .fixture-catalog .data-table thead th.data-table__actions { width: var(--data-table-actions-width); }
 .fixture-catalog .data-table thead th:nth-child(2) { width: 14%; }
 .fixture-catalog .data-table thead .fixture-catalog-address { width: 17%; overflow-wrap: anywhere; }
 .fixture-catalog .data-table thead .fixture-catalog-venue { width: 4.5rem; }
-.fixture-catalog .data-table thead .fixture-catalog-placement { width: 22%; }
+.fixture-catalog .data-table thead :is(.fixture-catalog-truss, .fixture-catalog-position) { width: max(14%, 13.5rem); }
+.fixture-catalog tbody :is(.fixture-catalog-truss, .fixture-catalog-position) .searchable-select__trigger {
+  gap: .375rem;
+  padding-inline: .5rem;
+}
+.fixture-catalog tbody :is(.fixture-catalog-truss, .fixture-catalog-position) [data-searchable-label] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fixture-catalog .table-sort { min-height: 44px; max-width: 100%; flex-wrap: wrap; gap: 0.25rem 0.4rem; overflow-wrap: anywhere; }
 .fixture-catalog .data-table :is(th, td) { vertical-align: middle; }
 .fixture-catalog .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; overflow-wrap: anywhere; }
