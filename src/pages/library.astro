@@ -329,15 +329,18 @@ const columns = [
     }
     :global(#library-list td.data-table__actions) { overflow: visible; }
     :global(#library-list th.data-table__actions) { width: var(--data-table-actions-width); }
-    :global(#library-list th[data-column="artist"]),
-    :global(#library-list th[data-column="album"]) { width: 12%; }
+    :global(#library-list th[data-column="artist"]) { width: 10%; }
+    :global(#library-list th[data-column="album"]) { width: 11%; }
     :global(#library-list th[data-column="trackNumber"]) { width: 8.5rem; }
     :global(#library-list th[data-column="genre"]),
     :global(#library-list th[data-column="lrclibId"]) { width: 7.5rem; }
     :global(#library-list th[data-column="durationMs"]),
     :global(#library-list th[data-column="key"]) { width: 6rem; }
     :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
-    :global(#library-list th[data-column="analysis"]) { width: 12%; }
+    :global(#library-list th[data-column="analysis"]) { width: 15%; }
+    .table-sort { gap: .3rem; }
+    .table-sort__indicator { flex-direction: column; }
+    .table-sort__indicator :global(svg) { width: 12px; height: 12px; }
     :global(#library-list .library-actions) { gap: .3rem; }
     :global(#library-list .library-actions .button) {
       min-height: 1.75rem;
