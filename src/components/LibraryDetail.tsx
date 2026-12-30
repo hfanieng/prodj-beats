@@ -101,7 +101,7 @@ function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback
     complete: 'Vollständiger Durchlauf',
     partial: 'Teilausschnitt · vollständiger Durchlauf fehlt',
     unknown: 'Vollständigkeit nicht bestimmbar',
-  }[playback.coverage];
+  }[playback.coverage ?? 'unknown'];
   return <>
     <dl>
       <dt>BPM</dt><dd>{playback.bpm === null ? '–' : decimal.format(playback.bpm)}</dd>
