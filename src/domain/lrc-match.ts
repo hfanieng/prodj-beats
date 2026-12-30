@@ -10,23 +10,49 @@ export interface TrackIdentity {
 }
 
 export const lrcDurationToleranceMs = 1000;
+export const linkedLrcDurationToleranceMs = 2000;
 export const normalizeLyricsField = (value: string | null | undefined) =>
   value?.normalize('NFC').trim().replace(/[‘’]/gu, "'").replace(/\s+/gu, ' ').toLowerCase() || '';
+
+function selectedLrc<T>(candidates: readonly T[]) {
+  if (candidates.length > 1) return { status: 'ambiguous' } as const;
+  const [file] = candidates;
+  return file ? { status: 'matched', file } as const : { status: 'not-found' } as const;
+}
 
 export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: readonly T[]) {
   const title = normalizeLyricsField(track.title);
   const artist = normalizeLyricsField(track.artist);
   if (!title || !artist) return { status: 'waiting' } as const;
   const album = normalizeLyricsField(track.album);
-  const candidates = files.filter(({ metadata }) => {
+  return selectedLrc(files.filter(({ metadata }) => {
     if (normalizeLyricsField(metadata.title) !== title || normalizeLyricsField(metadata.artist) !== artist) return false;
     const candidateAlbum = normalizeLyricsField(metadata.album);
     if (album && candidateAlbum && album !== candidateAlbum) return false;
     return !track.duration || !metadata.durationMs || Math.abs(track.duration - metadata.durationMs) <= lrcDurationToleranceMs;
-  });
-  if (candidates.length > 1) return { status: 'ambiguous' } as const;
-  const [file] = candidates;
-  return file ? { status: 'matched', file } as const : { status: 'not-found' } as const;
+  }));
+}
+
+/** Match metadata variants only for a Library track with an explicit LRCLIB link. */
+export function matchLinkedLrc<T extends ParsedLrc>(track: TrackIdentity, files: readonly T[]) {
+  const strict = matchLrc(track, files);
+  if (strict.status !== 'not-found') return strict;
+  const artist = normalizeLyricsField(track.artist);
+  const duration = track.duration;
+  const compact = (value: string | null | undefined) => normalizeLyricsField(value).replace(/[^\p{L}\p{N}&]+/gu, '');
+  const album = compact(track.album);
+  const title = compact(track.title);
+  if (!artist || !title || !album || !duration) return strict;
+
+  // Some records omit this suffix. The album must still identify the same release.
+  const birthdaySuffix = 'birthdayrerecordings24';
+  const baseTitle = title.endsWith(birthdaySuffix) ? title.slice(0, -birthdaySuffix.length) : title;
+  return selectedLrc(files.filter(({ metadata }) => {
+    const candidateTitle = compact(metadata.title);
+    return (candidateTitle === title || candidateTitle === baseTitle)
+      && normalizeLyricsField(metadata.artist) === artist && compact(metadata.album) === album
+      && !!metadata.durationMs && Math.abs(duration - metadata.durationMs) <= linkedLrcDurationToleranceMs;
+  }));
 }
 
 const matchContext = z.object({ libraryArtist: z.string().optional() });
