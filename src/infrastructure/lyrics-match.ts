@@ -1,30 +1,63 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { matchLrc, type LrcMatchStatus } from '../domain/lrc-match';
+import { matchLrc, type LrcMatchStatus, type TrackIdentity } from '../domain/lrc-match';
 import type { DjayOscEventSource } from './djay-osc-source';
-import { readLocalLrc } from './local-lrc';
+import { matchLocalSylt, readLocalLrc } from './local-lrc';
 
 const requestSchema = z.object({
   player: z.coerce.number().int().min(1).max(4),
   trackId: z.coerce.number().int().positive()
 });
 
+type OscTrack = ReturnType<DjayOscEventSource['trackFor']>;
+type FindLibraryArtist = (title: string, durationMs: number) => string | undefined;
+type ReadEmbeddedLyrics = (track: TrackIdentity) => ReturnType<typeof matchLocalSylt>;
+
+function lyricsIdentity(track: OscTrack, findArtist?: FindLibraryArtist) {
+  const title = track?.title?.trim();
+  if (!title || !track) return;
+  const oscArtist = track.artist?.trim();
+  if (oscArtist) return { track: { ...track, artist: oscArtist } };
+  if (!track.duration || !findArtist) return;
+  try {
+    const libraryArtist = findArtist(title, track.duration);
+    if (libraryArtist) return { track: { ...track, artist: libraryArtist }, libraryArtist };
+  } catch { /* A missing library must not interrupt lyrics from OSC metadata. */ }
+}
+
 export async function resolveLocalLyrics(trackFor: () => ReturnType<DjayOscEventSource['trackFor']>,
-  readDirectory: () => ReturnType<typeof readLocalLrc>): Promise<LrcMatchStatus> {
+  readDirectory: () => ReturnType<typeof readLocalLrc>, findArtist?: FindLibraryArtist,
+  readEmbedded?: ReadEmbeddedLyrics): Promise<LrcMatchStatus> {
   const initialTrack = trackFor();
-  if (!initialTrack?.title?.trim() || !initialTrack.artist?.trim()) return { status: 'waiting' };
+  const initialIdentity = lyricsIdentity(initialTrack, findArtist);
+  if (!initialIdentity) {
+    return { status: initialTrack?.title?.trim() && initialTrack.duration ? 'artist-unresolved' : 'waiting' };
+  }
 
   const directory = await readDirectory();
   const track = trackFor();
-  if (!track) return { status: 'waiting' };
-  if (directory.status !== 'ready') return { status: directory.status };
-
-  const matched = matchLrc(track, directory.files.filter(file => file.status === 'ready'));
-  return matched.status === 'matched' ? { status: 'matched', lines: [...matched.file.lines] } : matched;
+  const identity = track === initialTrack ? initialIdentity : lyricsIdentity(track, findArtist);
+  if (!identity) return { status: 'waiting' };
+  const context = identity.libraryArtist ? { libraryArtist: identity.libraryArtist } : {};
+  if (directory.status === 'ready') {
+    const matched = matchLrc(identity.track, directory.files.filter(file => file.status === 'ready'));
+    if (matched.status === 'matched') return { status: 'matched', lines: [...matched.file.lines], ...context };
+    if (matched.status === 'ambiguous') return { ...matched, ...context };
+  }
+  if (readEmbedded) {
+    const embedded = await readEmbedded(identity.track).catch(() => undefined);
+    const current = trackFor();
+    if (!track || !current || current.title !== track.title || current.artist !== track.artist ||
+      current.album !== track.album || current.duration !== track.duration) return { status: 'waiting' };
+    if (embedded?.status === 'matched') return { status: 'matched', source: 'sylt', lines: [...embedded.file.lines], ...context };
+    if (embedded?.status === 'ambiguous') return { ...embedded, ...context };
+  }
+  return { status: directory.status === 'ready' ? 'not-found' : directory.status, ...context };
 }
 
 export async function handleLyricsMatch(request: IncomingMessage, response: ServerResponse,
-  source: DjayOscEventSource, readDirectory: () => ReturnType<typeof readLocalLrc>) {
+  source: DjayOscEventSource, readDirectory: () => ReturnType<typeof readLocalLrc>, findArtist?: FindLibraryArtist,
+  readEmbedded?: ReadEmbeddedLyrics) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET');
@@ -38,7 +71,7 @@ export async function handleLyricsMatch(request: IncomingMessage, response: Serv
     return;
   }
   const { player, trackId } = lookup.data;
-  const result = await resolveLocalLyrics(() => source.trackFor(player, trackId), readDirectory);
+  const result = await resolveLocalLyrics(() => source.trackFor(player, trackId), readDirectory, findArtist, readEmbedded);
   if (response.destroyed) return;
   response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
 }

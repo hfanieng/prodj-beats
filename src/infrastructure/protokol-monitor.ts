@@ -32,7 +32,7 @@ import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { handleLyricsMatch } from './lyrics-match';
-import { readLocalLrc } from './local-lrc';
+import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -76,7 +76,13 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         response.once('close', close);
       });
       server.middlewares.use('/api/lyrics/match', (request, response) => {
-        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, server.config.root));
+        const root = server.config.root;
+        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, root), library?.findLyricsArtist,
+          track => matchLocalSylt(track, env, root, () => {
+            if (track.title && track.artist && track.duration) {
+              return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
+            }
+          }));
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');

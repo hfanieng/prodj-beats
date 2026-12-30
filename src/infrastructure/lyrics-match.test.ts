@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { DjayOscEventSource } from './djay-osc-source';
-import { readLocalLrc } from './local-lrc';
+import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { handleLyricsMatch, resolveLocalLyrics } from './lyrics-match';
 
-function loadTrack(source: DjayOscEventSource, title: string, ms: number) {
+function loadTrack(source: DjayOscEventSource, title: string, ms: number, artist: string | null = 'Test Duo') {
   const fields = {
     'playback/time': 0, 'playback/playing': 0, 'song/loaded': 1,
-    'song/title': title, 'song/artist': 'Test Duo', 'song/duration': 180
+    'song/title': title, 'song/artist': artist ?? '', 'song/duration': 180
   };
   source.accept(Object.entries(fields).map(([field, value]) => ({
     address: `/djay/turntable1/${field}`, args: [value]
@@ -35,6 +35,29 @@ test('the endpoint returns timed lines for the identified OSC track without file
   assert.equal(headers['Cache-Control'], 'no-store');
 });
 
+test('a unique library artist supplies the local LRC match only when the OSC artist is absent', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'prodj-lrc-fallback-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const source = new DjayOscEventSource(null);
+  const readDirectory = () => readLocalLrc({ PRODJ_LRC_DIR: directory });
+  const trackFor = () => source.trackFor(1, 1);
+  const findArtist = (title: string, duration: number) => {
+    assert.equal(title, 'Probe');
+    assert.equal(duration, 180000);
+    return 'Test Duo';
+  };
+  loadTrack(source, 'Probe', 1000, null);
+  assert.deepEqual(await resolveLocalLyrics(trackFor, readDirectory, () => undefined), { status: 'artist-unresolved' });
+  assert.deepEqual(await resolveLocalLyrics(trackFor, readDirectory, findArtist), { status: 'not-found', libraryArtist: 'Test Duo' });
+  writeFileSync(join(directory, 'fixture.lrc'), '[ti:Probe]\n[ar:Test Duo]\n[length:03:00]\n[00:02.500]Testsignal');
+  assert.deepEqual(await resolveLocalLyrics(trackFor, readDirectory, findArtist), {
+    status: 'matched', lines: [{ timeMs: 2500, text: 'Testsignal' }], libraryArtist: 'Test Duo'
+  });
+  loadTrack(source, 'Probe', 2000, 'Anderer Interpret');
+  assert.deepEqual(await resolveLocalLyrics(trackFor, readDirectory, () => assert.fail('OSC artist takes precedence')),
+    { status: 'not-found' });
+});
+
 test('a replaced OSC track cannot inherit an in-flight match for the previous track', async () => {
   const source = new DjayOscEventSource(null);
   loadTrack(source, 'Probe', 1000);
@@ -47,4 +70,35 @@ test('a replaced OSC track cannot inherit an in-flight match for the previous tr
   assert.deepEqual(result, { status: 'waiting' });
   assert.equal(source.trackFor(1, 1), undefined);
   assert.equal(source.trackFor(1, 2)?.title, 'Anderer Track');
+});
+
+test('matches SYLT from a local MP3 without LRC, rejects duplicates, and keeps LRC priority', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'prodj-sylt-match-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const frame = (kind: string, value: Buffer) => Buffer.concat([
+    Buffer.from(kind), Buffer.from([0, 0, 0, value.length, 0, 0]), value
+  ]);
+  const sylt = Buffer.concat([
+    Buffer.from([3]), Buffer.from('eng'), Buffer.from([2, 1, 0]),
+    Buffer.from('Prüfzeile\0'), Buffer.from([0, 0, 9, 196]), Buffer.from([0, 0, 0, 11, 184])
+  ]);
+  const frames = Buffer.concat([
+    frame('TIT2', Buffer.from([3, ...Buffer.from('Probe')])),
+    frame('TPE1', Buffer.from([3, ...Buffer.from('Test Duo')])),
+    frame('SYLT', sylt)
+  ]);
+  const mp3 = Buffer.concat([Buffer.from([73, 68, 51, 4, 0, 0, 0, 0, 0, frames.length]), frames]);
+  writeFileSync(join(directory, 'audio.mp3'), mp3);
+  const env = { PRODJ_LRC_DIR: directory };
+  const source = new DjayOscEventSource(null);
+  loadTrack(source, 'Probe', 1000);
+  const readEmbedded = (track: Parameters<typeof matchLocalSylt>[0]) => matchLocalSylt(track, env, directory, () => undefined);
+  const resolve = () => resolveLocalLyrics(() => source.trackFor(1, 1), () => readLocalLrc(env), undefined, readEmbedded);
+  assert.deepEqual(await resolve(), {
+    status: 'matched', source: 'sylt', lines: [{ timeMs: 2500, text: 'Prüfzeile' }, { timeMs: 3000, text: '' }]
+  });
+  writeFileSync(join(directory, 'duplicate.mp3'), mp3);
+  assert.deepEqual(await resolve(), { status: 'ambiguous' });
+  writeFileSync(join(directory, 'preferred.lrc'), '[ti:Probe]\n[ar:Test Duo]\n[00:02.500]LRC-Zeile');
+  assert.deepEqual(await resolve(), { status: 'matched', lines: [{ timeMs: 2500, text: 'LRC-Zeile' }] });
 });

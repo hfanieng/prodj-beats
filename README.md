@@ -621,12 +621,23 @@ Mit `Ctrl+C` beendest du die Web-App. Für den XDJ-XZ starte wieder
 
 Für die lokale LRC-Prüfung liest `npm run lyrics:check` UTF-8-Dateien mit
 der Endung `.lrc` direkt aus `.local/lyrics`. Mit `PRODJ_LRC_DIR` in
-`.env.local` lässt sich ein anderer Ordner wählen. Die Prüfung gibt nur
-Datei- und Zeitmarkenzahlen aus. `/lyrics/` ordnet dem aktuellen OSC-Deck
+`.env.local` lässt sich ein anderer Ordner wählen. Die Prüfung zählt Dateien
+und Zeitmarken und gleicht Titel, Interpret, Album und Dauer mit den aktiven
+Tracks im bestehenden lokalen rekordbox-Import ab (`.local/library.sqlite`
+oder `PRODJ_LIBRARY_PATH`). Sie gibt nur Summen aus.
+`/lyrics/` ordnet dem aktuellen OSC-Deck
 eine lokale LRC-Datei anhand von `[ti:…]` und `[ar:…]` zu. Wenn beide Seiten
 Album oder Dauer kennen, werden abweichende Alben und Dauerunterschiede von
 mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
 `[al:…]` und `[length:MM:SS]`. Bei mehreren Treffern bleibt die Zuordnung offen.
+Fehlt der Interpret aus OSC, kann ihn die Lyrics-Ansicht aus dem lokalen
+rekordbox-Import ergänzen. Dazu muss genau ein aktiver Track denselben Titel
+und eine Dauer innerhalb von ±1 Sekunde haben. Die Ergänzung gilt nur für Lyrics.
+Ohne passende LRC-Datei liest `/lyrics/` SYLT aus einer MP3 im selben Ordner
+oder aus der eindeutig zugeordneten lokalen rekordbox-Datei. Unterstützt sind
+ID3v2.3 und ID3v2.4 mit Millisekunden-Zeitmarken. Die Anzeige nennt dann
+`MP3 · SYLT` als Quelle. Zum Test einer getaggten Kopie diese im Lyrics-Ordner
+ablegen und eine passende LRC-Datei vorübergehend außerhalb des Ordners halten.
 Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
 OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
 
@@ -1350,11 +1361,22 @@ XDJ-XZ, run `npm run dev` again once the Pro DJ Link ports are free.
 
 Run `npm run lyrics:check` to validate UTF-8 `.lrc` files directly inside
 `.local/lyrics`. Set `PRODJ_LRC_DIR` in `.env.local` to use another folder.
-The check prints counts for files and timestamps. `/lyrics/` matches the
+The check counts files and timestamps and uses title, artist, album and duration
+to measure coverage of active tracks in the existing local rekordbox import
+(`.local/library.sqlite` or `PRODJ_LIBRARY_PATH`). It prints aggregate counts.
+`/lyrics/` matches the
 current OSC track to a local LRC file by title `[ti:…]` and artist `[ar:…]`.
 When both sides provide album or duration, different albums and duration
 differences over one second are excluded. The optional LRC tags are
 `[al:…]` and `[length:MM:SS]`. Multiple matches remain unresolved.
+When OSC omits the artist, Lyrics can use the local rekordbox import if exactly
+one active track has the same title and a duration within one second. This
+fallback applies only to Lyrics.
+When no LRC file matches, `/lyrics/` reads SYLT from an MP3 in the same folder
+or from the uniquely identified local rekordbox file. ID3v2.3 and ID3v2.4
+with millisecond timestamps are supported. The view shows `MP3 · SYLT` as
+the source. To test a tagged copy, place it in the lyrics folder and temporarily
+keep any matching LRC file outside that folder.
 For a unique match, `/lyrics/` shows the line at the reported OSC playback
 position. Empty timed lines clear the display.
 

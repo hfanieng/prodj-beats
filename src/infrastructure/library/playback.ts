@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { isAbsolute } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { LibraryMatch, LightingLookup } from '../../application/cached-event-source';
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
 import { allowsOscAnalysis, identifyTrack, tempoCandidate, type OscIdentity } from '../../domain/osc-identification';
+import { lrcDurationToleranceMs } from '../../domain/lrc-match';
 import { samplePeaks } from '../../domain/waveform';
 import { readBeatgrid } from './beatgrid';
 import { libraryOptions } from './osc-options';
@@ -20,6 +22,12 @@ export function openPlaybackLibrary(path: string) {
     const find = db.prepare(`SELECT t.id,t.album,t.musical_key,t.release_year,t.bpm_x100,t.artwork_id
       FROM v_library_tracks t JOIN song_structures s ON s.track_id=t.id
       WHERE t.title=? AND t.artist=? AND t.duration_ms=? AND s.phrase_sha256=? AND s.phrase_count>0 LIMIT 2`);
+    const findLyricsTrack = db.prepare(`SELECT t.artist FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
+      WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY AND t.duration_ms BETWEEN ? AND ? LIMIT 2`);
+    const findLyricsFile = db.prepare(`SELECT a.file_path FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
+      LEFT JOIN audio_properties a ON a.track_id=t.id
+      WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY AND t.artist=? COLLATE BINARY
+      AND t.duration_ms BETWEEN ? AND ? AND (? IS NULL OR t.album IS NULL OR t.album=? COLLATE BINARY) LIMIT 2`);
     const lighting = db.prepare(`SELECT bank,master_db_id,song_id,user_sha256,macros_sha256
       FROM v_track_lighting WHERE track_id=? AND identity_matches=1`);
     const cover = db.prepare(`SELECT data FROM artwork WHERE id=? AND mime_type='image/jpeg' AND size_bytes<=3145728`);
@@ -85,6 +93,36 @@ export function openPlaybackLibrary(path: string) {
         return { library, cachedBank };
       } finally { db.exec('ROLLBACK'); }
     }
-    return { resolve, identifyOsc, resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
+    function findLyricsArtist(title: string, durationMs: number): string | undefined {
+      if (!title.trim() || !Number.isSafeInteger(durationMs) || durationMs <= 0) return;
+      const rows = findLyricsTrack.all(title.trim(), durationMs - lrcDurationToleranceMs, durationMs + lrcDurationToleranceMs);
+      if (rows.length !== 1) return;
+      const artist = rows[0]?.artist;
+      if (typeof artist === 'string') return artist.trim() || undefined;
+    }
+
+    function findLyricsAudio(title: string, artist: string, durationMs: number, album: string | null) {
+      if (!title.trim() || !artist.trim() || !Number.isSafeInteger(durationMs) || durationMs <= 0) return;
+      const rows = findLyricsFile.all(title.trim(), artist.trim(), durationMs - lrcDurationToleranceMs,
+        durationMs + lrcDurationToleranceMs, album, album);
+      const path = rows[0]?.file_path;
+      if (rows.length === 1 && typeof path === 'string' && isAbsolute(path)) return path;
+    }
+
+    function* lyricsTracks() {
+      const tracks = db.prepare(`SELECT t.title,t.artist,t.album,t.duration_ms FROM v_library_tracks t
+        JOIN libraries l ON l.id=t.library_id WHERE l.source_type='rekordbox'`);
+      for (const track of tracks.iterate()) {
+        yield {
+          title: typeof track.title === 'string' ? track.title : null,
+          artist: typeof track.artist === 'string' ? track.artist : null,
+          album: typeof track.album === 'string' ? track.album : null,
+          duration: typeof track.duration_ms === 'number' ? track.duration_ms : null
+        };
+      }
+    }
+
+    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, lyricsTracks,
+      resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

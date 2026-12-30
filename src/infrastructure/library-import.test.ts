@@ -418,6 +418,15 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
   t.after(() => playback.close());
   const identity = { title: String(track.title), artist: String(track.artist), durationMs: Number(track.duration_ms),
     phrases: [{ startBeat: 1, beats: 2, kind: 'verse-1b' }] };
+  assert.ok([...playback.lyricsTracks()].some(entry => entry.title === identity.title &&
+    entry.artist === identity.artist && entry.album === 'Album' && entry.duration === identity.durationMs));
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs + 1000), identity.artist);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs + 1001), undefined);
+  assert.equal(playback.findLyricsArtist(`${identity.title} (Live)`, identity.durationMs), undefined);
+  const lyricsAudio = join(root, 'lyrics-test.mp3');
+  library.prepare('UPDATE audio_properties SET file_path=? WHERE track_id=?').run(lyricsAudio, track.id);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs + 1000, 'Album'), lyricsAudio);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Other'), undefined);
   const assets = playback.resolve(identity);
   assert.equal(assets?.cachedBank, undefined); // Duplicate cache fingerprint, unique active library track.
   assert.equal(assets?.library.album, 'Album');
@@ -468,12 +477,14 @@ test('lighting links preserve ID-specific evidence and never guess a bank from m
       FROM track_artists WHERE role='artist';
     INSERT INTO song_structures SELECT (SELECT id FROM tracks WHERE master_song_id='26'),
       mood,lighting_bank,phrase_count,end_beat,phrase_sha256,source_file_id FROM song_structures; RELEASE duplicate;`);
+  assert.equal(playback.findLyricsAudio(identity.title, identity.artist, identity.durationMs, 'Album'), undefined);
   assert.equal(playback.resolve(identity), null);
   assert.equal(playback.resolveOsc(osc), undefined);
   assert.deepEqual(playback.identifyOsc(missing), { grade: 'ambiguous', spectrum: undefined });
   library.exec(`DELETE FROM song_structures WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
-    DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26');
-    UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'`);
+    DELETE FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE master_song_id='26')`);
+  assert.equal(playback.findLyricsArtist(identity.title, identity.durationMs), undefined);
+  library.exec("UPDATE tracks SET title='Other',duration_ms=12000 WHERE master_song_id='26'");
   db.exec("UPDATE djmdContent SET Title='Changed' WHERE ID='5'");
   await sync();
   assert.equal(bank(), undefined);
