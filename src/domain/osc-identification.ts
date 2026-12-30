@@ -167,6 +167,17 @@ export function identifyTrack(s: RecordedTrack | OscIdentity, rows: LibraryOptio
 export type MetadataGrade = ReturnType<typeof identifyTrack>['grade'];
 export type OscMatchGrade = MetadataGrade | 'grid-verified';
 
+// An incomplete recording can support a Library comparison without supplying live analysis.
+export function matchRecordedLibraryTrack(s: RecordedTrack, match: ReturnType<typeof identifyTrack>) {
+  if (s.origin !== 'osc' || s.match_status !== 'incomplete' || match.grade !== 'incomplete' ||
+      s.library_track_id != null || s.supplement_candidates != null || s.supplement_library_id != null ||
+      s.artist_source === 'cache' || s.album_source === 'cache' || !present(s.title)) return null;
+  const near = match.candidates.filter(nearby);
+  if (near.length !== 1) return null;
+  const candidate = near[0];
+  return candidate.eligible && candidate.bpmDelta != null ? candidate.id : null;
+}
+
 // Only live matches with a unique, confirmed identity may supply PWV7 and beatgrid data.
 export function allowsOscAnalysis(grade: OscMatchGrade) {
   return grade === 'strict' || grade === 'supplemented' || grade === 'grid-verified';

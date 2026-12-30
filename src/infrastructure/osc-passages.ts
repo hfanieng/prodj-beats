@@ -10,12 +10,13 @@ export type Interval = {
 type Packet = { sender: string; elapsedMs: number; receivedAt: string; messages: { address: string; args: unknown[] }[] };
 type Sample = { at: number; ms: number; index: number; phase?: number };
 type Cue = { kind: string; at: number };
+type ObservedPassage = Omit<Passage, 'sections'> & { sections: (Section & { trackBeat: number })[] };
 const label = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : null;
 export const OSC_SAMPLE_GAP_MS = 250;
 
 // Use the receiver's monotonic clock only for interpolation and announcement lead times.
 export class PassageReader {
-  readonly passages: Passage[] = [];
+  readonly passages: ObservedPassage[] = [];
   private previous?: Sample;
   private lastPosition?: { at: number; ms: number };
   private current?: string | null;
@@ -78,20 +79,22 @@ export class PassageReader {
       }
       this.pending = [];
       this.passages.push({ start: sample.ms, end: sample.ms, beats: [], phaseSamples: 0,
-        sections: this.current ? [{ ms: sample.ms, kind: this.current }] : [] });
+        sections: this.current ? [{ ms: sample.ms, kind: this.current, trackBeat: sample.index + 1 }] : [] });
       return;
     }
     const p = this.passages.at(-1)!;
     p.end = Math.max(p.end, sample.ms);
+    const crossing = step === 1 ? crossingTime(before.ms, sample.ms, before.phase, sample.phase) : null;
     for (const change of this.pending) {
       const fraction = dt ? (change.at - before.at) / dt : 1;
-      p.sections.push({ ms: before.ms + fraction * (sample.ms - before.ms), kind: change.kind, leadMs: change.leadMs });
+      const ms = before.ms + fraction * (sample.ms - before.ms);
+      const trackBeat = (crossing !== null && ms >= crossing ? sample.index : before.index) + 1;
+      p.sections.push({ ms, kind: change.kind, leadMs: change.leadMs, trackBeat });
     }
     this.pending = [];
-    if (step === 1) {
-      const ms = crossingTime(before.ms, sample.ms, before.phase, sample.phase);
+    if (crossing !== null) {
       if (sample.phase != null && before.phase != null && before.phase > sample.phase) p.phaseSamples++;
-      p.beats.push({ ms, barBeat: beat });
+      p.beats.push({ ms: crossing, barBeat: beat });
     }
   }
 }

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { checkCandidateGrid, compareBeats, compareSections } from '../domain/osc-comparison';
 import { readBeatgrid } from './library/beatgrid';
 import { libraryOptions } from './library/osc-options';
-import { identifyTrack, tempoCandidate, type RecordedTrack } from '../domain/osc-identification';
+import { identifyTrack, matchRecordedLibraryTrack, tempoCandidate, type RecordedTrack } from '../domain/osc-identification';
 import { djayKeyLabel } from '../domain/djay-key';
 import { OSC_SAMPLE_GAP_MS, readPlayback, type Interval } from './osc-passages';
 
@@ -45,7 +45,8 @@ function assess(s: Track, rows: ReturnType<typeof options>) {
 }
 
 // Include loads without a play event. The history remains the unchanged record of capture.
-export function inspectMatches(directory: string, library = join(directory, 'library.sqlite')) {
+export function inspectMatches(directory: string, library = join(directory, 'library.sqlite'),
+  mode: 'diagnosis' | 'library' = 'diagnosis') {
   const history = new DatabaseSync(join(directory, 'djay-osc-analysis.sqlite'), { readOnly: true });
   let tracks: Track[];
   try {
@@ -56,7 +57,11 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
   const db = new DatabaseSync(library, { readOnly: true });
   try {
     db.exec('PRAGMA busy_timeout=1000; BEGIN');
-    return tracks.map(t => assess(t, options(db, t)));
+    return tracks.map(track => {
+      const match = assess(track, options(db, track));
+      const selectedId = mode === 'library' ? matchRecordedLibraryTrack(track, match) : null;
+      return selectedId === null ? match : { ...match, selectedId, grade: 'metadata-match' as const };
+    });
   } finally { db.close(); }
 }
 
@@ -64,15 +69,16 @@ export type OscLibraryObservation = {
   observationId: number;
   sessionId: number;
   deck: number;
-  grade: 'strict' | 'supplemented';
+  grade: 'strict' | 'supplemented' | 'metadata-match';
 };
 
 export function readOscLibraryLinks(directory: string, library = join(directory, 'library.sqlite')) {
   const links = new Map<number, OscLibraryObservation[]>();
   if (!existsSync(join(directory, 'djay-osc-analysis.sqlite'))) return links;
-  for (const match of inspectMatches(directory, library)) {
+  for (const match of inspectMatches(directory, library, 'library')) {
     const { selectedId, origin, grade, track, session, deck } = match;
-    if (selectedId == null || origin !== 'osc' || (grade !== 'strict' && grade !== 'supplemented')) continue;
+    if (selectedId == null || origin !== 'osc' ||
+        (grade !== 'strict' && grade !== 'supplemented' && grade !== 'metadata-match')) continue;
     const observations = links.get(selectedId) ?? [];
     observations.push({ observationId: track, sessionId: session, deck, grade });
     links.set(selectedId, observations);
@@ -95,7 +101,7 @@ export type OscLibraryPlayback = {
     startMs: number;
     endMs: number;
     beatCount: number;
-    sections: { timeMs: number; kind: string | null }[];
+    sections: { timeMs: number; kind: string | null; trackBeat: number }[];
   }[];
 } | { status: 'metadata-only' | 'unavailable' };
 
@@ -112,6 +118,8 @@ export async function readOscLibraryPlayback(directory: string,
     try {
       const input = await readPlayback(join(directory, 'djay-osc.ndjson'), span);
       if (input.conflict) continue;
+      if (observation.grade === 'metadata-match' && (input.originalBpm == null || span.base_bpm == null ||
+        Math.round(input.originalBpm * 100) !== Math.round(span.base_bpm * 100))) continue;
       const duration = span.duration_ms;
       const [range] = input.passages;
       const complete = duration != null && duration > 0 && input.passages.length === 1 &&
@@ -124,7 +132,7 @@ export async function readOscLibraryPlayback(directory: string,
         coverage: complete ? 'complete' : range && duration ? 'partial' : 'unknown',
         passages: input.passages.map(p => ({
           startMs: Math.round(p.start), endMs: Math.round(p.end), beatCount: p.beats.length,
-          sections: p.sections.map(s => ({ timeMs: Math.round(s.ms), kind: s.kind })),
+          sections: p.sections.map(s => ({ timeMs: Math.round(s.ms), kind: s.kind, trackBeat: s.trackBeat })),
         })),
       };
       if (complete) return playback;

@@ -91,7 +91,10 @@ const columns = [
   const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
   const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-  let search = new URLSearchParams();
+  let search = new URLSearchParams(location.search);
+  for (const field of form.querySelectorAll<HTMLInputElement>('input[type="search"][name]')) {
+    field.value = search.get(field.name) ?? '';
+  }
   let pending: AbortController | undefined;
   const refreshing = new Set<number>();
 
@@ -152,8 +155,7 @@ const columns = [
 
   function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
     const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
-    const params = new URLSearchParams(location.search);
-    params.set('track', String(track.id));
+    const params = new URLSearchParams({ track: String(track.id) });
     link.href = `/library/${detail}/?${params}`;
     link.dataset.detail = detail;
     const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
@@ -232,7 +234,14 @@ const columns = [
     return search.get('sort') ?? (search.has('album') ? 'album' : 'title');
   }
 
+  function rememberSearch() {
+    const url = new URL(location.href);
+    url.search = search.toString();
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+
   async function load() {
+    rememberSearch();
     pending?.abort();
     const request = pending = new AbortController();
     list.setAttribute('aria-busy', 'true');
@@ -246,7 +255,9 @@ const columns = [
       if (request.signal.aborted) return;
       rows.replaceChildren(...tracks.map(renderTrack));
       empty.hidden = tracks.length !== 0;
-      search.set('page', String(page));
+      if (page > 1) search.set('page', String(page));
+      else search.delete('page');
+      rememberSearch();
       pageNumber.textContent = String(page);
       pageNumber.setAttribute('aria-label', `Seite ${page}`);
       previous.disabled = page <= 1;
@@ -294,7 +305,7 @@ const columns = [
   previous.addEventListener('click', () => changePage(-1));
   next.addEventListener('click', () => changePage(1));
   function changePage(delta: number) {
-    search.set('page', String(Number(search.get('page')) + delta));
+    search.set('page', String(Number(search.get('page') ?? 1) + delta));
     void load();
   }
   void load();

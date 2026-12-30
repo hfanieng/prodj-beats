@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { formatTime } from '../domain/playback-time';
 import type { CatalogDetailResponse } from '../infrastructure/library/catalog';
 import type { OscLibraryPlayback } from '../infrastructure/osc-comparison';
@@ -31,9 +32,13 @@ export default function LibraryDetail({ kind, label }: { kind: 'lyrics' | 'light
 
   if (!detail) return <section><h1>{label}</h1><p role="status">{status}</p></section>;
   const { track, data } = detail;
-  return <section aria-label={label}>
-    <h1>{track.title || 'Unbekannter Titel'}</h1>
-    <p>{[track.artist, track.album].filter(Boolean).join(' · ')}</p>
+  const osc = detail.oscPlayback?.status === 'ready' ? detail.oscPlayback : undefined;
+  const isLighting = kind === 'lighting';
+  const title = track.title || 'Unbekannter Titel';
+  const metadata = [track.artist, track.album].filter(Boolean);
+  return <section aria-label={label} class={isLighting ? 'library-lighting-detail' : undefined}>
+    <h1>{isLighting ? [title, ...metadata].join(' | ') : title}</h1>
+    {!isLighting && <p>{metadata.join(' · ')}</p>}
     {'lines' in data ? <>
       <h2>Lyrics</h2>
       <p>{data.source}</p>
@@ -44,41 +49,92 @@ export default function LibraryDetail({ kind, label }: { kind: 'lyrics' | 'light
         </li>)}
       </ol>
     </> : <div class="library-lighting-columns">
-      <section aria-labelledby="library-rekordbox-heading">
+      <section class="library-lighting-card" aria-labelledby="library-rekordbox-heading">
         <h2 id="library-rekordbox-heading">rekordbox</h2>
-        <dl>
-          <dt>BPM</dt><dd>{track.bpm ?? '–'}</dd>
-          <dt>Tonart</dt><dd>{track.key ?? '–'}</dd>
-          <dt>Beats</dt><dd>{data.beatgrid ? `${data.beatgrid.beats} im Beatgrid` : '–'}</dd>
-          <dt>Phrasen</dt><dd>{data.structure?.phraseCount ?? '–'}</dd>
-          <dt>Dauer</dt><dd>{formatTime(track.durationMs)}</dd>
-          <dt>Erster Beat</dt><dd>{data.beatgrid?.firstMs == null ? '–' : `${data.beatgrid.firstMs} ms`}</dd>
-          <dt>Letzter Beat</dt><dd>{data.beatgrid?.lastMs == null ? '–' : `${data.beatgrid.lastMs} ms`}</dd>
-          <dt>Mood</dt><dd>{data.structure?.mood ?? '–'}</dd>
-          <dt>Lighting-Bank aus PSSI</dt><dd>{data.structure?.bank ?? '–'}</dd>
-          <dt>Verknüpfte Lighting-Bank</dt><dd>{data.assignment?.bank ?? '–'}</dd>
-          <dt>Makro-ID</dt><dd>{data.assignment?.macroPatternId ?? '–'}</dd>
-          <dt>Waveforms</dt><dd>{data.waveforms.map(wave =>
-            `${wave.type} (${wave.samples} Samples${wave.sampleRate == null ? '' : `, ${wave.sampleRate}/s`})`).join(' · ') || '–'}</dd>
-        </dl>
-        {data.phrases.length > 0 && <section>
-          <h3>Phrasenpositionen</h3>
-          <ol aria-label="Phrasen nach Beatposition">
-            {data.phrases.map(phrase => <li key={phrase.startBeat}>
-                <span>{phrase.startBeat}–{Number(phrase.endBeatExclusive) - 1}</span>
-                <span>{phrase.kind}{typeof phrase.startMs === 'number' && <> · <time>{trackTime(phrase.startMs)}</time></>}</span>
-            </li>)}
-          </ol>
-        </section>}
+        <div class="library-rekordbox-facts">
+          <dl>
+            <dt>BPM</dt><dd>{track.bpm ?? '–'}</dd>
+            <dt>Tonart</dt><dd>{track.key ?? '–'}</dd>
+            <dt>Beats</dt><dd>{data.beatgrid ? `${data.beatgrid.beats} im Beatgrid` : '–'}</dd>
+            <dt>Phrasen</dt><dd>{data.structure?.phraseCount ?? '–'}</dd>
+            <dt>Dauer</dt><dd>{formatTime(track.durationMs)}</dd>
+            <dt>Erster Beat</dt><dd>{data.beatgrid?.firstMs == null ? '–' : `${data.beatgrid.firstMs} ms`}</dd>
+            <dt>Letzter Beat</dt><dd>{data.beatgrid?.lastMs == null ? '–' : `${data.beatgrid.lastMs} ms`}</dd>
+          </dl>
+          <dl>
+            <dt>Mood</dt><dd>{data.structure?.mood ?? '–'}</dd>
+            <dt>Lighting-Bank aus PSSI</dt><dd>{data.structure?.bank ?? '–'}</dd>
+            <dt>Verknüpfte Lighting-Bank</dt><dd>{data.assignment?.bank ?? '–'}</dd>
+            <dt>Makro-ID</dt><dd>{data.assignment?.macroPatternId ?? '–'}</dd>
+            <dt>Frequenzanalyse (PWV7)</dt>
+            <dd>{data.waveforms.some(wave => wave.type === 'PWV7') ? 'Verfügbar' : 'Nicht verfügbar'}</dd>
+            <dt>Pegelverlauf (PWV5)</dt>
+            <dd>{data.waveforms.some(wave => wave.type === 'PWV5') ? 'Verfügbar' : 'Nicht verfügbar'}</dd>
+          </dl>
+        </div>
       </section>
-      <section aria-labelledby="library-osc-heading">
+      <section class="library-lighting-card" aria-labelledby="library-osc-heading">
         <h2 id="library-osc-heading">djay Pro OSC</h2>
-        {detail.oscPlayback?.status === 'ready'
-          ? <OscPlaybackDetails playback={detail.oscPlayback} />
+        {osc
+          ? <OscPlaybackDetails playback={osc} />
           : <p>{oscObservationStatus(detail.oscObservations, detail.oscPlayback)}</p>}
+      </section>
+      <section class="library-lighting-card" aria-labelledby="library-rekordbox-phrases" tabIndex={0}>
+        <h2 id="library-rekordbox-phrases">rekordbox · Phrasen</h2>
+        {data.phrases.length ? <PhraseTable heading="library-rekordbox-phrases" beatLabel="Beats">
+          {data.phrases.map(phrase => <tr key={phrase.startBeat}>
+            <td>{phrase.startBeat}–{Number(phrase.endBeatExclusive) - 1}</td>
+            <td><PhraseLabel source="rekordbox" kind={String(phrase.kind ?? '')} /></td>
+            <td>{typeof phrase.startMs === 'number' ? <time>{trackTime(phrase.startMs)}</time> : '–'}</td>
+          </tr>)}
+        </PhraseTable> : <p>Keine Phrasen im rekordbox-Import vorhanden.</p>}
+      </section>
+      <section class="library-lighting-card" aria-labelledby="library-osc-phrases" tabIndex={0}>
+        <h2 id="library-osc-phrases">djay Pro OSC · Abschnitte
+          {osc?.passages.length === 1 && <span class="library-phrase-heading-detail"> | {passageLabel(osc.passages[0])}</span>}
+        </h2>
+        {osc
+          ? <OscPassages playback={osc} />
+          : <p>Keine auswertbaren Abschnittsdaten vorhanden.</p>}
       </section>
     </div>}
   </section>;
+}
+
+// djay colors from the supplied dark-mode screenshot and the manual's remaining swatches.
+// rekordbox color families follow the Phrase Edit operation guide.
+const phraseColors: Record<'djay' | 'rekordbox', Readonly<Record<string, string>>> = {
+  djay: {
+    intro: '#3887ff', outro: '#3887ff', verse: '#24e789', prechorus: '#c16401',
+    chorus: '#fb4384', postchorus: '#b457ab', bridge: '#9956ff', buildup: '#e27d0e',
+    drop: '#6a4dff', break: '#718294', breakdown: '#8a805f', groove: '#01a7a6',
+    instrumental: '#18a0be', trim: '#7d8086',
+  },
+  rekordbox: {
+    intro: '#ff6269', up: '#a974ff', down: '#d29465', chorus: '#4cdb75',
+    bridge: '#f1d45a', verse: '#b6a4ed', outro: '#5d9eff',
+  },
+};
+
+function PhraseLabel({ source, kind }: { source: 'djay' | 'rekordbox'; kind: string | null }) {
+  const token = kind?.trim().toLowerCase().replace(/[-_\s]+/g, '')
+    .replace(/^(intro|up|down|chorus|bridge|verse|outro)\d+[a-z]?$/, '$1') ?? '';
+  const palette = phraseColors[source];
+  return <span class="library-phrase-label" style={{ color: Object.hasOwn(palette, token) ? palette[token] : undefined }}>
+    {kind || 'Unbekannter Abschnitt'}
+  </span>;
+}
+
+function PhraseTable({ heading, caption, beatLabel, children }: {
+  heading: string; caption?: string; beatLabel: string; children: ComponentChildren;
+}) {
+  return <div class="data-table library-phrase-table">
+    <table aria-labelledby={caption ? undefined : heading}>
+      {caption && <caption>{caption}</caption>}
+      <thead><tr><th scope="col">{beatLabel}</th><th scope="col">Phrase</th><th scope="col">Zeit</th></tr></thead>
+      <tbody>{children}</tbody>
+    </table>
+  </div>;
 }
 
 function oscObservationStatus(observations: CatalogDetailResponse['oscObservations'], playback?: OscLibraryPlayback) {
@@ -92,6 +148,9 @@ function oscObservationStatus(observations: CatalogDetailResponse['oscObservatio
 const dateTime = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const trackTime = (ms: number) => `${formatTime(ms)}.${String(ms % 1000).padStart(3, '0')}`;
+type RecordedPassage = Extract<OscLibraryPlayback, { status: 'ready' }>['passages'][number];
+const passageLabel = (passage: RecordedPassage) =>
+  `${trackTime(passage.startMs)}–${trackTime(passage.endMs)} · ${passage.beatCount} Beats`;
 
 function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback, { status: 'ready' }> }) {
   const { passages } = playback;
@@ -102,8 +161,7 @@ function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback
     partial: 'Teilausschnitt · vollständiger Durchlauf fehlt',
     unknown: 'Vollständigkeit nicht bestimmbar',
   }[playback.coverage ?? 'unknown'];
-  return <>
-    <dl>
+  return <dl>
       <dt>BPM</dt><dd>{playback.bpm === null ? '–' : decimal.format(playback.bpm)}</dd>
       <dt>Tonart</dt><dd>{playback.key ?? '–'}</dd>
       <dt>Beats</dt><dd>{passages.length ? `${beats} beobachtet` : '–'}</dd>
@@ -111,19 +169,23 @@ function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback
       <dt>Wiedergabe</dt><dd>#{playback.playbackId} · Session {playback.sessionId} · Deck {playback.deck}</dd>
       <dt>Aufnahmezeitraum</dt><dd>{dateTime.formatRange(playback.startedAtMs, playback.endedAtMs)}</dd>
       <dt>Track-Abdeckung</dt><dd>{coverage}</dd>
-    </dl>
-    {!passages.length ? <p>Nur Track-Metadaten vorhanden. Die Aufnahme enthält keine verwertbaren Positions- und Beatdaten.</p>
-      : <section aria-label="Beobachtete Bereiche im Track">
-        <h3>Beobachtete Bereiche im Track</h3>
-        {passages.length > 1 && <p>Die Bereiche sind einzeln aufgeführt. Dazwischen kann die Wiedergabe unterbrochen worden sein, gesprungen sein oder es fehlen OSC-Daten.</p>}
-        {passages.map((passage, index) => <section key={index}>
-          <h4>{trackTime(passage.startMs)}–{trackTime(passage.endMs)} · {passage.beatCount} Beats</h4>
-          {passage.sections.length ? <ol aria-label="Beobachtete Abschnitte nach Trackposition">
-            {passage.sections.map(({ timeMs, kind }, sectionIndex) => <li key={sectionIndex}>
-              <time>{trackTime(timeMs)}</time><span>{kind ?? 'Unbekannter Abschnitt'}</span>
-            </li>)}
-          </ol> : <p>Keine Abschnittsdaten in diesem Bereich.</p>}
-        </section>)}
-      </section>}
+  </dl>;
+}
+
+function OscPassages({ playback }: { playback: Extract<OscLibraryPlayback, { status: 'ready' }> }) {
+  const { passages } = playback;
+  if (!passages.length) return <p>Nur Track-Metadaten vorhanden. Die Aufnahme enthält keine verwertbaren Positions- und Beatdaten.</p>;
+  return <>
+    {passages.length > 1 && <p>Die Bereiche sind durch Sprünge, Unterbrechungen oder Lücken in den OSC-Daten getrennt.</p>}
+    {passages.map((passage, index) => {
+      const caption = passages.length > 1 ? passageLabel(passage) : undefined;
+      return passage.sections.length
+        ? <PhraseTable key={index} heading="library-osc-phrases" caption={caption} beatLabel="Startbeat">
+          {passage.sections.map(({ timeMs, kind, trackBeat }, sectionIndex) => <tr key={sectionIndex}>
+            <td>{trackBeat ?? '–'}</td><td><PhraseLabel source="djay" kind={kind} /></td><td><time>{trackTime(timeMs)}</time></td>
+          </tr>)}
+        </PhraseTable>
+        : <p key={index}>{caption && `${caption} · `}Keine Abschnittsdaten</p>;
+    })}
   </>;
 }

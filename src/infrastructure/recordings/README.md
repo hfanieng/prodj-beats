@@ -237,7 +237,13 @@ Neither mode updates history, authorizes lighting or proves audio identity.
 
 The Library Lighting detail API (`/api/library?detail=lighting&track=<id>`)
 returns `oscObservations` for direct OSC observations with a currently verified
-`strict` or `supplemented` match. An observation can include multiple playback
+`strict` or `supplemented` match, or a `metadata-match` for a Library comparison.
+The latter links an incomplete direct recording when the exact title, original
+BPM and track duration identify one edition within the usual limits. Known
+artist and album still constrain the match. A nearby edition can veto it, while
+a key discrepancy remains visible in the two source columns. Playback detail
+checks the original BPM against the captured OSC packets. These links do not
+authorize live analysis. An observation can include multiple playback
 intervals or represent a track load alone. The result contains observation ID,
 session ID, deck and grade. It is computed from the two read-only databases.
 An empty list indicates no confirmed observations in the available history.
@@ -256,8 +262,9 @@ the reported beat or section range. `oscPlayback`
 identifies that playback, the recording interval and the deck. Original BPM
 and key come from OSC song messages in its bounded log range. Beats and section
 positions are grouped by continuous observed track ranges. Gaps and seeks do
-not extend a range. rekordbox phrase starts use the track position of their
-start beat when the grid can be decoded. A load without a completed playback is
+not extend a range. The detail table shows each OSC section's first observed
+track beat, based on the deck's bar and beat messages. rekordbox phrase starts
+use the track position of their start beat when the grid can be decoded. A load without a completed playback is
 shown as metadata only. This detail view reads the log and databases without
 modifying them.
 

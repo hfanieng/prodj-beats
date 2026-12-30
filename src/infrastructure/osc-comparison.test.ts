@@ -87,6 +87,7 @@ test('segment comparison uses known overlap, actual boundaries and matching cues
   assert.equal(f.sameCategoryPct, 94.74);
   assert.equal(f.transitions[0].deltaMs, 10);
   assert.equal(f.transitions[0].leadMs, 120);
+  assert.equal(p.sections[1].trackBeat, 2);
 });
 
 test('position-only outro can confirm the end without extending beat coverage', () => {
@@ -168,7 +169,7 @@ test('bounded offline reads validate identities and end packets without exposing
     [1, 1, 1, 1, 9700, 120, '8B'],
   );
   assert.deepEqual(playback.passages, [{
-    startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro' }],
+    startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro', trackBeat: 1 }],
   }]);
   assert.ok(!JSON.stringify(playback).includes('private'));
   assert.deepEqual(await readOscLibraryPlayback(dir, [observations[1]]), { status: 'metadata-only' });
@@ -190,9 +191,23 @@ test('bounded offline reads validate identities and end packets without exposing
   fullRun.exec('DELETE FROM playback WHERE id=5; UPDATE tracks SET duration_ms=10000 WHERE id=1');
   fullRun.close();
   writeFileSync(path, before[2]);
+  const keyConflict = new DatabaseSync(history);
+  keyConflict.exec("UPDATE tracks SET artist=NULL, match_status='incomplete', library_track_id=NULL WHERE id=1");
+  keyConflict.close();
+  const otherKey = new DatabaseSync(library);
+  otherKey.exec("UPDATE v_library_tracks SET musical_key='G'");
+  const libraryLinks = readOscLibraryLinks(dir).get(1)!;
+  assert.equal(libraryLinks.find(link => link.observationId === 1)?.grade, 'metadata-match');
+  assert.deepEqual(await readOscLibraryPlayback(dir, libraryLinks), playback);
+  const tempoChanged = new DatabaseSync(history);
+  tempoChanged.exec('UPDATE tracks SET base_bpm=120.01 WHERE id=1');
+  assert.deepEqual(await readOscLibraryPlayback(dir, readOscLibraryLinks(dir).get(1)!), { status: 'unavailable' });
+  tempoChanged.exec('UPDATE tracks SET base_bpm=120 WHERE id=1');
+  tempoChanged.close();
+  otherKey.close();
   const historyUpdate = new DatabaseSync(history);
   historyUpdate.exec(`DELETE FROM tracks WHERE id IN (3,4);
-    UPDATE tracks SET album='different',match_status='conflict',library_track_id=NULL;
+    UPDATE tracks SET artist='private',album='different',match_status='conflict',library_track_id=NULL;
     INSERT INTO tracks VALUES(2,1,'osc',2,0,0,0,'unmatched',NULL,'private','title (Radio Edit)',NULL,10000,120,0)`);
   historyUpdate.close();
   const albumUpdate = new DatabaseSync(library);
