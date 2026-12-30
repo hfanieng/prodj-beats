@@ -6,7 +6,7 @@ import { readBeatgrid } from './library/beatgrid';
 import { libraryOptions } from './library/osc-options';
 import { identifyTrack, tempoCandidate, type RecordedTrack } from '../domain/osc-identification';
 import { djayKeyLabel } from '../domain/djay-key';
-import { readPlayback, type Interval } from './osc-passages';
+import { OSC_SAMPLE_GAP_MS, readPlayback, type Interval } from './osc-passages';
 
 type Track = RecordedTrack & { track: number; session_id: number; player: number };
 type Span = Interval & Track & { id: number };
@@ -90,6 +90,7 @@ export type OscLibraryPlayback = {
   endedAtMs: number;
   bpm: number | null;
   key: string | null;
+  coverage: 'complete' | 'partial' | 'unknown';
   passages: {
     startMs: number;
     endMs: number;
@@ -104,26 +105,34 @@ export async function readOscLibraryPlayback(directory: string,
   const links = new Map(observations.map(observation => [observation.observationId, observation]));
   const spans = snapshot(directory, [...links.keys()])
     .sort((a, b) => b.started_ms - a.started_ms || b.id - a.id);
+  let latest: Extract<OscLibraryPlayback, { status: 'ready' }> | undefined;
   for (const span of spans) {
     const observation = links.get(span.track);
     if (span.origin !== 'osc' || observation?.sessionId !== span.session_id || observation.deck !== span.player) continue;
     try {
       const input = await readPlayback(join(directory, 'djay-osc.ndjson'), span);
       if (input.conflict) continue;
-      return {
+      const duration = span.duration_ms;
+      const [range] = input.passages;
+      const complete = duration != null && duration > 0 && input.passages.length === 1 &&
+        range.start <= OSC_SAMPLE_GAP_MS && Math.abs(range.end - duration) <= OSC_SAMPLE_GAP_MS;
+      const playback: Extract<OscLibraryPlayback, { status: 'ready' }> = {
         status: 'ready', playbackId: span.id, observationId: span.track, sessionId: span.session_id, deck: span.player,
         startedAtMs: span.started_ms, endedAtMs: span.ended_ms,
         bpm: input.originalBpm, key: djayKeyLabel(input.originalKey),
+        coverage: complete ? 'complete' : range && duration ? 'partial' : 'unknown',
         passages: input.passages.map(p => ({
           startMs: Math.round(p.start), endMs: Math.round(p.end), beatCount: p.beats.length,
           sections: p.sections.map(s => ({ timeMs: Math.round(s.ms), kind: s.kind })),
         })),
       };
+      if (complete) return playback;
+      latest ??= playback;
     } catch {
       // Try the previous completed playback without exposing packet contents.
     }
   }
-  return { status: spans.length ? 'unavailable' : 'metadata-only' };
+  return latest ?? { status: spans.length ? 'unavailable' : 'metadata-only' };
 }
 
 export function reference(db: DatabaseSync, id: number) {

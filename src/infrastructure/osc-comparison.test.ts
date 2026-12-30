@@ -148,6 +148,7 @@ test('bounded offline reads validate identities and end packets without exposing
   const playback = await readOscLibraryPlayback(dir, observations);
   assert.equal(playback.status, 'ready');
   if (playback.status !== 'ready') assert.fail('Expected a verified playback');
+  assert.equal(playback.coverage, 'partial');
   assert.deepEqual(
     [playback.playbackId, playback.observationId, playback.deck, playback.startedAtMs, playback.endedAtMs,
       playback.bpm, playback.key],
@@ -165,6 +166,17 @@ test('bounded offline reads validate identities and end packets without exposing
   assert.equal(JSON.stringify(rows).includes('private'), false);
   assert.deepEqual(files.map(f => readFileSync(f)), before);
   assert.equal(rows[0].grade, 'strict');
+  const laterStart = append(10000, { playing: 1 });
+  append(10100, { time: 4, bar: 3, beat: 1 });
+  const laterEnd = append(10200, { playing: 0 });
+  writeFileSync(path, log);
+  const fullRun = new DatabaseSync(history);
+  fullRun.exec(`UPDATE tracks SET duration_ms=9000 WHERE id=1;
+    INSERT INTO playback VALUES(5,1,10000,${laterStart},10200,${laterEnd},'stop')`);
+  assert.deepEqual(await readOscLibraryPlayback(dir, observations), { ...playback, coverage: 'complete' });
+  fullRun.exec('DELETE FROM playback WHERE id=5; UPDATE tracks SET duration_ms=10000 WHERE id=1');
+  fullRun.close();
+  writeFileSync(path, before[2]);
   const historyUpdate = new DatabaseSync(history);
   historyUpdate.exec(`DELETE FROM tracks WHERE id IN (3,4);
     UPDATE tracks SET album='different',match_status='conflict',library_track_id=NULL;

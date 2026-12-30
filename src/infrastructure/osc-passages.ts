@@ -11,6 +11,7 @@ type Packet = { sender: string; elapsedMs: number; receivedAt: string; messages:
 type Sample = { at: number; ms: number; index: number; phase?: number };
 type Cue = { kind: string; at: number };
 const label = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : null;
+export const OSC_SAMPLE_GAP_MS = 250;
 
 // Use the receiver's monotonic clock only for interpolation and announcement lead times.
 export class PassageReader {
@@ -52,7 +53,8 @@ export class PassageReader {
     this.previous = sample;
     const dt = before ? at - before.at : 0;
     const step = before ? sample.index - before.index : 0;
-    if (!before || dt > 250 || sample.ms < before.ms - 20 || sample.ms - before.ms > Math.max(250, dt * 2)
+    if (!before || dt > OSC_SAMPLE_GAP_MS || sample.ms < before.ms - 20 ||
+        sample.ms - before.ms > Math.max(OSC_SAMPLE_GAP_MS, dt * 2)
         || step < 0 || step > 1) {
       // Do not infer continuity through seeks, loops or missing packets.
       if (before) {

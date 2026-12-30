@@ -97,6 +97,11 @@ function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback
   const { passages } = playback;
   const beats = passages.reduce((sum, passage) => sum + passage.beatCount, 0);
   const sections = passages.reduce((sum, passage) => sum + passage.sections.filter(section => section.kind !== null).length, 0);
+  const coverage = {
+    complete: 'Vollständiger Durchlauf',
+    partial: 'Teilausschnitt · vollständiger Durchlauf fehlt',
+    unknown: 'Vollständigkeit nicht bestimmbar',
+  }[playback.coverage];
   return <>
     <dl>
       <dt>BPM</dt><dd>{playback.bpm === null ? '–' : decimal.format(playback.bpm)}</dd>
@@ -105,6 +110,7 @@ function OscPlaybackDetails({ playback }: { playback: Extract<OscLibraryPlayback
       <dt>Abschnitte</dt><dd>{sections ? `${sections} beobachtet` : '–'}</dd>
       <dt>Wiedergabe</dt><dd>#{playback.playbackId} · Session {playback.sessionId} · Deck {playback.deck}</dd>
       <dt>Aufnahmezeitraum</dt><dd>{dateTime.formatRange(playback.startedAtMs, playback.endedAtMs)}</dd>
+      <dt>Track-Abdeckung</dt><dd>{coverage}</dd>
     </dl>
     {!passages.length ? <p>Nur Track-Metadaten vorhanden. Die Aufnahme enthält keine verwertbaren Positions- und Beatdaten.</p>
       : <section aria-label="Beobachtete Bereiche im Track">
