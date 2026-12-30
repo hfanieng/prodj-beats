@@ -4,14 +4,14 @@ import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { normalizeMusicalKey } from '../../domain/djay-key';
-import { readLibraryRows } from '../rekordbox-library';
+import { readCatalog, syncPlaylists, type PlaylistSnapshot } from './playlists';
 
 const sql = (name: string) => readFileSync(new URL(name + '.sql', import.meta.url), 'utf8');
 const project = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const metadataQuery = sql('select');
 export type Row = Record<string, SQLInputValue>;
 
-export function buildMetadata(db: DatabaseSync, rows: Row[], started: string) {
+export function buildMetadata(db: DatabaseSync, rows: Row[], started: string, playlists?: PlaylistSnapshot) {
   const first = rows[0];
   if (!first?.library || rows.some(r => r.library !== first.library || !r.song || !r.source_id)) {
     throw new Error('Expected one nonempty library with complete track identities');
@@ -28,7 +28,7 @@ export function buildMetadata(db: DatabaseSync, rows: Row[], started: string) {
   db.prepare(`INSERT INTO libraries(id,source_type,source_library_id,name,source_version,created_at)
     VALUES(1,'rekordbox',?,'rekordbox',?,?)`).run(first.library, first.db_version, started);
   // A file hash would miss committed rows in an active WAL. Hash the ordered source projection.
-  const hash = createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+  const hash = createHash('sha256').update(JSON.stringify(playlists ? [rows, playlists] : rows)).digest('hex');
   db.prepare(`INSERT INTO import_runs(id,library_id,started_at,importer_version,source_version,
     snapshot_sha256,snapshot_scope,status,tracks_total) VALUES(1,1,?,'1',?,?,'metadata-json-v1','running',?)`)
     .run(started, first.db_version, hash, rows.length);
@@ -40,6 +40,7 @@ export function buildMetadata(db: DatabaseSync, rows: Row[], started: string) {
     key.run(name, k?.canonical ?? null, k?.pitch ?? null, k?.mode ?? null, k?.number ?? null, k?.letter ?? null);
   }
   db.exec(sql('import'));
+  if (playlists) syncPlaylists(db, playlists);
   const counts = db.prepare(`SELECT (SELECT count(*) FROM tracks) AS tracks,
     (SELECT count(*) FROM audio_properties) AS audio, (SELECT count(*) FROM validation_issues) AS issues`).get()!;
   if (counts.tracks !== rows.length || counts.audio !== rows.length) throw new Error('Incomplete library import');
@@ -62,13 +63,13 @@ export function importLibrary(source: string, directory: string, key?: string) {
   if (dir === project || dir.startsWith(project + sep)) throw new Error('Choose a directory outside the project');
   const target = join(dir, 'library.sqlite');
   if (['', '-wal', '-shm', '-journal'].some(s => existsSync(target + s))) throw new Error('Library already exists');
-  const rows = readLibraryRows(source, metadataQuery, key) as Row[];
+  const { rows, playlists } = readCatalog(source, metadataQuery, key);
   const scratch = mkdtempSync(join(dir, '.library-'));
   try {
     const path = join(scratch, 'new.sqlite');
     const db = new DatabaseSync(path);
     let counts;
-    try { counts = buildMetadata(db, rows, started); } finally { db.close(); }
+    try { counts = buildMetadata(db, rows, started, playlists); } finally { db.close(); }
     chmodSync(path, 0o600);
     linkSync(path, target);
     return counts;

@@ -30,7 +30,7 @@ export function matchLrc<T extends ParsedLrc>(track: TrackIdentity, files: reado
 
 const matchContext = z.object({ libraryArtist: z.string().optional() });
 export const lrcMatchStatusSchema = z.union([
-  matchContext.extend({ status: z.literal('matched'), source: z.literal('sylt').optional(),
+  matchContext.extend({ status: z.literal('matched'), source: z.enum(['sylt', 'sqlite']).optional(),
     lines: z.array(z.object({ timeMs: z.number().int(), text: z.string() })).min(1) }),
   matchContext.extend({ status: z.enum(['waiting', 'artist-unresolved', 'ambiguous', 'not-found', 'missing', 'unreadable']) })
 ]);

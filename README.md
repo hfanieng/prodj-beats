@@ -633,6 +633,11 @@ mehr als einer Sekunde ausgeschlossen. In LRC stehen diese Angaben in
 Fehlt der Interpret aus OSC, kann ihn die Lyrics-Ansicht aus dem lokalen
 rekordbox-Import ergänzen. Dazu muss genau ein aktiver Track denselben Titel
 und eine Dauer innerhalb von ±1 Sekunde haben. Die Ergänzung gilt nur für Lyrics.
+Mit `npm run lyrics:import-sylt -- /pfad/zur/datei.mp3` lässt sich ein
+SYLT-Tag für einen eindeutig zugeordneten rekordbox-Track in
+`.local/lyrics.sqlite` übernehmen. Der SQLite-Treffer hat Vorrang und
+wird als `SQLite · SYLT` angezeigt. Für diesen Treffer benötigt
+`/lyrics/` zur Laufzeit weder die MP3 noch eine LRC-Datei.
 Ohne passende LRC-Datei liest `/lyrics/` SYLT aus einer MP3 im selben Ordner
 oder aus der eindeutig zugeordneten lokalen rekordbox-Datei. Unterstützt sind
 ID3v2.3 und ID3v2.4 mit Millisekunden-Zeitmarken. Die Anzeige nennt dann
@@ -1372,6 +1377,10 @@ differences over one second are excluded. The optional LRC tags are
 When OSC omits the artist, Lyrics can use the local rekordbox import if exactly
 one active track has the same title and a duration within one second. This
 fallback applies only to Lyrics.
+Use `npm run lyrics:import-sylt -- /path/to/track.mp3` to copy a SYLT tag
+for one uniquely identified rekordbox track into `.local/lyrics.sqlite`.
+A SQLite match takes priority and displays `SQLite · SYLT`. The match
+requires neither the MP3 nor an LRC file at playback time.
 When no LRC file matches, `/lyrics/` reads SYLT from an MP3 in the same folder
 or from the uniquely identified local rekordbox file. ID3v2.3 and ID3v2.4
 with millisecond timestamps are supported. The view shows `MP3 · SYLT` as

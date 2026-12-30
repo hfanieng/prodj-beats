@@ -33,6 +33,7 @@ import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { handleLyricsMatch } from './lyrics-match';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
+import { matchCachedLyrics } from './lyrics-sqlite';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
@@ -82,7 +83,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             if (track.title && track.artist && track.duration) {
               return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
             }
-          }));
+          }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const cachePath = resolve(server.config.root, 'data/lighting.sqlite');

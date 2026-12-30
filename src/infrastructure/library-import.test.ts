@@ -13,6 +13,7 @@ import { syncLibrary } from './library/sync';
 import { importMedia } from './library/media';
 import { importAnalysis } from './library/analysis';
 import { importLibrary } from './library/import';
+import { importPlaylists } from './library/playlists';
 import { normalizeMusicalKey } from '../domain/djay-key';
 
 function fixture(t: { after(fn: () => void): void }) {
@@ -277,6 +278,51 @@ async function syncFixture(t: Parameters<typeof fixture>[0]) {
   await importMedia(target, source, root);
   return { ...ctx, sync: () => syncLibrary(target, source, root) };
 }
+
+function addPlaylists(db: DatabaseSync) {
+  db.exec(`CREATE TABLE djmdPlaylist(ID,ParentID,Name,Seq,Attribute,SmartList,rb_local_deleted);
+    INSERT INTO djmdPlaylist VALUES('a','root','Folder',1,1,NULL,0),('b','a','Set',2,0,NULL,0),
+      ('c','root','Smart',3,4,'<RULE/>',0),('z','root','Deleted',4,0,NULL,1);
+    CREATE TABLE djmdSongPlaylist(PlaylistID,ContentID,TrackNo,rb_local_deleted);
+    INSERT INTO djmdSongPlaylist VALUES('b','5',1,0),('b','6',2,0),('b','5',3,0),
+      ('b','7',4,0),('b','6',5,1),('z','5',1,0)`);
+}
+
+test('first import keeps playlist hierarchy, source order and duplicate tracks', t => {
+  const { db, root, source, target } = fixture(t);
+  addPlaylists(db);
+  importLibrary(source, root);
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    assert.equal(local.prepare(`SELECT parent.name FROM playlists child JOIN playlists parent ON parent.id=child.parent_id
+      WHERE child.source_playlist_id='b'`).get()?.name, 'Folder');
+    assert.equal(local.prepare("SELECT smart_list FROM playlists WHERE source_playlist_id='c'").get()?.smart_list, '<RULE/>');
+    assert.deepEqual(local.prepare(`SELECT t.source_track_id FROM playlist_tracks e JOIN tracks t ON t.id=e.track_id
+      ORDER BY e.position`).all().map(row => row.source_track_id), ['5','6','5']);
+    assert.equal(local.prepare('SELECT count(*) n FROM playlists').get()?.n, 3);
+  } finally { local.close(); }
+});
+
+test('backfill and incremental sync update playlists independently of tracks', async t => {
+  const { db, source, target, sync } = await syncFixture(t);
+  addPlaylists(db);
+  assert.deepEqual(importPlaylists(target, source), { changed: true, playlists: 3, entries: 3 });
+  assert.deepEqual(importPlaylists(target, source), { changed: false, playlists: 3, entries: 3 });
+  const local = new DatabaseSync(target, { readOnly: true });
+  try {
+    const playlist = local.prepare("SELECT id,parent_id,name FROM playlists WHERE source_playlist_id='b'");
+    const id = playlist.get()?.id;
+    db.exec(`UPDATE djmdPlaylist SET rb_local_deleted=1 WHERE ID='a';
+      UPDATE djmdPlaylist SET Name='Set neu',ParentID='root' WHERE ID='b';
+      UPDATE djmdSongPlaylist SET rb_local_deleted=1 WHERE PlaylistID='b' AND TrackNo=2`);
+    const updated = await sync();
+    assert.equal(updated.changed, true);
+    assert.equal(updated.updated, 0);
+    assert.deepEqual({ ...playlist.get() }, { id, parent_id: null, name: 'Set neu' });
+    assert.equal(local.prepare('SELECT count(*) n FROM playlist_tracks').get()?.n, 2);
+    assert.equal((await sync()).changed, false);
+  } finally { local.close(); }
+});
 
 test('sync is byte-stable, tracks metadata changes and preserves unrelated asset references', async t => {
   const { root, db, target, sync } = await syncFixture(t);
