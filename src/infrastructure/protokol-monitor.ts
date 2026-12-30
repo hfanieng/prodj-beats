@@ -34,6 +34,7 @@ import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { handleLyricsMatch } from './lyrics-match';
+import { readOscTrackQuery } from './osc-track-query';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { matchCachedLyrics } from './lyrics-sqlite';
 import { liveInputConfig } from '../domain/live-input';
@@ -86,6 +87,23 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
               return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
             }
           }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
+      });
+      server.middlewares.use('/api/artwork/track', (request, response) => {
+        response.setHeader('Cache-Control', 'no-store');
+        if (request.method !== 'GET') {
+          response.setHeader('Allow', 'GET');
+          response.writeHead(405).end();
+          return;
+        }
+        const query = readOscTrackQuery(request.url);
+        if (!query.success) { response.writeHead(400).end(); return; }
+        const track = source.trackFor(query.data.player, query.data.trackId);
+        try {
+          const result = track ? library?.findTrackArtwork(track) ?? null : null;
+          response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+        } catch {
+          response.writeHead(503).end();
+        }
       });
       const libraryPath = resolve(server.config.root, env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite');
       const lyricsSources = {

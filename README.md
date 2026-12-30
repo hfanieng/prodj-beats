@@ -675,6 +675,13 @@ ablegen und eine passende LRC-Datei vorübergehend außerhalb des Ordners halten
 Bei einem eindeutigen Treffer zeigt `/lyrics/` die Zeile zur gemeldeten
 OSC-Wiedergabeposition. Leere zeitmarkierte Zeilen lassen die Anzeige frei.
 
+Der Tab **Artwork** direkt nach **Lyrics** öffnet die Seite `/artwork/`.
+Sie zeigt Cover, Titel und Album zum aktuellen djay-Pro-OSC-Track aus der
+lokalen Library. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
+zu Interpret und Album. Bei fehlendem oder mehrdeutigem Cover bleibt ein
+Platzhalter sichtbar. Verfügbare OSC-Trackdaten dienen dann als Textanzeige,
+wenn die Library keinen Treffer liefert.
+
 Erkannte Pro-DJ-Link-Geräte, OSC-Decks und Art-Net-Geräte erscheinen im
 VS-Code-Terminal. Für die automatische Anmeldung trägst du die Geräte-MAC von
 Player 1 in der lokalen, von Git ignorierten `.env.local` ein, zum Beispiel
@@ -1445,6 +1452,12 @@ the source. To test a tagged copy, place it in the lyrics folder and temporarily
 keep any matching LRC file outside that folder.
 For a unique match, `/lyrics/` shows the line at the reported OSC playback
 position. Empty timed lines clear the display.
+
+The **Artwork** tab directly after **Lyrics** opens `/artwork/`.
+It shows the cover, title and album for the active djay Pro OSC track from
+the local library. Matching uses the title, duration and any available
+artist and album metadata. A missing or ambiguous cover shows a placeholder.
+If the library cannot match the track, the page displays the available OSC metadata.
 
 Discovered Pro DJ Link devices, OSC decks and Art-Net devices appear in the
 VS Code terminal. For automatic login, set the device MAC announced by

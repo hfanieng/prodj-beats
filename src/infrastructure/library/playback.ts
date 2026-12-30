@@ -5,10 +5,16 @@ import type { LibraryMatch, LightingLookup } from '../../application/cached-even
 import { libraryAssetsSchema, structureEventSchema } from '../../domain/events';
 import { spectrumFromPwv7 } from '../../domain/frequency';
 import { allowsOscAnalysis, identifyTrack, tempoCandidate, type OscIdentity } from '../../domain/osc-identification';
-import { lrcDurationToleranceMs } from '../../domain/lrc-match';
+import { lrcDurationToleranceMs, type TrackIdentity } from '../../domain/lrc-match';
 import { samplePeaks } from '../../domain/waveform';
 import { readBeatgrid } from './beatgrid';
 import { libraryOptions } from './osc-options';
+
+export interface TrackArtwork {
+  title: string;
+  album: string | null;
+  jpg: string | null;
+}
 
 /** A player/export ID is never a library key. Resolve uniqueness before fetching any blobs. */
 export function openPlaybackLibrary(path: string) {
@@ -24,12 +30,17 @@ export function openPlaybackLibrary(path: string) {
       WHERE t.title=? AND t.artist=? AND t.duration_ms=? AND s.phrase_sha256=? AND s.phrase_count>0 LIMIT 2`);
     const findLyricsTrack = db.prepare(`SELECT t.artist FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
       WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY AND t.duration_ms BETWEEN ? AND ? LIMIT 2`);
+    const trackFilter = `WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY
+      AND (? IS NULL OR t.artist=? COLLATE BINARY) AND t.duration_ms BETWEEN ? AND ?
+      AND (? IS NULL OR t.album IS NULL OR t.album=? COLLATE BINARY) LIMIT 2`;
     const findLyricsFile = db.prepare(`SELECT a.file_path FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
-      LEFT JOIN audio_properties a ON a.track_id=t.id
-      WHERE l.source_type='rekordbox' AND t.title=? COLLATE BINARY AND t.artist=? COLLATE BINARY
-      AND t.duration_ms BETWEEN ? AND ? AND (? IS NULL OR t.album IS NULL OR t.album=? COLLATE BINARY) LIMIT 2`);
-    const lighting = db.prepare(`SELECT bank,master_db_id,song_id,user_sha256,macros_sha256
-      FROM v_track_lighting WHERE track_id=? AND identity_matches=1`);
+      LEFT JOIN audio_properties a ON a.track_id=t.id ${trackFilter}`);
+    const findArtwork = db.prepare(`SELECT DISTINCT t.title,t.artist,t.album,t.artwork_id
+      FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id ${trackFilter}`);
+    const lighting = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='v_track_lighting'").get()
+      ? db.prepare(`SELECT bank,master_db_id,song_id,user_sha256,macros_sha256
+        FROM v_track_lighting WHERE track_id=? AND identity_matches=1`)
+      : undefined;
     const cover = db.prepare(`SELECT data FROM artwork WHERE id=? AND mime_type='image/jpeg' AND size_bytes<=3145728`);
     const wave = db.prepare(`SELECT data FROM waveforms WHERE track_id=? AND type='PWV5'
       AND samples_per_second=150 AND bytes_per_sample=2 AND sample_count BETWEEN 1 AND 1080000`);
@@ -75,7 +86,7 @@ export function openPlaybackLibrary(path: string) {
         const rows = find.all(identity.title, identity.artist, identity.durationMs, hash);
         if (rows.length !== 1) return null;
         const t = rows[0];
-        const bank = lighting.get(t.id);
+        const bank = lighting?.get(t.id);
         const image = t.artwork_id == null ? null : cover.get(t.artwork_id)?.data;
         const raw = wave.get(t.id)?.data;
         // PWV5 encodes height in bits 2..6 of each big-endian word.
@@ -103,10 +114,24 @@ export function openPlaybackLibrary(path: string) {
 
     function findLyricsAudio(title: string, artist: string, durationMs: number, album: string | null) {
       if (!title.trim() || !artist.trim() || !Number.isSafeInteger(durationMs) || durationMs <= 0) return;
-      const rows = findLyricsFile.all(title.trim(), artist.trim(), durationMs - lrcDurationToleranceMs,
+      const rows = findLyricsFile.all(title.trim(), artist.trim(), artist.trim(), durationMs - lrcDurationToleranceMs,
         durationMs + lrcDurationToleranceMs, album, album);
       const path = rows[0]?.file_path;
       if (rows.length === 1 && typeof path === 'string' && isAbsolute(path)) return path;
+    }
+
+    function findTrackArtwork({ title, artist, album, duration }: TrackIdentity): TrackArtwork | null {
+      const name = title?.trim();
+      if (!name || !duration || !Number.isSafeInteger(duration) || duration <= 0) return null;
+      const performer = artist?.trim() || null;
+      const release = album?.trim() || null;
+      const rows = findArtwork.all(name, performer, performer, duration - lrcDurationToleranceMs,
+        duration + lrcDurationToleranceMs, release, release);
+      if (rows.length !== 1) return null;
+      const track = rows[0]!;
+      const image = track.artwork_id == null ? null : cover.get(track.artwork_id)?.data;
+      return { title: String(track.title), album: typeof track.album === 'string' ? track.album : null,
+        jpg: image instanceof Uint8Array ? Buffer.from(image).toString('base64') : null };
     }
 
     function* lyricsTracks() {
@@ -122,7 +147,7 @@ export function openPlaybackLibrary(path: string) {
       }
     }
 
-    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, lyricsTracks,
+    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, findTrackArtwork, lyricsTracks,
       resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

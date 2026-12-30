@@ -253,6 +253,9 @@ h2 {
 .lyrics-card .deck-card__header { flex-wrap: wrap; }
 .lyrics-card__notice { color: var(--color-text-muted); }
 .lyrics-card__line { margin: 0; min-height: 1.4em; font-size: clamp(1.25rem, 3vw, 2rem); white-space: pre-line; overflow-wrap: anywhere; }
+.artwork-card { max-width: 48rem; min-height: 0; gap: 1rem; overflow-wrap: anywhere; }
+.artwork-card .artwork img { object-fit: contain; }
+.artwork-card .artwork__fallback { padding: .5rem; text-align: center; }
 
 .deck-card__header,
 .deck-card__body {

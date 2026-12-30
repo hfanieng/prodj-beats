@@ -1,14 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { z } from 'zod';
 import { matchLrc, type LrcMatchStatus, type TrackIdentity } from '../domain/lrc-match';
 import type { DjayOscEventSource } from './djay-osc-source';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import type { matchCachedLyrics } from './lyrics-sqlite';
-
-const requestSchema = z.object({
-  player: z.coerce.number().int().min(1).max(4),
-  trackId: z.coerce.number().int().positive()
-});
+import { readOscTrackQuery } from './osc-track-query';
 
 type OscTrack = ReturnType<DjayOscEventSource['trackFor']>;
 type FindLibraryArtist = (title: string, durationMs: number) => string | undefined;
@@ -72,8 +67,7 @@ export async function handleLyricsMatch(request: IncomingMessage, response: Serv
     response.writeHead(405).end();
     return;
   }
-  const query = new URL(request.url || '/', 'http://localhost').searchParams;
-  const lookup = requestSchema.safeParse({ player: query.get('player'), trackId: query.get('trackId') });
+  const lookup = readOscTrackQuery(request.url);
   if (!lookup.success) {
     response.writeHead(400).end();
     return;
