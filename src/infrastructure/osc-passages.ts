@@ -18,12 +18,14 @@ export const OSC_SAMPLE_GAP_MS = 250;
 export class PassageReader {
   readonly passages: ObservedPassage[] = [];
   private previous?: Sample;
+  private positionStart: number | null = null;
   private lastPosition?: { at: number; ms: number };
   private current?: string | null;
   private next?: Cue;
   private prior?: Cue;
   private pending: (Section & { at: number })[] = [];
 
+  get observedStartMs() { return this.positionStart; }
   get observedEndMs() { return this.lastPosition?.ms ?? null; }
 
   accept(fields: Map<string, unknown>, at: number, active: boolean) {
@@ -51,16 +53,20 @@ export class PassageReader {
     const time = fields.get('time'), bar = fields.get('bar'), beat = fields.get('beat'), phase = fields.get('phase');
     if (typeof time !== 'number' || !Number.isFinite(time) || time < 0) return;
     const ms = time * 1000;
+    const last = this.lastPosition;
+    const positionGap = last ? at - last.at : Infinity;
+    const advance = last ? ms - last.ms : Infinity;
+    const continuous = positionGap <= OSC_SAMPLE_GAP_MS && advance >= -20 &&
+      advance <= Math.max(OSC_SAMPLE_GAP_MS, positionGap * 2);
+    if (!before) {
+      // The intro may have positions before djay reports a valid bar and beat.
+      if (!continuous) this.positionStart = ms;
+      this.lastPosition = { at, ms };
+    }
     if (typeof bar !== 'number' || !Number.isInteger(bar) || bar < 1 ||
         typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1 || beat > 4) {
       // djay can keep sending position through the outro after the beat grid ends.
-      const last = this.lastPosition;
-      if (last) {
-        const dt = at - last.at;
-        const delta = ms - last.ms;
-        this.lastPosition = dt <= OSC_SAMPLE_GAP_MS && delta >= -20 && delta <= Math.max(OSC_SAMPLE_GAP_MS, dt * 2)
-          ? { at, ms } : undefined;
-      }
+      if (before) this.lastPosition = continuous ? { at, ms } : undefined;
       return;
     }
     this.lastPosition = { at, ms };
@@ -159,5 +165,6 @@ export async function readPlayback(path: string, span: Interval) {
     }
   } finally { stream.destroy(); }
   if (!started || offset !== span.end_byte || !Number.isFinite(end.elapsedMs) || previous > end.elapsedMs) throw new Error('Incomplete recording');
-  return { passages: reader.passages, observedEndMs: reader.observedEndMs, originalBpm, originalKey, conflict };
+  return { passages: reader.passages, observedStartMs: reader.observedStartMs,
+    observedEndMs: reader.observedEndMs, originalBpm, originalKey, conflict };
 }

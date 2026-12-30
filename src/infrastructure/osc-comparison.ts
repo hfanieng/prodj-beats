@@ -124,7 +124,7 @@ export async function readOscLibraryPlayback(directory: string,
       const duration = span.duration_ms;
       const [range] = input.passages;
       const complete = duration != null && duration > 0 && input.passages.length === 1 &&
-        range.start <= OSC_SAMPLE_GAP_MS && input.observedEndMs != null &&
+        input.observedStartMs != null && input.observedStartMs <= OSC_SAMPLE_GAP_MS && input.observedEndMs != null &&
         Math.abs(input.observedEndMs - duration) <= OSC_SAMPLE_GAP_MS;
       const playback: Extract<OscLibraryPlayback, { status: 'ready' }> = {
         status: 'ready', playbackId: span.id, observationId: span.track, sessionId: span.session_id, deck: span.player,

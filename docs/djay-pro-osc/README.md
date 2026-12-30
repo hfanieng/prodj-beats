@@ -290,6 +290,11 @@ npm run dev
   Die Mitte bezeichnet die Reglerstellung 50 %. Sie belegt weder gleiche
   Lautstärke noch einen Wechsel des Führungsdecks.
   [Messpunkte und Auswertungsgrenzen](../../src/infrastructure/recordings/README.md#automix-transitions)
+- **Track-Abdeckung in Library Lighting:** Ein vollständiger Durchlauf braucht
+  eine zugeordnete, abgeschlossene OSC-Aufnahme mit durchgängiger Beat-Passage
+  und Positionen bis zum Trackende. Positionsdaten vor dem ersten oder nach
+  dem letzten gültigen Beat können Anfang und Ende belegen. Die dargestellte
+  Beat-Passage beginnt und endet weiterhin bei den beobachteten Beat-Daten.
 - **Protokol:** Art-Net auf UDP `6454`, Universe `0`. Mit dem optionalen
   `PRODJ_DJAY_OSC_MIRROR=true` empfängt Protokol zusätzlich eine unveränderte
   Kopie der vom Recorder dekodierten UDP-Pakete auf OSC-Port `10001` am selben
