@@ -1,3 +1,4 @@
+import type { SweepAxes } from '../domain/spot-one-sweep';
 import type { EventSource } from './event-source';
 import { ObservedInput } from './input-status';
 import { lightingFrame } from '../domain/lighting';
@@ -6,7 +7,7 @@ import { darkUniverse, type LightingPatch } from '../domain/lighting-patch';
 
 export interface MonitorSink {
   send(portAddress: number, data: Uint8Array): Promise<void>;
-  sendPatch?(portAddress: number, render: (patch: LightingPatch, hasSweepTarget?: boolean) => Uint8Array): Promise<void>;
+  sendPatch?(portAddress: number, render: (patch: LightingPatch, axes?: SweepAxes) => Uint8Array): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -36,8 +37,8 @@ export class LightingMonitor {
     const at = this.now();
     const time = this.eventMs + Math.max(0, at - this.receivedAt);
     let scene: ReturnType<typeof lightingFrame> | undefined;
-    const render = (patch: LightingPatch, hasSweepTarget?: boolean) => this.control.frame(() =>
-      scene ??= lightingFrame(this.input.snapshot.lighting, time), patch, at, hasSweepTarget);
+    const render = (patch: LightingPatch, axes?: SweepAxes) => this.control.frame(() =>
+      scene ??= lightingFrame(this.input.snapshot.lighting, time), patch, at, axes);
     const sending = this.sink.sendPatch ? this.sink.sendPatch(0, render) : this.sink.send(0, render(this.control.patch));
     this.inFlight = sending;
     try { await sending; }

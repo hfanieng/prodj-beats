@@ -1,41 +1,73 @@
 import { darkSpotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
 
 export const spotOneSweepDurationMs = 16_000;
+const panSetupMs = 4_000;
+const panSweepDurationMs = spotOneSweepDurationMs + 2 * panSetupMs;
 
-export function sweepTilt(aim: SpotOneAim, progress: number): number {
-  const lower = aim.lowerTilt ?? aim.tilt;
-  const amount = (1 - Math.cos(2 * Math.PI * progress)) / 2;
-  return Math.round(aim.tilt + (lower - aim.tilt) * amount);
+export type SweepAxes = { pan: boolean; tilt: boolean };
+export type Sweep = { axis: keyof SweepAxes; progress: number };
+
+export function sweepAxes(aims: Iterable<SpotOneAim | undefined>): SweepAxes {
+  const axes = { pan: false, tilt: false };
+  for (const aim of aims) {
+    axes.pan ||= aim?.panTarget !== undefined;
+    axes.tilt ||= aim?.lowerTilt !== undefined;
+  }
+  return axes;
 }
 
-export function sweepLook(aim: SpotOneAim, progress: number, master: number, playing: boolean): SpotOneLook & { tilt: number } {
-  return {
-    ...darkSpotOneLook,
-    dimmer: playing && aim.lowerTilt !== undefined ? Math.round(89 * master) : 0,
-    tilt: sweepTilt(aim, progress)
-  };
+function easedPosition(start: number, end: number, progress: number) {
+  return Math.round(start + (end - start) * (1 - Math.cos(Math.PI * progress)) / 2);
 }
 
-/** One slow down-and-up run at the first downbeat of a chorus or drop. */
+export function sweepLook(aim: SpotOneAim, sweep: Sweep, master: number, playing: boolean): SpotOneLook & { pan: number; tilt: number } {
+  const { axis, progress } = sweep;
+  if (axis === 'tilt') {
+    const target = aim.lowerTilt ?? aim.tilt;
+    return { ...darkSpotOneLook, pan: aim.pan, tilt: easedPosition(aim.tilt, target, progress * 2),
+      dimmer: playing && aim.lowerTilt !== undefined ? Math.round(89 * master) : 0 };
+  }
+
+  const at = progress * panSweepDurationMs;
+  const panTilt = aim.panTilt ?? aim.tilt;
+  const travel = (at - panSetupMs) / spotOneSweepDurationMs;
+  // Bring Tilt into position and park again with the beam dark and Pan at home.
+  if (travel < 0 || travel >= 1) {
+    const tiltProgress = travel < 0 ? at / panSetupMs : (panSweepDurationMs - at) / panSetupMs;
+    return { ...darkSpotOneLook, pan: aim.pan, tilt: easedPosition(aim.tilt, panTilt, tiltProgress) };
+  }
+
+  // Fixed positions only. Hold each gobo for four seconds during the Pan cue.
+  const gobos = [12, 20, 28, 12] as const;
+  const lit = playing && aim.panTarget !== undefined;
+  return { ...darkSpotOneLook, pan: easedPosition(aim.pan, aim.panTarget ?? aim.pan, travel * 2), tilt: panTilt,
+    gobo: lit ? gobos[Math.floor(travel * 4)]! : 0, dimmer: lit ? Math.round(89 * master) : 0 };
+}
+
+/** One eased out-and-back cue at the first downbeat of an eligible section. */
 export class SpotOneSweep {
-  private start: number | undefined;
+  private active?: { at: number; axis: Sweep['axis'] };
   private phrase: string | null | undefined;
 
   reset() {
-    this.start = undefined;
+    this.active = undefined;
     this.phrase = undefined;
   }
 
-  sample(scene: SpotOneScene, at: number): number | undefined {
-    if (this.start !== undefined && at < this.start) this.reset();
-    if (scene.status === 'waiting' && this.start === undefined) this.reset();
+  sample(scene: SpotOneScene, at: number, axes: SweepAxes): Sweep | undefined {
+    if (this.active && (at < this.active.at || !axes[this.active.axis])) this.reset();
+    if (scene.status === 'waiting' && !this.active) this.reset();
     if (scene.status === 'synced' && scene.beatWithinBar === 1 && scene.phrase !== this.phrase) {
       this.phrase = scene.phrase;
-      if (this.start === undefined && (scene.phrase?.startsWith('chorus') || scene.phrase === 'drop')) this.start = at;
+      if (!this.active) {
+        if (axes.pan && scene.phrase?.startsWith('bridge')) this.active = { at, axis: 'pan' };
+        else if (axes.tilt && (scene.phrase?.startsWith('chorus') || scene.phrase === 'drop')) this.active = { at, axis: 'tilt' };
+      }
     }
-    if (this.start === undefined) return;
-    const progress = (at - this.start) / spotOneSweepDurationMs;
-    if (progress < 1) return progress;
-    this.start = undefined;
+    if (!this.active) return;
+    const duration = this.active.axis === 'pan' ? panSweepDurationMs : spotOneSweepDurationMs;
+    const progress = (at - this.active.at) / duration;
+    if (progress < 1) return { axis: this.active.axis, progress };
+    this.active = undefined;
   }
 }

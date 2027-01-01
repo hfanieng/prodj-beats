@@ -1,4 +1,4 @@
-import { SpotOneSweep } from '../domain/spot-one-sweep';
+import { SpotOneSweep, sweepAxes } from '../domain/spot-one-sweep';
 import { SpotOneDimming } from '../domain/purelight-muvy-spotone';
 import { dmxTargetIndices, type DmxCommand, type DmxControlState } from '../domain/dmx-control';
 import { darkUniverse, encodeMonitorUniverse, MONITOR_PATCH, type LightingPatch, type LightingScene } from '../domain/lighting-patch';
@@ -57,14 +57,14 @@ export class DmxControl {
   }
 
   frame(automatic: () => LightingScene, patch = this.patch, at = performance.now(),
-    hasSweepTarget = this.patch.some(fixture => fixture.spotOneAim?.lowerTilt !== undefined)): Uint8Array {
+    axes = sweepAxes(this.patch.map(fixture => fixture.spotOneAim))): Uint8Array {
     if (this.state.blackout) return darkUniverse(patch);
     const master = this.state.master / 100;
     if (this.state.mode === 'automatic') {
       const scene = automatic();
       const smoothed = patch.some(fixture => fixture.spotOneAim) ? this.spotOneDimming.sample(scene, at) : undefined;
-      if (!hasSweepTarget) this.spotOneSweep.reset();
-      const sweep = hasSweepTarget ? this.spotOneSweep.sample(scene, at) : undefined;
+      if (!axes.pan && !axes.tilt) this.spotOneSweep.reset();
+      const sweep = this.spotOneSweep.sample(scene, at, axes);
       return encodeMonitorUniverse(scene, master, patch, smoothed, sweep);
     }
     if (patch === this.patch && this.manualFrame) return this.manualFrame;

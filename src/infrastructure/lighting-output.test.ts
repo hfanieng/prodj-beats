@@ -345,7 +345,7 @@ test('SpotOne outputs fixed front positions only on its Art-Net universe, includ
   assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.values), [[0, 0, 0, 65535], [0, 0, 0, 65535]]);
 
   assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.spotOne),
-    [{ color: 35, gobo: 0, dimmer: 255, tilt: 0x3a4b }, { color: 35, gobo: 0, dimmer: 255, tilt: 0x2468 }]);
+    [{ color: 35, gobo: 0, dimmer: 255, pan: 0x1829, tilt: 0x3a4b }, { color: 35, gobo: 0, dimmer: 255, pan: 0x4567, tilt: 0x2468 }]);
   control.apply({ type: 'master', value: 50 });
   await send(530, 'chorus', [1, 0, 0, 0]);
   assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128, 15, 24));
@@ -367,8 +367,8 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   const h = harness();
   const active: LightingPatch = [
     { id: 'L1', universe: 1, startAddress: 1 },
-    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, lowerTilt: 0 } },
-    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, lowerTilt: 26000 } },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, lowerTilt: 0, panTarget: 4096 } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, lowerTilt: 26000, panTarget: 17 } },
     { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2 } }
   ];
   const output = await LightingOutput.open({}, h.open, undefined, () => active);
@@ -378,9 +378,9 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
     { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
   ]), true);
   const control = new DmxControl(active);
-  const send = (at: number, phrase: string, beatWithinBar: number) => output.sendPatch(0, (patch, hasSweepTarget) =>
+  const send = (at: number, phrase: string, beatWithinBar: number) => output.sendPatch(0, (patch, axes) =>
     control.frame(() => ({ phrase, beatWithinBar, status: 'synced',
-      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, hasSweepTarget));
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, axes));
   const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!.data;
   const moving = () => output.status().lastFrame?.slice(1).map(row => row.spotOne?.tilt);
   await send(0, 'verse-1', 1);
@@ -414,5 +414,51 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   control.apply({ type: 'blackout', value: false });
   await send(23000, 'chorus', 1);
   assert.equal(delivered(3)[0], 255);
+  await output.close();
+});
+
+test('Pan and fixed Gobo changes are emitted only for fixtures with an applied Pan target', async () => {
+  const h = harness();
+  const active: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, panTarget: 4096, panTilt: 16384 } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, panTarget: 17 } },
+    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2, lowerTilt: 0 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => active);
+  const localAddress = '192.0.2.10';
+  assert.equal(await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]), true);
+  const control = new DmxControl(active);
+  const send = (at: number, beatWithinBar = 1) => output.sendPatch(0, (patch, axes) =>
+    control.frame(() => ({ phrase: 'bridge', beatWithinBar, status: 'synced',
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, axes));
+  await send(1000, 2);
+  assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
+
+  await send(2000);
+  await send(4000);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 8)],
+    [0, 0, 96, 0, 5, 0, 0, 0]);
+
+  for (const [at, firstPan, secondPan, gobo] of [
+    [6000, 0, 111, 12], [10000, 2048, 64, 20], [14000, 4096, 17, 28], [18000, 2048, 64, 12]
+  ] as const) {
+    await send(at);
+    const primary = h.sent.filter(frame => frame.target === 1).at(-1)!.data;
+    const heads = h.sent.filter(frame => frame.target === 2).at(-1)!.data;
+    assert.ok(primary.every(value => value === 0));
+    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, 5, gobo, 0, 89, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, 5, gobo, 0, 89, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(22, 33)], [0, 1, 0, 2, 5, 0, 0, 0, 0, 0, 0]);
+    assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, firstPan);
+  }
+  await send(22000);
+  assert.equal(h.sent.filter(frame => frame.target === 2).at(-1)?.data[7], 0);
+  await send(26000);
+  assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, 0);
+  assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
   await output.close();
 });

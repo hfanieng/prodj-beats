@@ -113,3 +113,22 @@ Refrains oder Drops eine Fahrt. Die Köpfe fahren in acht Sekunden abwärts und
 in acht Sekunden zurück. Pan bleibt fest. Währenddessen leuchten nur die
 Spots mit konfigurierter Fahrt in Weiß bei 35 % vor dem Master-Dimmer. Danach
 übernimmt wieder die normale Lichtautomatik.
+
+### Seitliche Fahrt mit Gobowechsel
+
+Speichere unter **Fixtures → Seitliches Pan-Ziel** den gemessenen
+16-Bit-DMX-Wert je Spot. Prüfe bei der Montage den gesamten Schwenkweg. Bei senkrechter Parkstellung trage unter
+**Tilt bei seitlicher Fahrt** zusätzlich den geprüften Tilt-Wert ein, der den
+Kegel nach vorne richtet. Ohne diesen Eintrag gilt der Start-Tilt. Die Fahrt wird nach
+der ausdrücklichen Übernahme in **Rigs** für die jeweiligen Spots verfügbar.
+
+Am ersten erkannten Taktanfang einer Bridge fährt Pan in acht Sekunden
+seitwärts und in acht Sekunden zurück. Davor und danach stehen je vier
+Sekunden für die Tilt-Positionierung mit geschlossenem Dimmer zur Verfügung.
+Während der seitlichen Bewegung bleibt Tilt auf dem eingetragenen Wert.
+Die beteiligten Spots leuchten in Weiß bei 35 % vor dem Master-Dimmer.
+Alle vier Sekunden wechselt Kanal 6 zwischen festen Gobowerten
+(`12 → 20 → 28 → 12`). Die konkreten Projektionen sind am montierten Gerät
+zu prüfen. Während der Fahrt bleiben die übrigen Fixtures aus. Die
+Lichtvorschau zeigt die ausgegebenen Pan-, Tilt- und Gobo-Werte. Die
+Tilt-Fahrt in Refrain und Drop bleibt separat.

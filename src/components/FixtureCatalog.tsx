@@ -24,6 +24,8 @@ interface FixtureEditor {
   pan?: string;
   tilt?: string;
   lowerTilt?: string;
+  panTarget?: string;
+  panTilt?: string;
 }
 
 const profileLabels: Record<CatalogFixture['profileId'], string> = {
@@ -64,9 +66,11 @@ export default function FixtureCatalog() {
   const nextFocus = useRef<{ id: string; stayInList?: boolean } | null>(null);
   const unlinkDialog = useRef<HTMLDialogElement>(null);
   const overview = useInputOverview();
-  const frontAim = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && (editor.pan || editor.tilt || editor.lowerTilt)
+  const frontAim = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && (editor.pan || editor.tilt || editor.lowerTilt || editor.panTarget || editor.panTilt)
     ? { pan: axisValue(editor.pan), tilt: axisValue(editor.tilt),
-      ...(editor.lowerTilt?.trim() ? { lowerTilt: axisValue(editor.lowerTilt) } : {}) } : undefined;
+      ...(editor.lowerTilt?.trim() ? { lowerTilt: axisValue(editor.lowerTilt) } : {}),
+      ...(editor.panTarget?.trim() ? { panTarget: axisValue(editor.panTarget) } : {}),
+      ...(editor.panTilt?.trim() ? { panTilt: axisValue(editor.panTilt) } : {}) } : undefined;
   const validation = fixtureCatalogFieldsSchema.safeParse({ ...editor, frontAim });
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
@@ -155,7 +159,8 @@ export default function FixtureCatalog() {
     setAddressFailure('');
     setPlacementFailure(undefined);
     setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress),
-      pan: fixture.frontAim?.pan.toString(), tilt: fixture.frontAim?.tilt.toString(), lowerTilt: fixture.frontAim?.lowerTilt?.toString() }
+      pan: fixture.frontAim?.pan.toString(), tilt: fixture.frontAim?.tilt.toString(), lowerTilt: fixture.frontAim?.lowerTilt?.toString(),
+      panTarget: fixture.frontAim?.panTarget?.toString(), panTilt: fixture.frontAim?.panTilt?.toString() }
       : { name: '', profileId: '', startAddress: '' });
   }
 
@@ -345,16 +350,17 @@ export default function FixtureCatalog() {
     {errors.universe && <span id="fixture-universe-error" class="fixture-catalog-error">Wähle ein gültiges Universum.</span>}
   </>;
   const aimInputs = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && <div>
-    {(['pan', 'tilt', 'lowerTilt'] as const).map(axis => <label key={axis}>
-      {{ pan: 'Feste Ausrichtung (Pan)', tilt: 'Startposition (Tilt)', lowerTilt: 'Unteres Tilt-Ziel (optional)' }[axis]}
+    {(['pan', 'tilt', 'lowerTilt', 'panTarget', 'panTilt'] as const).map(axis => <label key={axis}>
+      {{ pan: 'Startposition (Pan)', tilt: 'Startposition (Tilt)', lowerTilt: 'Unteres Tilt-Ziel (optional)', panTarget: 'Seitliches Pan-Ziel (optional)',
+        panTilt: 'Tilt bei seitlicher Fahrt (optional)' }[axis]}
       <input id={`fixture-front-${axis}`} form="fixture-editor" inputMode="numeric" placeholder="0–65535"
         value={editor[axis] ?? ''} disabled={pending}
         aria-invalid={Boolean(errors.frontAim)} aria-describedby="fixture-front-help"
         onInput={event => setEditor({ ...editor, [axis]: event.currentTarget.value })} />
     </label>)}
     <small id="fixture-front-help" class={errors.frontAim ? 'fixture-catalog-error' : undefined}>
-      {errors.frontAim ? 'Pan und Tilt müssen ganze Zahlen von 0 bis 65535 sein. Das untere Ziel muss vom Startwert abweichen.'
-        : 'Trage nur geprüfte DMX-Werte ein. Ohne unteres Tilt-Ziel bleibt der Kopf fest ausgerichtet.'}
+      {errors.frontAim ? 'Pan und Tilt müssen ganze Zahlen von 0 bis 65535 sein. Bewegungsziele müssen vom Startwert abweichen. Tilt bei seitlicher Fahrt setzt ein Pan-Ziel voraus.'
+        : 'Trage nur geprüfte DMX-Werte ein. Prüfe für das seitliche Ziel den gesamten Schwenkweg nach vorne.'}
     </small>
   </div>;
   const addressInput = editor && <>

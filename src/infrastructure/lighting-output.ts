@@ -1,3 +1,4 @@
+import { sweepAxes, type SweepAxes } from '../domain/spot-one-sweep';
 import { isIPv4 } from 'node:net';
 import type { MonitorSink } from '../application/lighting-monitor';
 import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
@@ -9,7 +10,7 @@ type HardwareSink = { sink: MonitorSink; universe: number; lastPatch?: LightingP
 async function darken({ sink, universe, lastPatch }: HardwareSink) {
   if (lastPatch) await sink.send(universe, darkUniverse(lastPatch));
 }
-type RenderPatch = (patch: LightingPatch, hasSweepTarget?: boolean) => Uint8Array;
+type RenderPatch = (patch: LightingPatch, axes?: SweepAxes) => Uint8Array;
 type OpenUsb = () => Promise<MonitorSink>;
 type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
 
@@ -127,15 +128,15 @@ export class LightingOutput implements MonitorSink {
     const primaryPatch = patchForUniverse(patch, this.state.transport === 'art-net' ? this.state.universe : undefined, true);
     const secondary = this.state.secondaryTarget;
     const secondaryPatch = secondary ? patchForUniverse(patch, secondary.universe, false) : [];
-    const hasSweepTarget = this.hardware.length > 0 && this.state.state !== 'error'
-      && (primaryPatch.some(spot => spot.spotOneAim?.lowerTilt !== undefined)
-        || secondaryPatch.some(spot => spot.spotOneAim?.lowerTilt !== undefined));
-    const monitorData = render(primaryPatch, hasSweepTarget);
+    const aims = this.hardware.length && this.state.state !== 'error'
+      ? [...primaryPatch, ...secondaryPatch].map(spot => spot.spotOneAim) : [];
+    const axes = sweepAxes(aims);
+    const monitorData = render(primaryPatch, axes);
     const frame = decodeMonitorUniverse(monitorData, primaryPatch);
     // A monitor failure must not prevent the hardware destination (and vice versa).
     const loopbackSend = this.loopback.send(portAddress, monitorData);
     this.sending = this.hardware.length && this.state.state !== 'error'
-      ? this.sendHardware(this.hardware, monitorData, frame, [primaryPatch, secondaryPatch], renderSecondary, hasSweepTarget) : undefined;
+      ? this.sendHardware(this.hardware, monitorData, frame, [primaryPatch, secondaryPatch], renderSecondary, axes) : undefined;
     const [loopback, hardware] = await Promise.allSettled([loopbackSend, this.sending]);
     this.monitor.failed = loopback.status === 'rejected';
     if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
@@ -150,14 +151,14 @@ export class LightingOutput implements MonitorSink {
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
-  private async sendHardware(hardware: HardwareSink[], data: Uint8Array, frame: SentFixture[], patches: readonly LightingPatch[], render: RenderPatch, hasSweepTarget: boolean) {
+  private async sendHardware(hardware: HardwareSink[], data: Uint8Array, frame: SentFixture[], patches: readonly LightingPatch[], render: RenderPatch, axes: SweepAxes) {
     try {
       const results = await Promise.allSettled(hardware.map(async (destination, index) => {
         const { sink, universe } = destination;
         const assigned = patches[index] ?? [];
         destination.lastPatch = assigned;
         if (index === 0) { await sink.send(universe, data); return frame; }
-        const bytes = render(assigned, hasSweepTarget);
+        const bytes = render(assigned, axes);
         await sink.send(universe, bytes);
         return decodeMonitorUniverse(bytes, assigned);
       }));

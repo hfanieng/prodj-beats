@@ -1,7 +1,7 @@
 import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16 } from './fixture-profile';
 import type { SentFixture } from './lighting-output-status';
 import { darkSpotOneLook, encodeSpotOne11, spotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
-import { sweepLook } from './spot-one-sweep';
+import { sweepLook, type Sweep } from './spot-one-sweep';
 import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 
 const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
@@ -24,14 +24,14 @@ export type LightingScene = SpotOneScene;
 
 /** Universe 0: twelve fixtures at 1, 9, …, 89. Unpatched channels stay dark. */
 export function encodeMonitorUniverse(frame: LightingScene, masterDimmer = 1,
-  patch: LightingPatch = MONITOR_PATCH, smoothed?: ReadonlyMap<string, SpotOneLook>, sweep?: number): Uint8Array {
+  patch: LightingPatch = MONITOR_PATCH, smoothed?: ReadonlyMap<string, SpotOneLook>, sweep?: Sweep): Uint8Array {
   const data = new Uint8Array(512);
   for (const { id, startAddress, sourceId = id, spotOneAim } of patch) {
     const light = frame.spots.find(spot => spot.id === sourceId);
     if (spotOneAim) {
       if (sweep !== undefined) {
         const look = sweepLook(spotOneAim, sweep, masterDimmer, frame.status === 'synced');
-        data.set(encodeSpotOne11({ pan: spotOneAim.pan, tilt: look.tilt }, look), startAddress - 1);
+        data.set(encodeSpotOne11({ pan: look.pan, tilt: look.tilt }, look), startAddress - 1);
         continue;
       }
       const sampled = smoothed?.get(sourceId) ?? darkSpotOneLook;
@@ -53,6 +53,7 @@ export function decodeMonitorUniverse(data: Uint8Array, patch: LightingPatch = M
     const offset = startAddress - 1;
     if (spotOneAim) {
       const spotOne = { color: data[offset + 4]!, gobo: data[offset + 5]!, dimmer: data[offset + 7]!,
+        pan: data[offset]! * 256 + data[offset + 1]!,
         tilt: data[offset + 2]! * 256 + data[offset + 3]! };
       return { id, startAddress, spotOne, values: [0, 0, 0, spotOne.dimmer * 257] };
     }

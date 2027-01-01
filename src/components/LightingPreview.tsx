@@ -10,7 +10,7 @@ import { rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-dra
 
 import { darkSpotOneLook, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 
-import { SpotOneSweep, sweepLook } from '../domain/spot-one-sweep';
+import { SpotOneSweep, sweepAxes, sweepLook, type Sweep } from '../domain/spot-one-sweep';
 
 const channels = [
   { name: 'Rot', color: '#ff4545' },
@@ -78,7 +78,7 @@ function BeamFixture({ fixture, look, status }: { fixture: PreviewFixture; look?
     <span class="lighting-projection" aria-hidden="true"><span class="lighting-beam-head" /></span>
     <span class="lighting-fixture-name">{fixture.label}<LayoutLabel status={status} /></span>
     <span class="lighting-beam-level">
-      {fixture.startAddress}{look ? ` · ${colorName} · ${dimmer} %${look.gobo ? ' · Gobo' : ''}${look.tilt === undefined ? '' : ` · Tilt ${look.tilt}`}` : ' · Keine Ausgabe'}
+      {fixture.startAddress}{look ? ` · ${colorName} · ${dimmer} %${look.gobo ? ` · Gobo-DMX ${look.gobo}` : ''}${look.pan === undefined ? '' : ` · Pan ${look.pan}`}${look.tilt === undefined ? '' : ` · Tilt ${look.tilt}`}` : ' · Keine Ausgabe'}
     </span>
   </div>;
 }
@@ -200,13 +200,13 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const rendered = useMemo(() => local && lighting ? lightingFrame(lighting, now) : undefined, [local, lighting, now]);
   const dimming = useRef<SpotOneDimming>(new SpotOneDimming());
   const sweep = useRef<SpotOneSweep>(new SpotOneSweep());
-  const [localSweep, setLocalSweep] = useState<number>();
-  const sweepEnabled = patch.some(spot => spot.spotOneAim?.lowerTilt !== undefined);
+  const [localSweep, setLocalSweep] = useState<Sweep>();
+  const { pan: panEnabled, tilt: tiltEnabled } = sweepAxes(patch.map(spot => spot.spotOneAim));
   const [localBeams, setLocalBeams] = useState<ReadonlyMap<string, SpotOneLook>>();
   useEffect(() => {
     dimming.current.reset();
     sweep.current.reset();
-  }, [local, selection, sweepEnabled]);
+  }, [local, selection, panEnabled, tiltEnabled]);
   useEffect(() => {
     if (!rendered) {
       setLocalBeams(undefined);
@@ -214,8 +214,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       return;
     }
     setLocalBeams(dimming.current.sample(rendered, now));
-    setLocalSweep(sweepEnabled ? sweep.current.sample(rendered, now) : undefined);
-  }, [rendered, now, sweepEnabled]);
+    setLocalSweep(sweep.current.sample(rendered, now, { pan: panEnabled, tilt: tiltEnabled }));
+  }, [rendered, now, panEnabled, tiltEnabled]);
   const localLights = new Map(rendered?.spots.map(spot => [spot.id, spot]));
   const sentPatch = useMemo(() => new Map(patch.map(spot => [spot.id, spot])), [patch]);
 

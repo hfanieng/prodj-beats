@@ -2,14 +2,19 @@ import { z } from 'zod';
 import type { LightOutput } from './light-output';
 
 const axis = z.number().int().min(0).max(65535);
-export const spotOneAimSchema = z.object({ pan: axis, tilt: axis, lowerTilt: axis.optional() })
+export const spotOneAimSchema = z.object({ pan: axis, tilt: axis, lowerTilt: axis.optional(), panTarget: axis.optional(), panTilt: axis.optional() })
   .refine(({ tilt, lowerTilt }) => lowerTilt !== tilt, {
     path: ['lowerTilt'], message: 'Das untere Tilt-Ziel muss sich vom Startwert unterscheiden.'
+  }).refine(({ pan, panTarget }) => panTarget !== pan, {
+    path: ['panTarget'], message: 'Das Pan-Ziel muss sich vom Startwert unterscheiden.'
+  }).refine(({ panTarget, panTilt }) => panTilt === undefined || panTarget !== undefined, {
+    path: ['panTilt'], message: 'Ein Tilt-Wert für die seitliche Fahrt erfordert ein Pan-Ziel.'
   }).readonly();
 export type SpotOneAim = z.infer<typeof spotOneAimSchema>;
 
 export function sameSpotOneAim(first?: SpotOneAim, second?: SpotOneAim) {
-  return first?.pan === second?.pan && first?.tilt === second?.tilt && first?.lowerTilt === second?.lowerTilt;
+  return first?.pan === second?.pan && first?.tilt === second?.tilt && first?.lowerTilt === second?.lowerTilt && first?.panTarget === second?.panTarget
+    && first?.panTilt === second?.panTilt;
 }
 
 // Use only the static filter positions within the verified 11-channel ranges.
@@ -28,6 +33,7 @@ export const spotOneLookSchema = z.object({
   color: z.number().int().min(0).max(255),
   gobo: z.number().int().min(0).max(255),
   dimmer: z.number().int().min(0).max(255),
+  pan: axis.optional(),
   tilt: axis.optional()
 });
 export type SpotOneLook = z.infer<typeof spotOneLookSchema>;
@@ -102,7 +108,7 @@ export function previewSpotOneLook(look: SpotOneLook) {
 }
 
 export function encodeSpotOne11(aim: SpotOneAim, look: SpotOneLook): Uint8Array {
-  // Pan and tilt stay at the verified aim. Strobe, speed, program and reset remain at zero.
+  // Strobe, speed, program and reset remain at zero.
   return Uint8Array.of(aim.pan >> 8, aim.pan & 255, aim.tilt >> 8, aim.tilt & 255,
     look.color, look.gobo, 0, look.dimmer, 0, 0, 0);
 }
