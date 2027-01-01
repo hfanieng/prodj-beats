@@ -677,3 +677,22 @@ test('missing BPM uses consistent real intervals only for the light envelope', (
   assert.equal(pulse(6520, 14, 150).animation.duration, 400);
   assert.equal(pulse(7300, 15).animation.duration, 500);
 });
+
+test('additional RGBW banks alternate pairs and reverse the chase independently of B1', () => {
+  const { session, beat } = setup();
+  const patch = Array.from({ length: 8 }, (_, automaticSlot) => ({
+    id: String(automaticSlot), sourceId: 'B1' as const, automaticSlot, startAddress: 1 + automaticSlot * 8
+  }));
+  for (const [step, expected] of [[1, 2, 7], [0, 3, 6], [1, 2, 5], [0, 3, 4]].entries()) {
+    beat(step + 1);
+    const state = session.snapshot().lighting;
+    const frame = lightingFrame(state, state.animation.at + state.animation.duration * 0.9);
+    assert.equal(frame.spots.find(spot => spot.id === 'B1')!.intensity, 0);
+    const data = encodeMonitorUniverse(frame, 1, patch);
+    assert.deepEqual(decodeMonitorUniverse(data, patch).filter(row => row.values.some(Boolean))
+      .map(row => Number(row.id)), expected);
+    assert.ok(!encodeMonitorUniverse(frame, 1, patch, undefined, { axis: 'tilt', progress: 0.5 }).some(Boolean));
+    const stale = lightingFrame(state, state.animation.at + state.animation.duration * 3);
+    assert.ok(!encodeMonitorUniverse(stale, 1, patch).some(Boolean));
+  }
+});

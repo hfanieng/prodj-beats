@@ -1,4 +1,5 @@
 import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16 } from './fixture-profile';
+import type { LightOutput } from './light-output';
 import type { SentFixture } from './lighting-output-status';
 import { darkSpotOneLook, encodeSpotOne11, spotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
 import { sweepLook, type Sweep } from './spot-one-sweep';
@@ -7,6 +8,7 @@ import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
 export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'> & {
   sourceId?: typeof RIG_POSITIONS[number];
+  automaticSlot?: number;
   positionName?: string;
   universe?: number;
   spotOneAim?: SpotOneAim;
@@ -20,14 +22,15 @@ export function patchForUniverse(patch: LightingPatch, universe: number | undefi
   return patch.filter(fixture => fixture.universe === undefined ? includeUnassigned : fixture.universe === universe);
 }
 
-export type LightingScene = SpotOneScene;
+export type LightingScene = SpotOneScene & { banks?: readonly LightOutput[] };
 
 /** Universe 0: twelve fixtures at 1, 9, …, 89. Unpatched channels stay dark. */
 export function encodeMonitorUniverse(frame: LightingScene, masterDimmer = 1,
   patch: LightingPatch = MONITOR_PATCH, smoothed?: ReadonlyMap<string, SpotOneLook>, sweep?: Sweep): Uint8Array {
   const data = new Uint8Array(512);
-  for (const { id, startAddress, sourceId = id, spotOneAim } of patch) {
-    const light = frame.spots.find(spot => spot.id === sourceId);
+  for (const { id, startAddress, sourceId = id, automaticSlot, spotOneAim } of patch) {
+    const light = automaticSlot !== undefined && frame.banks && !spotOneAim
+      ? frame.banks[automaticSlot] : frame.spots.find(spot => spot.id === sourceId);
     if (spotOneAim) {
       if (sweep !== undefined) {
         const look = sweepLook(spotOneAim, sweep, masterDimmer, frame.status === 'synced');

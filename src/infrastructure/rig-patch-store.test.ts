@@ -211,8 +211,8 @@ test('fixtures sharing a custom truss position keep separate DMX addresses after
   assert.deepEqual(saved, custom);
   assert.ok(active.fixtures.every(fixture => fixture.positionId !== position.id));
   assert.equal((await request(reloaded, control, { action: 'apply', patch: saved })).status, 204);
-  assert.deepEqual(control.patch, [first, second].map(fixture => ({
-    id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
+  assert.deepEqual(control.patch, [first, second].map((fixture, automaticSlot) => ({
+    automaticSlot, id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
   })));
   const frame = control.frame(() => ({ spots: [{ id: 'B1', intensity: 1, color: [0, 1, 0, 0] }] }));
   assert.deepEqual([...frame.subarray(160, 176)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
@@ -242,6 +242,7 @@ test('trusses can each have a Mitte position with their own fixture and light si
   assert.deepEqual(state.saved, patch);
   assert.deepEqual(state.active, before.active);
   assert.equal((await request(reloaded, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 204);
+  assert.deepEqual(control.patch.map(row => row.automaticSlot), [0, 4]);
   assert.deepEqual(control.patch.map(({ id, sourceId, positionName }) => [id, sourceId, positionName]), [
     [patch.fixtures[0].fixtureId, 'B1', 'Mitte'],
     [patch.fixtures[1].fixtureId, 'B2', 'Mitte'],

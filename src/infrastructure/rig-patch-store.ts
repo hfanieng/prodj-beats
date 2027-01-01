@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname } from 'node:path';
-import { defaultRigPatchFields, rigFixtureAddressing, rigPatchCommandSchema, rigPatchForDmx, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
+import { automaticBanks, defaultRigPatchFields, rigFixtureAddressing, rigPatchCommandSchema, rigPatchForDmx, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
 import { fixtureCatalogCommandSchema, fixtureCatalogSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { PURELIGHT_MUVY_SPOTONE_11, sameSpotOneAim } from '../domain/purelight-muvy-spotone';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
@@ -75,9 +75,11 @@ export class RigPatchStore {
       return fixture ? [{ id, startAddress: Number(fixture.startAddress),
         ...outputAddressing(fixture) }] : [];
     });
+    const slots = automaticBanks({ trusses, fixtures });
     const custom = fixtures.flatMap(row => {
       const position = trusses.find(truss => truss.id === row.trussId)?.positions?.find(item => item.id === row.positionId);
       return position && row.fixtureId ? [{ id: row.fixtureId, sourceId: position.sourceId,
+        ...(slots.has(row.fixtureId) ? { automaticSlot: slots.get(row.fixtureId) } : {}),
         positionName: position.id, startAddress: Number(row.startAddress),
         ...outputAddressing(row) }] : [];
     });

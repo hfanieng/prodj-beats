@@ -18,6 +18,7 @@ const statusSchema = z.object({
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
   lastFrame: sentFrame,
   patch: z.array(patchEntry.extend({
+    automaticSlot: z.number().int().min(0).max(7).optional(),
     sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional(),
     universe: artNetUniverseSchema.optional(), spotOneAim: spotOneAimSchema.optional()
   })).max(maxRigFixtures).optional(),

@@ -83,6 +83,22 @@ export const rigPatchCommandSchema = z.object({ action: z.enum(['save', 'apply']
 export const rigPatchStateSchema = z.object({ saved: storedPatch, active: storedPatch, catalog: fixtureCatalogSchema.optional() });
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
 
+// Assign the two additional RGBW banks before splitting the patch by universe.
+// Use rig order, independent of editable labels, addresses and moving-head towers.
+export function automaticBanks(patch: RigPatchState['saved']) {
+  const slots = new Map<string, number>();
+  let bank = 0;
+  for (const truss of patch.trusses) {
+    if (DEFAULT_RIG.trusses.some(item => item.id === truss.id)) continue;
+    const rows = patch.fixtures.filter(row => row.trussId === truss.id && row.fixtureId &&
+      (!row.profileId || row.profileId === APE_LABS_RGBW_16.id) && !isStandardRigPosition(row.positionId));
+    if (!rows.length) continue;
+    rows.forEach((row, index) => slots.set(row.fixtureId!, bank * 4 + index % 4));
+    if (++bank === 2) break;
+  }
+  return slots;
+}
+
 export function rigPatchForDmx(patch: RigPatchState['saved']): RigPatchState['active'] {
   return { ...patch, fixtures: patch.fixtures.filter(row => !fixtureDmxBlockReason(row)) };
 }

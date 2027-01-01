@@ -296,6 +296,13 @@ und Build-up übernimmt dann die Backtruss mit 20 % Restlicht vorne,
 im Chorus und Drop spielen beide. B1–B4 nutzen ein eigenes Lauflicht mit Grund- und Akzentfarbe
 und leuchten im Break gedimmt in Warmweiß. In **DMX Control** sind RGBW
 und Helligkeit je Backtruss-Spot separat einstellbar.
+Die Automatik verwendet die ersten beiden zusätzlichen Traversen mit RGBW-Fixtures
+in Rig-Reihenfolge als Midtruss und Backtruss 2. Die Midtruss wechselt zwischen
+innerem und äußerem Paar, Backtruss 2 läuft rückwärts. Je vier Fixtures in
+Rig-Reihenfolge wiederholen das Muster. Im Wash bleiben beide Gruppen ruhig.
+Die manuelle Signalzuordnung bleibt erhalten. Moving Heads zählen bei der
+Zuordnung nicht mit. Während ihrer Fahrten bleiben alle RGBW-Spots dunkel.
+
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
 Interpret, steht dort der Titel allein. Fehlt der Titel, erscheint ein Gedankenstrich.
@@ -1182,8 +1189,12 @@ build-ups then use the back with 20% front light, and choruses and drops
 use both trusses. B1–B4 run their own chase in the
 base and accent colours and use dimmed warm white during breaks.
 In **DMX Control**, each Backtruss spot has its own RGBW and dimmer controls.
-The Lighting view fills the main content area. Both trusses share the extra
-height between their light previews and fit on one screen at 1920 × 1080.
+Automatic mode uses the first two additional RGBW trusses in rig order as
+Midtruss and Backtruss 2. The former alternates inner and outer pairs while
+the latter runs a reverse chase. Patterns repeat every four fixtures in rig
+order. Both hold steady during a wash. Manual routing stays unchanged.
+Moving heads are excluded from this assignment. All RGBW fixtures stay
+dark during moving-head sweeps.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
 

@@ -54,8 +54,11 @@ export interface LightingSnapshot {
   phrase: string | null;
   beatWithinBar: number | null;
   spots: ParSpot[];
+  banks?: LightOutput[];
+  bankLevels?: number[];
   animation: {
     from: number[];
+    bankFrom?: number[];
     colorFade?: { from: RGBW[]; at: number; duration: number };
     trussFade?: TrussFade;
     at: number;
@@ -181,6 +184,7 @@ export class LightingPreview {
   private beatKey: string | null = null;
   private beat: number | null = null;
   private from: number[] = [];
+  private bankFrom: number[] = [];
   private duration = 500;
   private previousInterval: number | null = null;
   private frozenAt: number | null = null;
@@ -222,6 +226,7 @@ export class LightingPreview {
       this.beatKey = null;
       this.beat = null;
       this.from = [];
+      this.bankFrom = [];
       this.channels = undefined;
       this.crossfade = undefined;
       this.step = 0;
@@ -353,6 +358,7 @@ export class LightingPreview {
         if (profileChanged || (this.effectStep < 0 && this.activePhrase !== null)) this.profileOrigin = this.step;
         const effectStep = Math.max(0, Math.floor((this.step - this.profileOrigin) / this.profile.stepBeats));
         if (effectStep !== this.effectStep || profileChanged) {
+          this.bankFrom = this.effectStep < 0 ? [] : this.state.bankLevels ?? [];
           this.from = this.effectStep < 0 ? [] : this.state.spots.map(spot => spot.intensity);
           this.effectStep = effectStep;
           this.transitionAt = event.ms;
@@ -408,7 +414,15 @@ export class LightingPreview {
       tempo: music?.masterTempo ?? null,
       phrase,
       beatWithinBar: this.beat,
-      animation: { from: this.from, colorFade: this.colorFade, trussFade: this.trussFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
+      // Midtruss alternates paired accents, the second rear bank runs in reverse.
+      bankLevels: Array.from({ length: 8 }, (_, slot) => {
+        if (!synced) return 0;
+        const mid = slot < 4;
+        if (this.pattern === 'wash') return mid ? 0.22 : 0.35;
+        const accent = mid ? (slot === 1 || slot === 2) === (step % 2 === 0) : slot - 4 === 3 - step % 4;
+        return accent ? (mid ? 0.65 : 0.75) : 0;
+      }),
+      animation: { bankFrom: this.bankFrom, from: this.from, colorFade: this.colorFade, trussFade: this.trussFade, at: this.beatAt, duration: this.duration, frozenAt: this.frozenAt, transitionAt: this.transitionAt, transitionDuration: this.transitionDuration },
       spots: [...front, ...BACKTRUSS_SPOT_IDS.map((id, index): ParSpot => ({
         id, side: 'back', color: this.colors[front.length + index]!,
         intensity: synced ? backtrussIntensity(this.pattern, this.activePhrase, index, step) : 0
@@ -453,7 +467,7 @@ export function lightingPosition(state: LightingSnapshot, timeMs: number): numbe
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
-  if (state.status === 'waiting') return { ...state, spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
+  if (state.status === 'waiting') return { ...state, banks: [], spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
   const { from, colorFade, at, duration, frozenAt, transitionAt, transitionDuration } = state.animation;
   const now = frozenAt ?? timeMs;
   const [frontGain, backGain] = trussGains(state.animation.trussFade, now);
@@ -478,7 +492,8 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
   // Keep the quiet wash and the opening build clear of full-rig flashes.
   const cueStrength = state.sectionCue && state.pattern !== 'wash' && state.pattern !== 'buildup' ? Math.max(0, 1 - phase * 2) : 0;
   const white = state.whitePair != null ? fade(phase, 0.16) * (1 - fade(phase - 0.8, 0.2)) : 0;
-  return { ...state, spots: state.spots.map((target, index) => {
+  const banks: LightOutput[] = [];
+  const spots = state.spots.map((target, index) => {
     let intensity = ((from[index] ?? 0) * (1 - smooth) + target.intensity * smooth) * pulse * accent;
     const back = target.side === 'back';
     const pair = back ? index - 8 : Math.min(index, 7 - index);
@@ -520,6 +535,16 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
       color = fadeSpotColor(color, WARM_WHITE, white);
       intensity = Math.max(intensity, 0.8 * white * accent);
     }
-    return { ...target, color, intensity: Math.max(intensity, cueStrength) * dynamicsLevel * state.phraseLevel * gain * spectral * blend.level };
-  }) };
+    const level = dynamicsLevel * state.phraseLevel * spectral * blend.level;
+    if (back && state.bankLevels) {
+      // Share palette and musical timing, but keep separate envelopes even during front/back solos.
+      for (const slot of [pair, pair + 4]) {
+        const previous = state.animation.bankFrom?.[slot] ?? 0;
+        const value = previous + (state.bankLevels[slot]! - previous) * smooth;
+        banks[slot] = { color, intensity: Math.max(value * pulse * accent, cueStrength) * level };
+      }
+    }
+    return { ...target, color, intensity: Math.max(intensity, cueStrength) * level * gain };
+  });
+  return { ...state, spots, banks };
 }

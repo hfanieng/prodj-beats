@@ -6,7 +6,7 @@ import { lightingFrame, lightingPosition, type LightingSnapshot } from '../domai
 import { MONITOR_PATCH } from '../domain/lighting-patch';
 import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain/fixture-profile';
 import type { ViewSource } from '../domain/live-input';
-import { rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
+import { automaticBanks, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
 
 import { darkSpotOneLook, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 
@@ -226,6 +226,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     setLocalBeams(dimming.current.sample(rendered, now));
     setLocalSweep(sweep.current.sample(rendered, now, { pan: panEnabled, tilt: tiltEnabled }));
   }, [rendered, now, panEnabled, tiltEnabled]);
+  const savedSlots = useMemo(() => rig && automaticBanks(rig.saved), [rig]);
   const localLights = new Map(rendered?.spots.map(spot => [spot.id, spot]));
   const sentPatch = useMemo(() => new Map(patch.map(spot => [spot.id, spot])), [patch]);
 
@@ -238,8 +239,12 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   }
 
   function valuesFor(fixture: PreviewFixture) {
-    const light = localLights.get(fixture.sourceId);
-    if (local) return light && localSweep === undefined ? apeLabsPreviewValues(light) : darkSpot;
+    if (local) {
+      const slot = fixture.status === 'active' ? sentPatch.get(fixture.outputId)?.automaticSlot
+        : savedSlots?.get(fixture.outputId) ?? sentPatch.get(fixture.outputId)?.automaticSlot;
+      const light = slot === undefined ? localLights.get(fixture.sourceId) : rendered?.banks?.[slot];
+      return light && localSweep === undefined ? apeLabsPreviewValues(light) : darkSpot;
+    }
     return output.source === 'sent' && matchesSentPatch(fixture) ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
   }
 
