@@ -138,3 +138,39 @@ test('returns invalid-record for LRCLIB ids without required cache metadata', as
     reason: 'Missing required metadata (title, artist, durationMs)'
   });
 });
+
+test('verified ID imports accept abbreviated credits and an artist prefix on the release', async () => {
+  const expected = { title: 'Probe', artist: 'Solo & Haus-Orchester', album: 'Sammlung (Special Edition)', duration: 180000 };
+  const variations = [
+    { artist: 'Solo', album: 'Sammlung CD 1', status: 'matched' },
+    { artist: 'Solo feat. Hausorchester', album: 'Sammlung (Special Edition)', status: 'matched' },
+    { artist: 'Solo, Haus-Orchester', album: 'Solo - Sammlung (Special Edition)', status: 'matched' },
+    { artist: 'Solo & Anderes Orchester', album: 'Sammlung CD 1', status: 'mismatch' },
+    { artist: 'Solo', album: 'Anderes Album', status: 'mismatch' },
+    { artist: 'Solo', album: 'Sammlung CD 1', durationMs: 183000, status: 'mismatch' },
+    { artist: 'Solo', album: 'Sammlung CD 1', title: 'Probe (Feat. Haus-Orchester)', status: 'matched' },
+    { artist: 'Solo', album: 'Sammlung CD 1', title: 'Probe (2013 Remaster)', status: 'matched' },
+    { artist: 'Solo', album: 'Sammlung CD 1', title: 'Probe (Live)', status: 'mismatch' }
+  ] as const;
+  for (const variation of variations) {
+    let writes = 0;
+    const result = await importSyncedLyricsById(43, {
+      cachePath: '/tmp/lyrics.sqlite',
+      expectedTrack: expected,
+      getLyricsById: async () => ({
+        status: 'matched',
+        id: 43,
+        file: { status: 'ready', metadata: { title: 'title' in variation ? variation.title : 'Probe', artist: variation.artist, album: variation.album,
+          durationMs: 'durationMs' in variation ? variation.durationMs : 181000 },
+        lines: [{ timeMs: 1000, text: 'Testzeile' }] }
+      }),
+      cache: (_path, track, _format, lines) => {
+        writes++;
+        assert.deepEqual(track, { title: expected.title, artist: expected.artist, album: expected.album, durationMs: expected.duration });
+        return { changed: true, timestamps: lines.length };
+      }
+    });
+    assert.equal(result.status, variation.status);
+    assert.equal(writes, Number(variation.status === 'matched'));
+  }
+});

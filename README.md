@@ -674,7 +674,9 @@ die `syncedLyrics` einer bestimmten LRCLIB-ID über
 `https://lrclib.net/api/get/{id}` in `.local/lyrics.sqlite` übernehmen.
 Beim Abruf über eine verknüpfte LRCLIB-ID in der Library dienen die
 Trackdaten des Anbieters zur Prüfung. Zusätze wie „CD 1“ oder „(Special
-Edition)“ können bei sonst passender Veröffentlichung abweichen. Nach
+Edition)“ können bei sonst passender Veröffentlichung abweichen. Beim
+Import per verknüpfter ID dürfen Angaben zu Mitwirkenden oder Remaster-Zusätze
+fehlen, wenn Hauptinterpret, Titel, Veröffentlichung und Dauer passen. Nach
 erfolgreicher Prüfung werden die Zeitmarken unter den Library-Trackdaten
 gespeichert.
 Ohne ID-Argument nutzt derselbe Befehl weiterhin die bestehende
@@ -1494,7 +1496,10 @@ import `syncedLyrics` for one LRCLIB ID via
 `https://lrclib.net/api/get/{id}` into `.local/lyrics.sqlite`.
 When importing via a linked LRCLIB ID in the Library, the app validates the
 provider's track metadata. Suffixes such as “CD 1” or “(Special Edition)” may
-differ when the release otherwise matches. After validation, the app stores
+differ when the release otherwise matches. A linked ID import can accept
+omitted collaborators and remaster annotations if the main artist, title,
+release and duration match.
+After validation, the app stores
 the timestamps under the Library track's metadata.
 Without an ID argument, the same command keeps the existing
 library-based search flow via `https://lrclib.net/api/search?q=...`.

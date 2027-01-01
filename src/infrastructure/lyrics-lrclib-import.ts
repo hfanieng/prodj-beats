@@ -113,7 +113,7 @@ export async function importSyncedLyricsById(id: number, options: ImportByIdOpti
     return { status: 'not-found', id };
   }
   if (!result.file.lines.some(line => line.text.trim())) return { status: 'not-found', id };
-  if (result.id !== id || (options.expectedTrack && matchLinkedLrc(options.expectedTrack, [result.file]).status !== 'matched')) {
+  if (result.id !== id || (options.expectedTrack && matchLinkedLrc(options.expectedTrack, [result.file], true).status !== 'matched')) {
     return { status: 'mismatch', id };
   }
 
