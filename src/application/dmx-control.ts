@@ -1,3 +1,4 @@
+import { SpotOneSweep } from '../domain/spot-one-sweep';
 import { SpotOneDimming } from '../domain/purelight-muvy-spotone';
 import { dmxTargetIndices, type DmxCommand, type DmxControlState } from '../domain/dmx-control';
 import { darkUniverse, encodeMonitorUniverse, MONITOR_PATCH, type LightingPatch, type LightingScene } from '../domain/lighting-patch';
@@ -8,6 +9,7 @@ export class DmxControl {
     mode: 'automatic', blackout: false, master: 100,
     spots: MONITOR_PATCH.map(() => ({ red: 0, green: 0, blue: 0, white: 0, intensity: 100 }))
   };
+  private readonly spotOneSweep = new SpotOneSweep();
   private readonly spotOneDimming = new SpotOneDimming();
   private manualFrame: Uint8Array | undefined;
 
@@ -17,6 +19,7 @@ export class DmxControl {
 
   setPatch(patch: LightingPatch) {
     this.currentPatch = patch;
+    this.spotOneSweep.reset();
     this.spotOneDimming.reset();
     this.manualFrame = undefined;
   }
@@ -28,11 +31,17 @@ export class DmxControl {
   apply(command: DmxCommand): boolean {
     switch (command.type) {
       case 'mode':
-        if (this.state.mode !== command.value) this.spotOneDimming.reset();
+        if (this.state.mode !== command.value) {
+          this.spotOneDimming.reset();
+          this.spotOneSweep.reset();
+        }
         this.state.mode = command.value;
         break;
       case 'blackout':
-        if (command.value) this.spotOneDimming.reset();
+        if (command.value) {
+          this.spotOneDimming.reset();
+          this.spotOneSweep.reset();
+        }
         this.state.blackout = command.value;
         break;
       case 'master': this.state.master = command.value; break;
@@ -47,13 +56,16 @@ export class DmxControl {
     return true;
   }
 
-  frame(automatic: () => LightingScene, patch = this.patch, at = performance.now()): Uint8Array {
+  frame(automatic: () => LightingScene, patch = this.patch, at = performance.now(),
+    hasSweepTarget = this.patch.some(fixture => fixture.spotOneAim?.lowerTilt !== undefined)): Uint8Array {
     if (this.state.blackout) return darkUniverse(patch);
     const master = this.state.master / 100;
     if (this.state.mode === 'automatic') {
       const scene = automatic();
       const smoothed = patch.some(fixture => fixture.spotOneAim) ? this.spotOneDimming.sample(scene, at) : undefined;
-      return encodeMonitorUniverse(scene, master, patch, smoothed);
+      if (!hasSweepTarget) this.spotOneSweep.reset();
+      const sweep = hasSweepTarget ? this.spotOneSweep.sample(scene, at) : undefined;
+      return encodeMonitorUniverse(scene, master, patch, smoothed, sweep);
     }
     if (patch === this.patch && this.manualFrame) return this.manualFrame;
     const data = encodeMonitorUniverse({

@@ -39,7 +39,7 @@ function migrateState(state: RigPatchState): StoredState {
 
 function spotOneRouting(patch: Patch) {
   return JSON.stringify(patch.fixtures.filter(row => row.profileId === PURELIGHT_MUVY_SPOTONE_11.id && row.frontAim)
-    .map(row => [row.fixtureId, row.universe, row.startAddress, row.frontAim?.pan, row.frontAim?.tilt])
+    .map(row => [row.fixtureId, row.universe, row.startAddress, row.frontAim?.pan, row.frontAim?.tilt, row.frontAim?.lowerTilt])
     .sort(([first], [second]) => String(first).localeCompare(String(second))));
 }
 

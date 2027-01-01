@@ -345,7 +345,7 @@ test('SpotOne outputs fixed front positions only on its Art-Net universe, includ
   assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.values), [[0, 0, 0, 65535], [0, 0, 0, 65535]]);
 
   assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.spotOne),
-    [{ color: 35, gobo: 0, dimmer: 255 }, { color: 35, gobo: 0, dimmer: 255 }]);
+    [{ color: 35, gobo: 0, dimmer: 255, tilt: 0x3a4b }, { color: 35, gobo: 0, dimmer: 255, tilt: 0x2468 }]);
   control.apply({ type: 'master', value: 50 });
   await send(530, 'chorus', [1, 0, 0, 0]);
   assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128, 15, 24));
@@ -360,5 +360,59 @@ test('SpotOne outputs fixed front positions only on its Art-Net universe, includ
   assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(0, 5));
   await output.select(null);
   assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0, 5));
+  await output.close();
+});
+
+test('automatic SpotOne sweep traverses only the calibrated range and mutes other fixtures on both universes', async () => {
+  const h = harness();
+  const active: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, lowerTilt: 0 } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, lowerTilt: 26000 } },
+    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => active);
+  const localAddress = '192.0.2.10';
+  assert.equal(await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]), true);
+  const control = new DmxControl(active);
+  const send = (at: number, phrase: string, beatWithinBar: number) => output.sendPatch(0, (patch, hasSweepTarget) =>
+    control.frame(() => ({ phrase, beatWithinBar, status: 'synced',
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, hasSweepTarget));
+  const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!.data;
+  const moving = () => output.status().lastFrame?.slice(1).map(row => row.spotOne?.tilt);
+  await send(0, 'verse-1', 1);
+  assert.equal(delivered(1)[0], 255);
+  await send(1000, 'chorus', 2);
+  assert.equal(delivered(1)[0], 255);
+  await send(2000, 'chorus', 1);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  assert.ok(delivered(1).every(byte => byte === 0));
+  assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [89, 89, 0]);
+  assert.deepEqual([delivered(2)[0], delivered(2)[1], delivered(2)[11], delivered(2)[12]], [0, 0, 0, 111]);
+
+  await send(6000, 'chorus', 1);
+  assert.deepEqual(moving(), [16384, 18000, 2]);
+  await send(10000, 'chorus', 1);
+  assert.deepEqual(moving(), [0, 26000, 2]);
+  await send(14000, 'verse-2', 1);
+  assert.deepEqual(moving(), [16384, 18000, 2]);
+  assert.ok(delivered(1).every(byte => byte === 0));
+  await send(18000, 'verse-2', 1);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  assert.equal(delivered(1)[0], 255);
+
+  await send(18050, 'drop', 1);
+  await send(22050, 'drop', 1);
+  control.apply({ type: 'blackout', value: true });
+  await send(22100, 'drop', 1);
+  assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [0, 0, 0]);
+
+  assert.equal(await output.select({ device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress }), true);
+  control.apply({ type: 'blackout', value: false });
+  await send(23000, 'chorus', 1);
+  assert.equal(delivered(3)[0], 255);
   await output.close();
 });

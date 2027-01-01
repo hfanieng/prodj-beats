@@ -49,6 +49,32 @@ stehen in TypeScript. Beide Profile lassen sich in Rigs per Ziehgriff auf
 eine Lichtposition platzieren und im Entwurf speichern. Die Adressprüfung
 berücksichtigt die elf beziehungsweise zwölf Kanäle.
 
+## Startposition senkrecht nach oben
+
+Für einen Start mit senkrechtem Lichtkegel gilt **Tilt +90° gegenüber der
+Waagerechten**. Das ist der Zielwinkel im Raum. Der dazugehörige
+16-Bit-DMX-Wert wird am montierten Gerät ermittelt, da Einbaulage, die
+Achsrichtung und die tatsächliche Kanalbelegung die Zuordnung bestimmen.
+
+Für die beiden aufrecht montierten Testgeräte wurde die mittige Ausrichtung
+mit senkrechtem Lichtkegel vor Ort in StageLight bestätigt. Eine Messung am
+Art-Net-Messeingang ergab bei sechs Frames dieselben Werte pro Spot.
+
+| Fixture | Pan grob / fein | Tilt grob / fein | Pan (16 Bit) | Tilt (16 Bit) |
+| --- | --- | --- | ---: | ---: |
+| MH1 | `0 / 0` | `128 / 0` | 0 | 32768 |
+| MH2 | `0 / 0` | `128 / 0` | 0 | 32768 |
+
+Diese Kalibrierwerte gelten für die geprüfte Montage. Nach der ausdrücklichen
+Übernahme in den aktiven DMX-Patch wurde der Start mit geschlossenem Dimmer
+am Art-Net-Messeingang für beide Spots bestätigt.
+
+Richte den Spot mit geschlossenem Dimmer senkrecht nach oben aus und lies die
+Pan- und Tilt-Kanalwerte ab. Trage beide Achsen unter **Feste Ausrichtung**
+in **Fixtures** ein und übernimm den Entwurf ausdrücklich in **Rigs**.
+Beim Einschalten der Art-Net-Ausgabe verwendet ProDJ Beats die zuletzt
+übernommene Ausrichtung. Sie gilt auch für die anschließende Lichtautomatik.
+
 ## Live-Ausgabe im 11-Kanal-Modus
 
 1. Richte jeden montierten Spot bei geschlossenem Dimmer auf seinen Zielbereich
@@ -66,11 +92,24 @@ Die Lichtautomatik übersetzt die aktuelle Lichtfarbe in eine feste Position
 des Farbrads und glättet die automatische Intensität am Dimmer. Eine volle
 Rampe dauert rund 0,5 Sekunden beim Aufblenden und 0,9 Sekunden beim
 Abblenden. Kurze Lichtimpulse schlagen dadurch weniger stark durch. Im Refrain und Drop
-kommt ein festes Gobo hinzu. Pan und Tilt bleiben fest. Die Lighting-Vorschau
+kommt ein festes Gobo hinzu. Die Lighting-Vorschau
 zeigt den Lichtkegel mit der gesendeten Farbe, Dimmerstufe und dem Gobo-Status.
 Die Darstellung des Gobos ist schematisch.
-Blackout und Abschalten der Ausgabe behalten Pan und Tilt bei und setzen den
-Dimmer auf null. Änderungen an der übernommenen Adresse, am Universum oder
+Blackout und Abschalten der Ausgabe setzen die Dimmer sofort auf null.
+Die Bewegungsautomatik wird zurückgesetzt und die Startposition ausgegeben. Änderungen an der übernommenen Adresse, am Universum oder
 an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.
 Das 12-Kanal-Profil bleibt im Rig-Entwurf verfügbar. Die Kanalbelegung und
 Ausrichtung müssen an den montierten Geräten geprüft werden.
+
+### Vertikale Fahrt
+
+Trage in **Fixtures** bei **Unteres Tilt-Ziel** den gemessenen 16-Bit-Wert der
+unteren Stellung ein. Für die kalibrierten Testgeräte beginnt die Fahrt bei
+`32768` und reicht bis `0`. Der gesamte Schwenkweg muss im vorgesehenen
+Bereich liegen. Ohne unteres Ziel bleibt der Spot fest ausgerichtet.
+
+Nach der Übernahme in Rigs beginnt auf dem ersten erkannten Taktanfang eines
+Refrains oder Drops eine Fahrt. Die Köpfe fahren in acht Sekunden abwärts und
+in acht Sekunden zurück. Pan bleibt fest. Währenddessen leuchten nur die
+Spots mit konfigurierter Fahrt in Weiß bei 35 % vor dem Master-Dimmer. Danach
+übernimmt wieder die normale Lichtautomatik.

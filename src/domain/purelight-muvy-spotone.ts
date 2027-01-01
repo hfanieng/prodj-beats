@@ -2,11 +2,14 @@ import { z } from 'zod';
 import type { LightOutput } from './light-output';
 
 const axis = z.number().int().min(0).max(65535);
-export const spotOneAimSchema = z.object({ pan: axis, tilt: axis }).readonly();
+export const spotOneAimSchema = z.object({ pan: axis, tilt: axis, lowerTilt: axis.optional() })
+  .refine(({ tilt, lowerTilt }) => lowerTilt !== tilt, {
+    path: ['lowerTilt'], message: 'Das untere Tilt-Ziel muss sich vom Startwert unterscheiden.'
+  }).readonly();
 export type SpotOneAim = z.infer<typeof spotOneAimSchema>;
 
 export function sameSpotOneAim(first?: SpotOneAim, second?: SpotOneAim) {
-  return first?.pan === second?.pan && first?.tilt === second?.tilt;
+  return first?.pan === second?.pan && first?.tilt === second?.tilt && first?.lowerTilt === second?.lowerTilt;
 }
 
 // Use only the static filter positions within the verified 11-channel ranges.
@@ -24,7 +27,8 @@ const staticColors = [
 export const spotOneLookSchema = z.object({
   color: z.number().int().min(0).max(255),
   gobo: z.number().int().min(0).max(255),
-  dimmer: z.number().int().min(0).max(255)
+  dimmer: z.number().int().min(0).max(255),
+  tilt: axis.optional()
 });
 export type SpotOneLook = z.infer<typeof spotOneLookSchema>;
 export const darkSpotOneLook: SpotOneLook = { color: 5, gobo: 0, dimmer: 0 };
@@ -50,6 +54,7 @@ export type SpotOneScene = {
   spots: readonly (LightOutput & { id: string })[];
   phrase?: string | null;
   status?: 'waiting' | 'synced' | 'paused';
+  beatWithinBar?: number | null;
 };
 
 /** Rate-limit the automatic dimmer per light signal before applying the master fader. */

@@ -10,6 +10,8 @@ import { rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-dra
 
 import { darkSpotOneLook, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 
+import { SpotOneSweep, sweepLook } from '../domain/spot-one-sweep';
+
 const channels = [
   { name: 'Rot', color: '#ff4545' },
   { name: 'Grün', color: '#38df85' },
@@ -76,7 +78,7 @@ function BeamFixture({ fixture, look, status }: { fixture: PreviewFixture; look?
     <span class="lighting-projection" aria-hidden="true"><span class="lighting-beam-head" /></span>
     <span class="lighting-fixture-name">{fixture.label}<LayoutLabel status={status} /></span>
     <span class="lighting-beam-level">
-      {fixture.startAddress}{look ? ` · ${colorName} · ${dimmer} %${look.gobo ? ' · Gobo' : ''}` : ' · Keine Ausgabe'}
+      {fixture.startAddress}{look ? ` · ${colorName} · ${dimmer} %${look.gobo ? ' · Gobo' : ''}${look.tilt === undefined ? '' : ` · Tilt ${look.tilt}`}` : ' · Keine Ausgabe'}
     </span>
   </div>;
 }
@@ -197,15 +199,23 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const label = selection === 'replay' ? 'Replay' : local ? 'Lokale Vorschau' : output.label;
   const rendered = useMemo(() => local && lighting ? lightingFrame(lighting, now) : undefined, [local, lighting, now]);
   const dimming = useRef<SpotOneDimming>(new SpotOneDimming());
+  const sweep = useRef<SpotOneSweep>(new SpotOneSweep());
+  const [localSweep, setLocalSweep] = useState<number>();
+  const sweepEnabled = patch.some(spot => spot.spotOneAim?.lowerTilt !== undefined);
   const [localBeams, setLocalBeams] = useState<ReadonlyMap<string, SpotOneLook>>();
-  useEffect(() => { dimming.current.reset(); }, [local, selection]);
+  useEffect(() => {
+    dimming.current.reset();
+    sweep.current.reset();
+  }, [local, selection, sweepEnabled]);
   useEffect(() => {
     if (!rendered) {
       setLocalBeams(undefined);
+      setLocalSweep(undefined);
       return;
     }
     setLocalBeams(dimming.current.sample(rendered, now));
-  }, [rendered, now]);
+    setLocalSweep(sweepEnabled ? sweep.current.sample(rendered, now) : undefined);
+  }, [rendered, now, sweepEnabled]);
   const localLights = new Map(rendered?.spots.map(spot => [spot.id, spot]));
   const sentPatch = useMemo(() => new Map(patch.map(spot => [spot.id, spot])), [patch]);
 
@@ -219,13 +229,18 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
 
   function valuesFor(fixture: PreviewFixture) {
     const light = localLights.get(fixture.sourceId);
-    if (local) return light ? apeLabsPreviewValues(light) : darkSpot;
+    if (local) return light && localSweep === undefined ? apeLabsPreviewValues(light) : darkSpot;
     return output.source === 'sent' && matchesSentPatch(fixture) ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
   }
 
   function beamFor(fixture: PreviewFixture) {
     if (!fixture.frontAim) return;
-    if (local) return localBeams?.get(fixture.sourceId);
+    if (local) {
+      if (localSweep !== undefined && fixture.status !== 'draft') {
+        return sweepLook(fixture.frontAim, localSweep, 1, rendered?.status === 'synced');
+      }
+      return localBeams?.get(fixture.sourceId);
+    }
     if (output.source !== 'sent' || !matchesSentPatch(fixture)) return;
     const sentLook = output.spotOnes.get(fixture.outputId);
     if (sentLook) return sentLook;

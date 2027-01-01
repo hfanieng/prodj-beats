@@ -139,11 +139,18 @@ test('two SpotOne fixtures can be placed on towers, saved and reloaded while DMX
   assert.deepEqual(new RigPatchStore(path, warn).outputPatch(), control.patch);
 
   // Later edits update the saved draft and preserve the applied pose.
-  const changedAim = { ...firstAim, pan: 0x3142 };
+  const changedAim = { ...firstAim, lowerTilt: 0 };
   assert.equal((await request(reloaded, control, {
     action: 'update', expectedFields: { ...first, frontAim: firstAim }, fixture: { ...first, frontAim: changedAim }
   }, true)).status, 204);
-  assert.deepEqual(new RigPatchStore(path, warn).outputPatch().slice(-2), spots);
+  const finalReload = new RigPatchStore(path, warn);
+  assert.deepEqual(finalReload.outputPatch().slice(-2), spots);
+  const updated = rigPatchStateSchema.parse((await request(finalReload, control)).body);
+  assert.deepEqual(updated.saved.fixtures.find(row => row.fixtureId === first.id)?.frontAim, changedAim);
+  const applySweep = { action: 'apply', patch: updated.saved, expectedSaved: updated.saved };
+  assert.equal((await request(finalReload, control, applySweep, false, false)).status, 423);
+  assert.equal((await request(finalReload, control, applySweep)).status, 204);
+  assert.deepEqual(control.patch.find(row => row.id === first.id)?.spotOneAim, changedAim);
 });
 
 test('an empty truss can be saved before adding a position and assigning a fixture', async t => {
