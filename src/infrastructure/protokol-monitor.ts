@@ -8,7 +8,7 @@ import { libraryLyricsRefresh } from './library/lyrics-refresh';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
-import { phraseSchema } from '../domain/events';
+import { phraseSchema, trackEventSchema, type TrackEvent } from '../domain/events';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { loadEnv } from 'vite';
 import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
@@ -33,7 +33,9 @@ import { WebSocketEventSource } from './event-sources';
 import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
-import { handleLyricsMatch, matchPlaybackCachedLyrics } from './lyrics-match';
+import { handleLyricsMatch, matchPlaybackCachedLyrics, resolveLocalLyrics } from './lyrics-match';
+import { artworkUpdates } from './artwork-stream';
+import type { TrackIdentity } from '../domain/lrc-match';
 import { readOscTrackQuery } from './osc-track-query';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { liveInputConfig } from '../domain/live-input';
@@ -65,27 +67,53 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const input = liveInputConfig(env);
       let library: ReturnType<typeof openPlaybackLibrary> | undefined;
       const source = osc = new DjayOscEventSource(input.leader, identity => library?.identifyOsc(identity));
+      const root = server.config.root;
+      const readLyricsDirectory = () => readLocalLrc(env, root);
+      const readEmbeddedLyrics = (track: TrackIdentity) => matchLocalSylt(track, env, root, () => {
+        if (track.title && track.artist && track.duration) {
+          return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
+        }
+      });
+      const readCachedLyrics = (track: TrackIdentity) =>
+        matchPlaybackCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track, library?.findLinkedLyricsTrack);
+      const readCover = (track: TrackEvent['payload']) => library?.findTrackArtwork(track) ?? null;
       server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
         response.flushHeaders();
+        const withArtwork = new URLSearchParams(request.url?.split('?')[1]).get('view') === 'artwork';
         const send = (payload: object) => {
-          if (!response.writableEnded && !response.write(`data: ${JSON.stringify(payload)}\n\n`)) response.end();
+          if (response.writableEnded || response.destroyed) return;
+          // A single cover can exceed the stream's high-water mark. Bound queued output
+          // for a stalled client while allowing the cover to drain on a healthy connection.
+          if (withArtwork && response.writableLength > 1024 * 1024) { response.destroy(); return; }
+          if (!response.write(`data: ${JSON.stringify(payload)}\n\n`) && !withArtwork) response.end();
         };
-        const unsubscribe = source.subscribe({ event: event => send({ event }), status: status => send({ status }), error: () => response.end() });
-        const close = () => { unsubscribe(); oscClients.delete(close); response.end(); };
+        const artwork = withArtwork ? artworkUpdates(update => send({ artwork: update }), readCover,
+          track => resolveLocalLyrics(() => track.source ? source.trackFor(track.player, track.source.id) : undefined,
+            readLyricsDirectory, library?.findLyricsArtist, readEmbeddedLyrics, readCachedLyrics)) : undefined;
+        const unsubscribe = source.subscribe({
+          event(event) {
+            send({ event });
+            if (artwork && event && typeof event === 'object' && 'type' in event && event.type === 'track') {
+              const track = trackEventSchema.safeParse(event);
+              if (track.success) artwork.track(track.data);
+            }
+          },
+          status(status) {
+            if (status !== 'live') artwork?.clear();
+            send({ status });
+          },
+          error: () => response.end(),
+        });
+        const close = () => { unsubscribe(); artwork?.clear(); oscClients.delete(close); response.end(); };
         oscClients.add(close);
         response.once('close', close);
       });
       server.middlewares.use('/api/lyrics/match', (request, response) => {
-        const root = server.config.root;
-        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, root), library?.findLyricsArtist,
-          track => matchLocalSylt(track, env, root, () => {
-            if (track.title && track.artist && track.duration) {
-              return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
-            }
-          }), track => matchPlaybackCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track, library?.findLinkedLyricsTrack));
+        void handleLyricsMatch(request, response, source, readLyricsDirectory, library?.findLyricsArtist,
+          readEmbeddedLyrics, readCachedLyrics);
       });
       server.middlewares.use('/api/artwork/track', (request, response) => {
         response.setHeader('Cache-Control', 'no-store');
@@ -98,7 +126,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         if (!query.success) { response.writeHead(400).end(); return; }
         const track = source.trackFor(query.data.player, query.data.trackId);
         try {
-          const result = track ? library?.findTrackArtwork(track) ?? null : null;
+          const result = track ? readCover(track) : null;
           response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
         } catch {
           response.writeHead(503).end();

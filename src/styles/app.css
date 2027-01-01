@@ -264,6 +264,8 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+.artwork-stage[hidden] { display: none; }
+
 .artwork-stage__cover {
   display: grid;
   min-width: 0;

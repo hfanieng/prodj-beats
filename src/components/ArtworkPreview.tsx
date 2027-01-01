@@ -1,54 +1,58 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { observeSession, type SourceStatus } from '../application/event-source';
 import { masterDeck, ProDjLinkSession } from '../application/session';
+import type { DeckState } from '../domain/deck';
 import { currentLrcText } from '../domain/lrc';
 import { DjayOscBrowserSource } from '../infrastructure/event-sources';
-import type { TrackArtwork } from '../infrastructure/library/playback';
-import { useTrackLyrics } from './useTrackLyrics';
+import { artworkTrackKey, type ArtworkUpdate } from '../infrastructure/artwork-stream';
 
 export default function ArtworkPreview() {
   const session = useMemo(() => new ProDjLinkSession(), []);
   const [snapshot, setSnapshot] = useState(() => session.snapshot());
   const [status, setStatus] = useState<SourceStatus>(import.meta.env.DEV ? 'connecting' : 'offline');
-  const [lookup, setLookup] = useState<{ key: string; artwork: TrackArtwork | null }>();
-  const [coverSize, setCoverSize] = useState<{ src: string; ratio: number }>();
+  const [assets, setAssets] = useState<Record<number, ArtworkUpdate>>({});
 
   useEffect(() => {
-    if (import.meta.env.DEV) return observeSession(new DjayOscBrowserSource(), session, setSnapshot, setStatus);
+    if (!import.meta.env.DEV) return;
+    const source = new DjayOscBrowserSource(update => setAssets(previous => {
+      const current = previous[update.player];
+      return { ...previous, [update.player]: current?.key === update.key ? { ...current, ...update } : update };
+    }));
+    return observeSession(source, session, setSnapshot, next => {
+      if (next !== 'live') setAssets({});
+      setStatus(next);
+    });
   }, [session]);
 
-  const deck = status === 'live' ? masterDeck(snapshot) : undefined;
+  const activeDeck = status === 'live' ? masterDeck(snapshot) : undefined;
+  const readyDecks = status === 'live' ? snapshot.decks.filter(deck => deck.device?.active && deck.track?.title?.trim()) : [];
+  return <>
+    {readyDecks.map(deck => <ArtworkDeck key={deck.player} deck={deck} assets={assets[deck.player]}
+      active={deck.player === activeDeck?.player} />)}
+    {!activeDeck?.track?.title?.trim() && <ArtworkDeck active waiting={status === 'connecting'
+      ? 'Verbinde mit djay Pro OSC …' : activeDeck ? 'Warte auf OSC-Trackdaten …' : 'Kein aktueller Track'} />}
+  </>;
+}
+
+function ArtworkDeck({ deck, assets, active, waiting }: {
+  deck?: DeckState;
+  assets?: ArtworkUpdate;
+  active: boolean;
+  waiting?: string;
+}) {
+  const [coverSize, setCoverSize] = useState<{ src: string; ratio: number }>();
   const track = deck?.track;
-  const lyrics = useTrackLyrics(track);
-  const lyricText = lyrics?.status === 'matched' ? currentLrcText(lyrics.lines, deck?.positionMs ?? null) : null;
-  const player = track?.source.player;
-  const trackId = track?.source.id;
-  const key = track?.title?.trim() && track.duration
-    ? JSON.stringify([player, trackId, track.title, track.artist, track.album, track.duration])
-    : null;
-
-  useEffect(() => {
-    if (!key || player === undefined || trackId === undefined) return;
-    const request = new AbortController();
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(3000)]);
-    void fetch(`/api/artwork/track?player=${player}&trackId=${trackId}`, { signal }).then(async response => {
-      const artwork: TrackArtwork | null = response.ok ? await response.json() : null;
-      if (!request.signal.aborted) setLookup({ key, artwork });
-    }).catch(() => {
-      if (!request.signal.aborted) setLookup({ key, artwork: null });
-    });
-    return () => request.abort();
-  }, [key, player, trackId]);
-
-  const artwork = lookup?.key === key ? lookup.artwork : undefined;
+  const key = artworkTrackKey(track);
+  const currentAssets = assets?.key === key ? assets : undefined;
+  const lyrics = currentAssets?.lyrics;
+  const lyricText = active && lyrics?.status === 'matched' ? currentLrcText(lyrics.lines, deck?.positionMs ?? null) : null;
+  const artwork = currentAssets?.cover;
   const artist = artwork?.artist ?? track?.artist;
   const title = artwork?.title ?? track?.title;
   const album = artwork?.album ?? track?.album;
   const cover = artwork?.jpg ? `data:image/jpeg;base64,${artwork.jpg}` : null;
   const coverRatio = coverSize && coverSize.src === cover ? coverSize.ratio : 1;
-  const waiting = status === 'connecting' ? 'Verbinde mit djay Pro OSC …' : 'Kein aktueller Track';
-
-  return <section class="artwork-stage" aria-label="Aktueller Track">
+  return <section class="artwork-stage" aria-label="Aktueller Track" hidden={!active}>
     <header class="artwork-stage__track">
       {artist && <p class="artwork-stage__artist">{artist}</p>}
       {title ? <h2>{title}</h2> : <p role="status">{waiting}</p>}
