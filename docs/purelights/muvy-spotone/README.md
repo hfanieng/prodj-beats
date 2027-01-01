@@ -110,11 +110,19 @@ Traverse) die Helligkeit beider Köpfe, skaliert auf maximal 35 % vor dem Master
 Die Farbe folgt weiter der zugeordneten Lichtquelle. Bei konfiguriertem
 unterem Tilt-Ziel bleibt der Dimmer in der Startposition auch im manuellen
 Betrieb geschlossen. Am ersten erkannten
-Taktanfang des Abschnitts blendet die Automatik das gesamte Lichtbild in einer
-Sekunde aus. Erst danach beginnt die Bewegung. Die Lichtkegel blenden während
+Taktanfang des Abschnitts dimmt die Automatik die Traversen in einer
+Sekunde auf 15 % der laufenden Helligkeit. Erst danach beginnt die Bewegung. Die Lichtkegel blenden während
 der ersten und letzten Sekunde des sichtbaren Schwenks sanft ein und aus.
-Die RGBW-Spots bleiben auch beim dunklen Positionieren aus. Nach der Rückkehr
-zur Startposition blendet das aktuelle Lichtbild in einer Sekunde wieder ein.
+Die gedimmten RGBW-Muster laufen auch beim Positionieren weiter. Nach der
+Rückkehr zur Startposition gehen sie in einer Sekunde auf ihren regulären Pegel.
+Blackout bleibt vorrangig.
+
+Alle beweglichen Köpfe fahren zeitgleich auf derselben Achse. Bei zwei
+gemeinsam verfügbaren Achsen wechseln Refrains zwischen Tilt und Pan,
+beginnend mit Tilt. Drops nutzen Tilt, Bridges und Instrumentalpassagen Pan.
+Fehlt bei einem Kopf ein Ziel, nutzt die Gruppe die gemeinsam kalibrierte
+Achse. Ohne gemeinsame Achse entfällt die Fahrt. Ein neuer Abschnitt
+unterbricht eine laufende Fahrt nicht.
 
 ### Vertikale Fahrt
 
@@ -123,7 +131,7 @@ unteren Stellung ein. Für die kalibrierten Testgeräte beginnt die Fahrt bei
 `32768` und reicht bis `0`. Der gesamte Schwenkweg muss im vorgesehenen
 Bereich liegen. Ohne unteres Ziel bleibt der Spot fest ausgerichtet.
 
-Nach der Übernahme in Rigs lösen Refrain und Drop die Tilt-Fahrt aus. Die Köpfe fahren in acht Sekunden abwärts und
+Die Köpfe fahren in acht Sekunden abwärts und
 in acht Sekunden zurück. Pan bleibt fest. Beide Spots verwenden synchron
 die Grund- und Akzentfarbe von B1 und B2 zum Fahrtbeginn. Bei Weiß oder
 identischen Filtern ergänzen Blau und Cyan die Palette. Die festen Gobo-Werte
@@ -140,13 +148,12 @@ Speichere unter **Fixtures → Seitliches Pan-Ziel** den gemessenen
 Kegel nach vorne richtet. Ohne diesen Eintrag gilt der Start-Tilt. Die Fahrt wird nach
 der ausdrücklichen Übernahme in **Rigs** für die jeweiligen Spots verfügbar.
 
-In einer Bridge fährt Pan in acht Sekunden
+Bei einer Pan-Fahrt bewegen sich die Köpfe in acht Sekunden
 seitwärts und in acht Sekunden zurück. Davor und danach stehen je vier
 Sekunden für die Tilt-Positionierung mit geschlossenem Dimmer zur Verfügung.
 Während der seitlichen Bewegung bleibt Tilt auf dem eingetragenen Wert.
-Die beteiligten Spots leuchten in Weiß bei bis zu 35 % vor dem Master-Dimmer.
+Farbwechsel und Dimmerverlauf entsprechen der Tilt-Fahrt.
 Alle vier Sekunden wechselt Kanal 6 zwischen festen Gobowerten
 (`12 → 20 → 28 → 12`). Die konkreten Projektionen sind am montierten Gerät
-zu prüfen. Während der Fahrt bleiben die übrigen Fixtures aus. Die
-Lichtvorschau zeigt die ausgegebenen Pan-, Tilt- und Gobo-Werte. Die
-Tilt-Fahrt in Refrain und Drop bleibt separat.
+zu prüfen. Die
+Lichtvorschau zeigt die ausgegebenen Pan-, Tilt- und Gobo-Werte.

@@ -692,7 +692,8 @@ test('additional RGBW banks alternate pairs and reverse the chase independently 
     const data = encodeMonitorUniverse(frame, 1, patch);
     assert.deepEqual(decodeMonitorUniverse(data, patch).filter(row => row.values.some(Boolean))
       .map(row => Number(row.id)), expected);
-    assert.ok(!encodeMonitorUniverse(frame, 1, patch, undefined, { axis: 'tilt', progress: 0.5 }).some(Boolean));
+    const dimmed = encodeMonitorUniverse(frame, 1, patch, undefined, { axis: 'tilt', progress: 0.5 });
+    assert.deepEqual(dimmed, encodeMonitorUniverse(frame, 0.15, patch));
     const stale = lightingFrame(state, state.animation.at + state.animation.duration * 3);
     assert.ok(!encodeMonitorUniverse(stale, 1, patch).some(Boolean));
   }

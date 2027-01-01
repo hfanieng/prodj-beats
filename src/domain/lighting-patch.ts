@@ -2,7 +2,7 @@ import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16 } from './fi
 import type { LightOutput } from './light-output';
 import type { SentFixture } from './lighting-output-status';
 import { darkSpotOneLook, parkedSpotOne, encodeSpotOne11, spotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
-import { sweepLook, type Sweep } from './spot-one-sweep';
+import { sweepLook, trussSweepGain, type Sweep } from './spot-one-sweep';
 import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 
 const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
@@ -45,7 +45,9 @@ export function encodeMonitorUniverse(frame: LightingScene, masterDimmer = 1,
       const dimmer = Math.round(masterDimmer * sampled.dimmer);
       const adjusted = dimmer ? { ...sampled, dimmer } : darkSpotOneLook;
       data.set(encodeSpotOne11(spotOneAim, smoothed ? adjusted : spotOneLook(light, masterDimmer, frame.phrase)), startAddress - 1);
-    } else if (light && sweep === undefined) data.set(encodeApeLabsRgbw16(light, masterDimmer), startAddress - 1);
+    } else if (light) {
+      data.set(encodeApeLabsRgbw16(light, masterDimmer * (sweep ? trussSweepGain : 1)), startAddress - 1);
+    }
   }
   return data;
 }

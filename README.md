@@ -302,11 +302,12 @@ innerem und äußerem Paar, Backtruss 2 läuft rückwärts. Je vier Fixtures in
 Rig-Reihenfolge wiederholen das Muster. Im Wash bleiben beide Gruppen ruhig.
 Die manuelle Signalzuordnung bleibt erhalten. Moving Heads zählen bei der
 Zuordnung nicht mit. Bei konfiguriertem Tilt-Ziel bleibt der Dimmer in der
-Startposition geschlossen. Während der Tilt-Fahrt wechseln Farbe und Gobo
+Startposition geschlossen. Während der gemeinsamen Pan- oder Tilt-Fahrt wechseln Farbe und Gobo
 alle vier Sekunden.
-Vor und nach jeder Fahrt blendet die Automatik das Lichtbild über jeweils
-eine Sekunde aus und ein. Während der [Fahrten](docs/purelights/muvy-spotone/README.md#zusammenspiel-mit-den-traversen)
-bleiben alle RGBW-Spots dunkel.
+Während der [Fahrten](docs/purelights/muvy-spotone/README.md#zusammenspiel-mit-den-traversen)
+laufen die Traversen mit 15 % ihrer jeweiligen Helligkeit weiter.
+Die Übergänge dauern jeweils eine Sekunde. Pan setzt ein bestätigtes Ziel
+für jeden beteiligten Kopf voraus.
 
 Mittig im Footer steht der Track der aktuellen Tempoquelle im Format
 `Interpret | Titel`. Fehlt der
@@ -1198,10 +1199,10 @@ Automatic mode uses the first two additional RGBW trusses in rig order as
 Midtruss and Backtruss 2. The former alternates inner and outer pairs while
 the latter runs a reverse chase. Patterns repeat every four fixtures in rig
 order. Both hold steady during a wash. Manual routing stays unchanged.
-Heads with a Tilt target stay dark at home. During Tilt sweeps, colours and
+Heads with a Tilt target stay dark at home. During synchronized sweeps, colours and
 fixed gobos change every four seconds.
-The scene fades out for one second before each sweep and back in for one
-second afterwards. All RGBW fixtures stay dark throughout the movement.
+RGBW patterns continue at 15% of their current level with one-second fades
+before and after each sweep. Pan requires a calibrated target on each participating head.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
 it shows the title alone. A dash indicates that the title is unavailable.
 

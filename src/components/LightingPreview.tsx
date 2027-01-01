@@ -244,7 +244,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       const slot = fixture.status === 'active' ? sentPatch.get(fixture.outputId)?.automaticSlot
         : savedSlots?.get(fixture.outputId) ?? sentPatch.get(fixture.outputId)?.automaticSlot;
       const light = slot === undefined ? localLights.get(fixture.sourceId) : rendered?.banks?.[slot];
-      return light && localSweep === undefined ? apeLabsPreviewValues({ ...light, intensity: light.intensity * cue.gain }) : darkSpot;
+      return light ? apeLabsPreviewValues({ ...light, intensity: light.intensity * cue.gain }) : darkSpot;
     }
     return output.source === 'sent' && matchesSentPatch(fixture) ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
   }

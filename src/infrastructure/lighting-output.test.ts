@@ -363,7 +363,7 @@ test('SpotOne outputs fixed front positions only on its Art-Net universe, includ
   await output.close();
 });
 
-test('automatic SpotOne sweep traverses only the calibrated range and mutes other fixtures on both universes', async () => {
+test('automatic SpotOne sweep traverses only the calibrated range and dims the four trusses independently of the heads', async () => {
   const h = harness();
   const active: LightingPatch = [
     { id: 'L1', universe: 1, startAddress: 1 },
@@ -399,14 +399,14 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   assert.deepEqual(moving(), [32768, 10000, 2]);
   assert.equal(delivered(1)[0], 255);
   await send(2500, 'chorus', 1);
-  assert.equal(delivered(1)[0], 127);
+  assert.equal(delivered(1)[0], 147);
   assert.deepEqual(moving(), [32768, 10000, 2]);
   await send(3000, 'chorus', 1);
-  assert.ok(delivered(1).every(byte => byte === 0));
+  assert.equal(delivered(1)[0], 38);
   assert.equal(delivered(2)[7], 0);
   await send(3500, 'chorus', 1);
   assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
-  assert.ok(delivered(1).every(byte => byte === 0));
+  assert.equal(delivered(1)[0], 38);
   await send(4000, 'chorus', 1);
   wheels(15, 12, 89);
   assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [89, 89, 0]);
@@ -427,14 +427,14 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   wheels(35, 12, 0);
   await send(16000, 'verse-2', 1);
   wheels(35, 12, 89);
-  assert.ok(delivered(1).every(byte => byte === 0));
+  assert.equal(delivered(1)[0], 38);
   await send(18500, 'verse-2', 1);
   assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
-  assert.ok(delivered(1).every(byte => byte === 0));
+  assert.equal(delivered(1)[0], 38);
   await send(19000, 'verse-2', 1);
-  assert.equal(delivered(1)[0], 0);
+  assert.equal(delivered(1)[0], 38);
   await send(19500, 'verse-2', 1);
-  assert.equal(delivered(1)[0], 127);
+  assert.equal(delivered(1)[0], 147);
   await send(20000, 'verse-2', 1);
   wheels(5, 0, 0);
   assert.deepEqual(moving(), [32768, 10000, 2]);
@@ -459,7 +459,7 @@ test('Pan and fixed Gobo changes are emitted only for fixtures with an applied P
     { id: 'L1', universe: 1, startAddress: 1 },
     { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, panTarget: 4096, panTilt: 16384 } },
     { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, panTarget: 17 } },
-    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2, lowerTilt: 0 } }
+    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2 } }
   ];
   const output = await LightingOutput.open({}, h.open, undefined, () => active);
   const localAddress = '192.0.2.10';
@@ -479,15 +479,16 @@ test('Pan and fixed Gobo changes are emitted only for fixtures with an applied P
   assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 8)],
     [0, 0, 96, 0, 5, 0, 0, 0]);
 
-  for (const [at, firstPan, secondPan, gobo] of [
-    [7000, 0, 111, 12], [11000, 2048, 64, 20], [15000, 4096, 17, 28], [19000, 2048, 64, 12]
+  for (const [at, firstPan, secondPan, color, gobo, level] of [
+    [7000, 0, 111, 35, 12, 0], [11000, 2048, 64, 75, 20, 0],
+    [13000, 3496, 31, 75, 20, 89], [15000, 4096, 17, 35, 28, 0], [19000, 2048, 64, 75, 12, 0]
   ] as const) {
     await send(at);
     const primary = h.sent.filter(frame => frame.target === 1).at(-1)!.data;
     const heads = h.sent.filter(frame => frame.target === 2).at(-1)!.data;
-    assert.ok(primary.every(value => value === 0));
-    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, 5, gobo, 0, at === 7000 ? 0 : 89, 0, 0, 0]);
-    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, 5, gobo, 0, at === 7000 ? 0 : 89, 0, 0, 0]);
+    assert.equal(primary[0], 38);
+    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, color, gobo, 0, level, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, at === 7000 ? 5 : color, at === 7000 ? 0 : gobo, 0, level, 0, 0, 0]);
     assert.deepEqual([...heads.slice(22, 33)], [0, 1, 0, 2, 5, 0, 0, 0, 0, 0, 0]);
     assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, firstPan);
   }
