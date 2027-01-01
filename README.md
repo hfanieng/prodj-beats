@@ -672,6 +672,11 @@ Laufzeit keine Quelldatei.
 Für die Trackvorbereitung kann `npm run lyrics:id:syncedLyrics -- 3396226`
 die `syncedLyrics` einer bestimmten LRCLIB-ID über
 `https://lrclib.net/api/get/{id}` in `.local/lyrics.sqlite` übernehmen.
+Beim Abruf über eine verknüpfte LRCLIB-ID in der Library dienen die
+Trackdaten des Anbieters zur Prüfung. Zusätze wie „CD 1“ oder „(Special
+Edition)“ können bei sonst passender Veröffentlichung abweichen. Nach
+erfolgreicher Prüfung werden die Zeitmarken unter den Library-Trackdaten
+gespeichert.
 Ohne ID-Argument nutzt derselbe Befehl weiterhin die bestehende
 Bibliotheks-basierte Suche über `https://lrclib.net/api/search?q=...`.
 Der Import setzt einen `User-Agent`-Header (`ProDJ Beats Lyrics/0.1 ...`
@@ -1487,6 +1492,10 @@ is not required at playback time.
 For track preparation, run `npm run lyrics:id:syncedLyrics -- 3396226` to
 import `syncedLyrics` for one LRCLIB ID via
 `https://lrclib.net/api/get/{id}` into `.local/lyrics.sqlite`.
+When importing via a linked LRCLIB ID in the Library, the app validates the
+provider's track metadata. Suffixes such as “CD 1” or “(Special Edition)” may
+differ when the release otherwise matches. After validation, the app stores
+the timestamps under the Library track's metadata.
 Without an ID argument, the same command keeps the existing
 library-based search flow via `https://lrclib.net/api/search?q=...`.
 The import sends a `User-Agent` header (`ProDJ Beats Lyrics/0.1 ...`

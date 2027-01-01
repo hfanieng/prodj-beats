@@ -52,7 +52,11 @@ export function libraryLyricsRefresh(options: Options) {
             }
           },
         });
-        if (result.status === 'matched') return 204;
+        if (result.status === 'matched') {
+          options.log(`${prefix} · ${result.timestamps} Zeitmarken lokal verfügbar`);
+          return 204;
+        }
+        options.log(`${prefix} · Import abgelehnt (${result.status})`);
         if (result.status === 'mismatch') return 409;
         return 422;
       } catch {

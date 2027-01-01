@@ -29,20 +29,28 @@ function durationToMs(value: unknown): number | undefined {
   return Number.isSafeInteger(milliseconds) ? milliseconds : undefined;
 }
 
-function candidate(record: unknown): LrcCandidate | null {
+function candidate(record: unknown, preferSignature = false): LrcCandidate | null {
   if (!record || typeof record !== 'object') return null;
   const data = record as Record<string, unknown>;
   const syncedLyrics = normalizeString(data.syncedLyrics);
   if (!syncedLyrics) return null;
   const parsed = parseLrc(syncedLyrics);
   if (parsed.status !== 'ready') return null;
+  const signature = {
+    title: normalizeString(data.trackName) || undefined,
+    artist: normalizeString(data.artistName) || undefined,
+    album: normalizeString(data.albumName) || undefined,
+    durationMs: durationToMs(data.duration)
+  };
+  const primary = preferSignature ? signature : parsed.metadata;
+  const fallback = preferSignature ? parsed.metadata : signature;
   return {
     status: 'ready',
     metadata: {
-      title: parsed.metadata.title ?? normalizeString(data.trackName),
-      artist: parsed.metadata.artist ?? normalizeString(data.artistName),
-      album: parsed.metadata.album ?? normalizeString(data.albumName),
-      durationMs: parsed.metadata.durationMs ?? durationToMs(data.duration)
+      title: primary.title ?? fallback.title ?? '',
+      artist: primary.artist ?? fallback.artist ?? '',
+      album: primary.album ?? fallback.album ?? '',
+      durationMs: primary.durationMs ?? fallback.durationMs
     },
     lines: parsed.lines
   };
@@ -78,7 +86,7 @@ export async function matchLrclibLrc(track: TrackIdentity, options: LrclibOption
 
   const payload = await response.json().catch(() => undefined);
   if (!Array.isArray(payload)) return { status: 'not-found' };
-  const candidates = payload.map(candidate).filter((entry): entry is LrcCandidate => entry !== null);
+  const candidates = payload.map(entry => candidate(entry)).filter((entry): entry is LrcCandidate => entry !== null);
   const matched = matchLrc(track, candidates);
   if (matched.status === 'matched') return { status: 'matched', lines: matched.file.lines };
   return matched.status === 'ambiguous' ? { status: 'ambiguous' } : { status: 'not-found' };
@@ -98,7 +106,7 @@ export async function getLrclibLrcById(id: number, options: LrclibByIdOptions = 
   const payload = await response.json().catch(() => undefined);
   if (payload !== undefined) options.onJson?.(payload);
   if (!response.ok) return { status: 'not-found' };
-  const file = candidate(payload);
+  const file = candidate(payload, true);
   if (!file) return { status: 'not-found' };
 
   const payloadId = payload && typeof payload === 'object' ? sanitizeId((payload as Record<string, unknown>).id) : null;

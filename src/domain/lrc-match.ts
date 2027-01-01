@@ -14,6 +14,19 @@ export const linkedLrcDurationToleranceMs = 2000;
 export const normalizeLyricsField = (value: string | null | undefined) =>
   value?.normalize('NFC').trim().replace(/[‘’]/gu, "'").replace(/\s+/gu, ' ').toLowerCase() || '';
 
+const compactLyricsField = (value: string | null | undefined) =>
+  normalizeLyricsField(value).replace(/[^\p{L}\p{N}&]+/gu, '');
+
+function linkedRelease(value: string | null | undefined) {
+  const album = normalizeLyricsField(value);
+  const disc = album.match(/(?:^|[^\p{L}\p{N}])(?:cd|dis[ck])\s*(\d+)\]?\)?$/u);
+  return {
+    name: compactLyricsField((disc ? album.slice(0, disc.index) : album)
+      .replace(/\s*\[\d{4}\]$/u, '').replace(/\s*\(special edition\)$/u, '')),
+    disc: disc ? Number(disc[1]) : null
+  };
+}
+
 function selectedLrc<T>(candidates: readonly T[]) {
   if (candidates.length > 1) return { status: 'ambiguous' } as const;
   const [file] = candidates;
@@ -39,18 +52,19 @@ export function matchLinkedLrc<T extends ParsedLrc>(track: TrackIdentity, files:
   if (strict.status !== 'not-found') return strict;
   const artist = normalizeLyricsField(track.artist);
   const duration = track.duration;
-  const compact = (value: string | null | undefined) => normalizeLyricsField(value).replace(/[^\p{L}\p{N}&]+/gu, '');
-  const album = compact(track.album);
-  const title = compact(track.title);
-  if (!artist || !title || !album || !duration) return strict;
+  const album = linkedRelease(track.album);
+  const title = compactLyricsField(track.title);
+  if (!artist || !title || !album.name || !duration) return strict;
 
   // Some records omit this suffix. The album must still identify the same release.
   const birthdaySuffix = 'birthdayrerecordings24';
   const baseTitle = title.endsWith(birthdaySuffix) ? title.slice(0, -birthdaySuffix.length) : title;
   return selectedLrc(files.filter(({ metadata }) => {
-    const candidateTitle = compact(metadata.title);
+    const candidateTitle = compactLyricsField(metadata.title);
+    const release = linkedRelease(metadata.album);
     return (candidateTitle === title || candidateTitle === baseTitle)
-      && normalizeLyricsField(metadata.artist) === artist && compact(metadata.album) === album
+      && normalizeLyricsField(metadata.artist) === artist && release.name === album.name
+      && (album.disc === null || release.disc === null || album.disc === release.disc)
       && !!metadata.durationMs && Math.abs(duration - metadata.durationMs) <= linkedLrcDurationToleranceMs;
   }));
 }

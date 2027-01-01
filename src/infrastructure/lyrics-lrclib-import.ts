@@ -125,7 +125,14 @@ export async function importSyncedLyricsById(id: number, options: ImportByIdOpti
     return { status: 'invalid-record', id: result.id, reason: 'Missing required metadata (title, artist, durationMs)' };
   }
 
-  const track = { title, artist, album, durationMs };
+  // A verified Library import uses the same identity for saving and reading the local cache.
+  const expected = options.expectedTrack;
+  const track = expected ? {
+    title: normalize(expected.title) || title,
+    artist: normalize(expected.artist) || artist,
+    album: normalize(expected.album) || album,
+    durationMs: expected.duration || durationMs
+  } : { title, artist, album, durationMs };
   const persisted = cache(options.cachePath, track, 'lrc', result.file.lines);
   return {
     status: 'matched',

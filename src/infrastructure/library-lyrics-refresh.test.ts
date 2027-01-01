@@ -27,7 +27,7 @@ test('refresh imports a missing linked track by ID and logs JSON and timestamps'
   const logs: string[] = [];
   const payload = {
     id: 123, trackName: "It's a Test", artistName: 'Duo', albumName: 'Album', duration: 180.513,
-    syncedLyrics: '[00:01.20]Erste Testzeile\n[00:02.30] \n[00:04.25]Zweite Testzeile',
+    syncedLyrics: '[al:Altes Tag]\n[00:01.20]Erste Testzeile\n[00:02.30] \n[00:04.25]Zweite Testzeile',
   };
   let requests = 0;
   const post = libraryLyricsRefresh({
@@ -65,6 +65,7 @@ test('refresh imports a missing linked track by ID and logs JSON and timestamps'
   assert.equal(requests, 2);
   assert.ok(logs.some(message => message.endsWith(JSON.stringify(payload))));
   assert.ok(logs.some(message => message.endsWith(` · syncedLyrics\n${payload.syncedLyrics}`)));
+  assert.ok(logs.some(message => message.endsWith('3 Zeitmarken lokal verfügbar')));
   const result = matchCachedLyrics(cachePath, track);
   assert.ok(result.status === 'matched');
   assert.deepEqual(result.file.lines.map(line => line.timeMs), [1200, 2300, 4250]);
@@ -79,9 +80,11 @@ test('a linked track resolves CLI cache or import despite punctuation difference
   db.exec(`CREATE TABLE v_library_tracks(id,title,artist,album,duration_ms);
     INSERT INTO v_library_tracks VALUES (1,'Testlauf (Go!)','Duo','Best of Duo - 2024',206000),
       (2,'Testlauf (Go!)','Duo','Live - 2024',206000),
-      (3,'Testlauf (Go!)','Duo','Best of Duo - 2024',208000);
+      (3,'Testlauf (Go!)','Duo','Best of Duo - 2024',208000),
+      (4,'Archivaufnahme','Duo','Sammlung (Special Edition)',150000),
+      (5,'Archivaufnahme','Duo','Sammlung CD 2',150000);
     CREATE TABLE track_lyrics_links(track_id,lrclib_id);
-    INSERT INTO track_lyrics_links VALUES (1,123),(2,123),(3,123);`);
+    INSERT INTO track_lyrics_links VALUES (1,123),(2,123),(3,123),(4,124),(5,124);`);
   db.close();
   const cachedTrack = { title: 'testlauf ( go ! )', artist: 'duo', album: 'best of duo–2024', durationMs: 205000 };
   const lines = [{ timeMs: 1200, text: 'Erste Testzeile' }];
@@ -93,7 +96,10 @@ test('a linked track resolves CLI cache or import despite punctuation difference
       ...options,
       getLyricsById: async () => {
         requests++;
-        return { status: 'matched', id, file: { status: 'ready', metadata: cachedTrack, lines } };
+        const metadata = id === 124
+          ? { title: 'Archivaufnahme', artist: 'Duo', album: 'Sammlung [2024] CD 1', durationMs: 151500 }
+          : cachedTrack;
+        return { status: 'matched', id, file: { status: 'ready', metadata, lines } };
       },
     }),
   });
@@ -118,5 +124,12 @@ test('a linked track resolves CLI cache or import despite punctuation difference
   assert.equal(await send(3), 409);
   assert.equal(await send(1), 204);
   assert.equal(requests, 3);
+  assert.equal(await send(5), 409);
+  assert.equal(await send(4), 204);
+  assert.equal(await send(4), 204);
+  assert.equal(requests, 5);
+  const archive = { title: 'Archivaufnahme', artist: 'Duo', album: 'Sammlung (Special Edition)', duration: 150000 };
+  assert.deepEqual(read({ ...archive, lrclibId: 124 }), { source: 'SQLite · LRC', lines });
+  assert.equal(matchCachedLyrics(cachePath, archive).status, 'matched');
   assert.deepEqual(read({ ...track, lrclibId: 123 }), { source: 'SQLite · LRC', lines });
 });
