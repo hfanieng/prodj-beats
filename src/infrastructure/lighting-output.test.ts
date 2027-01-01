@@ -389,22 +389,39 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   assert.equal(delivered(1)[0], 255);
   await send(2000, 'chorus', 1);
   assert.deepEqual(moving(), [32768, 10000, 2]);
+  assert.equal(delivered(1)[0], 255);
+  await send(2500, 'chorus', 1);
+  assert.equal(delivered(1)[0], 127);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  await send(3000, 'chorus', 1);
   assert.ok(delivered(1).every(byte => byte === 0));
+  assert.equal(delivered(2)[7], 0);
+  await send(3500, 'chorus', 1);
+  assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
+  assert.ok(delivered(1).every(byte => byte === 0));
+  await send(4000, 'chorus', 1);
   assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [89, 89, 0]);
   assert.deepEqual([delivered(2)[0], delivered(2)[1], delivered(2)[11], delivered(2)[12]], [0, 0, 0, 111]);
 
-  await send(6000, 'chorus', 1);
+  await send(7000, 'chorus', 1);
   assert.deepEqual(moving(), [16384, 18000, 2]);
-  await send(10000, 'chorus', 1);
+  await send(11000, 'chorus', 1);
   assert.deepEqual(moving(), [0, 26000, 2]);
-  await send(14000, 'verse-2', 1);
+  await send(15000, 'verse-2', 1);
   assert.deepEqual(moving(), [16384, 18000, 2]);
   assert.ok(delivered(1).every(byte => byte === 0));
-  await send(18000, 'verse-2', 1);
+  await send(18500, 'verse-2', 1);
+  assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
+  assert.ok(delivered(1).every(byte => byte === 0));
+  await send(19000, 'verse-2', 1);
+  assert.equal(delivered(1)[0], 0);
+  await send(19500, 'verse-2', 1);
+  assert.equal(delivered(1)[0], 127);
+  await send(20000, 'verse-2', 1);
   assert.deepEqual(moving(), [32768, 10000, 2]);
   assert.equal(delivered(1)[0], 255);
 
-  await send(18050, 'drop', 1);
+  await send(20050, 'drop', 1);
   await send(22050, 'drop', 1);
   control.apply({ type: 'blackout', value: true });
   await send(22100, 'drop', 1);
@@ -439,25 +456,25 @@ test('Pan and fixed Gobo changes are emitted only for fixtures with an applied P
   assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
 
   await send(2000);
-  await send(4000);
+  await send(5000);
   assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 8)],
     [0, 0, 96, 0, 5, 0, 0, 0]);
 
   for (const [at, firstPan, secondPan, gobo] of [
-    [6000, 0, 111, 12], [10000, 2048, 64, 20], [14000, 4096, 17, 28], [18000, 2048, 64, 12]
+    [7000, 0, 111, 12], [11000, 2048, 64, 20], [15000, 4096, 17, 28], [19000, 2048, 64, 12]
   ] as const) {
     await send(at);
     const primary = h.sent.filter(frame => frame.target === 1).at(-1)!.data;
     const heads = h.sent.filter(frame => frame.target === 2).at(-1)!.data;
     assert.ok(primary.every(value => value === 0));
-    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, 5, gobo, 0, 89, 0, 0, 0]);
-    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, 5, gobo, 0, 89, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, 5, gobo, 0, at === 7000 ? 0 : 89, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, 5, gobo, 0, at === 7000 ? 0 : 89, 0, 0, 0]);
     assert.deepEqual([...heads.slice(22, 33)], [0, 1, 0, 2, 5, 0, 0, 0, 0, 0, 0]);
     assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, firstPan);
   }
-  await send(22000);
+  await send(23000);
   assert.equal(h.sent.filter(frame => frame.target === 2).at(-1)?.data[7], 0);
-  await send(26000);
+  await send(28000);
   assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, 0);
   assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
   await output.close();

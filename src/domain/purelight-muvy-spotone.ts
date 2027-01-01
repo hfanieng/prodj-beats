@@ -57,6 +57,7 @@ export function spotOneLook(light?: LightOutput, masterDimmer = 1, phrase?: stri
 }
 
 export type SpotOneScene = {
+  headIntensity?: number;
   spots: readonly (LightOutput & { id: string })[];
   phrase?: string | null;
   status?: 'waiting' | 'synced' | 'paused';
@@ -83,7 +84,8 @@ export class SpotOneDimming {
     this.at = now;
     const current = new Map<string, { level: number; look: SpotOneLook }>();
     for (const light of scene.spots) {
-      const target = spotOneLook(light, 1, scene.phrase);
+      const target = spotOneLook(scene.headIntensity === undefined ? light
+        : { color: light.color, intensity: scene.headIntensity }, 1, scene.phrase);
       const previous = this.levels.get(light.id);
       const from = previous?.level ?? 0;
       const difference = target.dimmer - from;

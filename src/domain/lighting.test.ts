@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barAccent, lightingFrame, lightingProfile } from './lighting';
 import { decodeMonitorUniverse, encodeMonitorUniverse } from './lighting-patch';
+import { SpotOneDimming, spotOneLook } from './purelight-muvy-spotone';
 import { ProDjLinkSession } from '../application/session';
 
 const source = { id: 10, player: 1, slot: 'USB_SLOT' };
@@ -695,4 +696,21 @@ test('additional RGBW banks alternate pairs and reverse the chase independently 
     const stale = lightingFrame(state, state.animation.at + state.animation.duration * 3);
     assert.ok(!encodeMonitorUniverse(stale, 1, patch).some(Boolean));
   }
+});
+
+test('stationary heads follow all four trusses even when their B1 colour source is dark', () => {
+  const { session, beat } = setup();
+  beat(1);
+  const state = session.snapshot().lighting;
+  const frame = lightingFrame(state, state.animation.at + state.animation.duration * 0.9);
+  const rear = frame.spots.find(spot => spot.id === 'B1')!;
+  assert.equal(rear.intensity, 0);
+  const peaks = [frame.spots.slice(0, 8), frame.spots.slice(8), frame.banks!.slice(0, 4), frame.banks!.slice(4)]
+    .map(row => Math.max(...row.map(spot => spot.intensity)));
+  const intensity = 0.35 * peaks.reduce((a, b) => a + b) / 4;
+  assert.ok(intensity > 0 && intensity <= 0.35);
+  const dimming = new SpotOneDimming();
+  dimming.sample(frame, 0);
+  assert.deepEqual(dimming.sample(frame, 1000).get('B1'), spotOneLook({ color: rear.color, intensity }));
+  assert.equal(dimming.sample({ ...frame, status: 'waiting' }, 1100).size, 0);
 });

@@ -55,6 +55,7 @@ export interface LightingSnapshot {
   beatWithinBar: number | null;
   spots: ParSpot[];
   banks?: LightOutput[];
+  headIntensity?: number;
   bankLevels?: number[];
   animation: {
     from: number[];
@@ -467,7 +468,7 @@ export function lightingPosition(state: LightingSnapshot, timeMs: number): numbe
 // Pure event-time sampling shared by live and replay. A missing next beat fades
 // the last pulse out; it cannot advance the fan or synthesize beats.
 export function lightingFrame(state: LightingSnapshot, timeMs: number): LightingSnapshot {
-  if (state.status === 'waiting') return { ...state, banks: [], spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
+  if (state.status === 'waiting') return { ...state, banks: [], headIntensity: 0, spots: state.spots.map(spot => ({ ...spot, color: DARK, intensity: 0 })) };
   const { from, colorFade, at, duration, frozenAt, transitionAt, transitionDuration } = state.animation;
   const now = frozenAt ?? timeMs;
   const [frontGain, backGain] = trussGains(state.animation.trussFade, now);
@@ -546,5 +547,9 @@ export function lightingFrame(state: LightingSnapshot, timeMs: number): Lighting
     }
     return { ...target, color, intensity: Math.max(intensity, cueStrength) * level * gain };
   });
-  return { ...state, spots, banks };
+  // Equal weight per truss so the larger front row cannot dominate the stationary heads.
+  const peak = (row: LightOutput[]) => Math.max(0, ...row.map(light => light.intensity));
+  const headIntensity = 0.35 * (peak(spots.slice(0, 8)) + peak(spots.slice(8))
+    + peak(banks.slice(0, 4)) + peak(banks.slice(4))) / 4;
+  return { ...state, spots, banks, headIntensity };
 }

@@ -103,6 +103,17 @@ an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.
 Das 12-Kanal-Profil bleibt im Rig-Entwurf verfügbar. Die Kanalbelegung und
 Ausrichtung müssen an den montierten Geräten geprüft werden.
 
+### Zusammenspiel mit den Traversen
+
+In Ruhe bestimmt der Mittelwert der vier höchsten Dimmerwerte (je einer pro
+Traverse) die Helligkeit beider Köpfe, skaliert auf maximal 35 % vor dem Master.
+Die Farbe folgt weiter der zugeordneten Lichtquelle. Am ersten erkannten
+Taktanfang des Abschnitts blendet die Automatik das gesamte Lichtbild in einer
+Sekunde aus. Erst danach beginnt die Bewegung. Die Lichtkegel blenden während
+der ersten und letzten Sekunde des sichtbaren Schwenks sanft ein und aus.
+Die RGBW-Spots bleiben auch beim dunklen Positionieren aus. Nach der Rückkehr
+zur Startposition blendet das aktuelle Lichtbild in einer Sekunde wieder ein.
+
 ### Vertikale Fahrt
 
 Trage in **Fixtures** bei **Unteres Tilt-Ziel** den gemessenen 16-Bit-Wert der
@@ -110,10 +121,9 @@ unteren Stellung ein. Für die kalibrierten Testgeräte beginnt die Fahrt bei
 `32768` und reicht bis `0`. Der gesamte Schwenkweg muss im vorgesehenen
 Bereich liegen. Ohne unteres Ziel bleibt der Spot fest ausgerichtet.
 
-Nach der Übernahme in Rigs beginnt auf dem ersten erkannten Taktanfang eines
-Refrains oder Drops eine Fahrt. Die Köpfe fahren in acht Sekunden abwärts und
+Nach der Übernahme in Rigs lösen Refrain und Drop die Tilt-Fahrt aus. Die Köpfe fahren in acht Sekunden abwärts und
 in acht Sekunden zurück. Pan bleibt fest. Währenddessen leuchten nur die
-Spots mit konfigurierter Fahrt in Weiß bei 35 % vor dem Master-Dimmer. Danach
+Spots mit konfigurierter Fahrt in Weiß bei bis zu 35 % vor dem Master-Dimmer. Danach
 übernimmt wieder die normale Lichtautomatik.
 
 ### Seitliche Fahrt mit Gobowechsel
@@ -124,11 +134,11 @@ Speichere unter **Fixtures → Seitliches Pan-Ziel** den gemessenen
 Kegel nach vorne richtet. Ohne diesen Eintrag gilt der Start-Tilt. Die Fahrt wird nach
 der ausdrücklichen Übernahme in **Rigs** für die jeweiligen Spots verfügbar.
 
-Am ersten erkannten Taktanfang einer Bridge fährt Pan in acht Sekunden
+In einer Bridge fährt Pan in acht Sekunden
 seitwärts und in acht Sekunden zurück. Davor und danach stehen je vier
 Sekunden für die Tilt-Positionierung mit geschlossenem Dimmer zur Verfügung.
 Während der seitlichen Bewegung bleibt Tilt auf dem eingetragenen Wert.
-Die beteiligten Spots leuchten in Weiß bei 35 % vor dem Master-Dimmer.
+Die beteiligten Spots leuchten in Weiß bei bis zu 35 % vor dem Master-Dimmer.
 Alle vier Sekunden wechselt Kanal 6 zwischen festen Gobowerten
 (`12 → 20 → 28 → 12`). Die konkreten Projektionen sind am montierten Gerät
 zu prüfen. Während der Fahrt bleiben die übrigen Fixtures aus. Die

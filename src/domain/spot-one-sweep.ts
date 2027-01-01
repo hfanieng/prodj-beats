@@ -1,11 +1,23 @@
 import { darkSpotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
 
 export const spotOneSweepDurationMs = 16_000;
+const fadeMs = 1000;
 const panSetupMs = 4_000;
 const panSweepDurationMs = spotOneSweepDurationMs + 2 * panSetupMs;
 
 export type SweepAxes = { pan: boolean; tilt: boolean };
 export type Sweep = { axis: keyof SweepAxes; progress: number };
+
+export type LightingCue = { gain: number; sweep?: Sweep };
+
+function ease(progress: number) {
+  return (1 - Math.cos(Math.PI * progress)) / 2;
+}
+
+function beamDimmer(progress: number, master: number) {
+  const edge = Math.min(progress, 1 - progress) * spotOneSweepDurationMs;
+  return Math.round(89 * master * ease(Math.min(1, edge / fadeMs)));
+}
 
 export function sweepAxes(aims: Iterable<SpotOneAim | undefined>): SweepAxes {
   const axes = { pan: false, tilt: false };
@@ -17,7 +29,7 @@ export function sweepAxes(aims: Iterable<SpotOneAim | undefined>): SweepAxes {
 }
 
 function easedPosition(start: number, end: number, progress: number) {
-  return Math.round(start + (end - start) * (1 - Math.cos(Math.PI * progress)) / 2);
+  return Math.round(start + (end - start) * ease(progress));
 }
 
 export function sweepLook(aim: SpotOneAim, sweep: Sweep, master: number, playing: boolean): SpotOneLook & { pan: number; tilt: number } {
@@ -25,7 +37,7 @@ export function sweepLook(aim: SpotOneAim, sweep: Sweep, master: number, playing
   if (axis === 'tilt') {
     const target = aim.lowerTilt ?? aim.tilt;
     return { ...darkSpotOneLook, pan: aim.pan, tilt: easedPosition(aim.tilt, target, progress * 2),
-      dimmer: playing && aim.lowerTilt !== undefined ? Math.round(89 * master) : 0 };
+      dimmer: playing && aim.lowerTilt !== undefined ? beamDimmer(progress, master) : 0 };
   }
 
   const at = progress * panSweepDurationMs;
@@ -41,7 +53,7 @@ export function sweepLook(aim: SpotOneAim, sweep: Sweep, master: number, playing
   const gobos = [12, 20, 28, 12] as const;
   const lit = playing && aim.panTarget !== undefined;
   return { ...darkSpotOneLook, pan: easedPosition(aim.pan, aim.panTarget ?? aim.pan, travel * 2), tilt: panTilt,
-    gobo: lit ? gobos[Math.floor(travel * 4)]! : 0, dimmer: lit ? Math.round(89 * master) : 0 };
+    gobo: lit ? gobos[Math.floor(travel * 4)]! : 0, dimmer: lit ? beamDimmer(travel, master) : 0 };
 }
 
 /** One eased out-and-back cue at the first downbeat of an eligible section. */
@@ -54,7 +66,7 @@ export class SpotOneSweep {
     this.phrase = undefined;
   }
 
-  sample(scene: SpotOneScene, at: number, axes: SweepAxes): Sweep | undefined {
+  sample(scene: SpotOneScene, at: number, axes: SweepAxes): LightingCue {
     if (this.active && (at < this.active.at || !axes[this.active.axis])) this.reset();
     if (scene.status === 'waiting' && !this.active) this.reset();
     if (scene.status === 'synced' && scene.beatWithinBar === 1 && scene.phrase !== this.phrase) {
@@ -64,10 +76,14 @@ export class SpotOneSweep {
         else if (axes.tilt && (scene.phrase?.startsWith('chorus') || scene.phrase === 'drop')) this.active = { at, axis: 'tilt' };
       }
     }
-    if (!this.active) return;
+    if (!this.active) return { gain: 1 };
     const duration = this.active.axis === 'pan' ? panSweepDurationMs : spotOneSweepDurationMs;
-    const progress = (at - this.active.at) / duration;
-    if (progress < 1) return { axis: this.active.axis, progress };
+    // Fade only at home. No RGBW contribution during travel or dark positioning.
+    const elapsed = at - this.active.at - fadeMs;
+    if (elapsed < 0) return { gain: ease(-elapsed / fadeMs) };
+    if (elapsed < duration) return { gain: 0, sweep: { axis: this.active.axis, progress: elapsed / duration } };
+    if (elapsed < duration + fadeMs) return { gain: ease((elapsed - duration) / fadeMs) };
     this.active = undefined;
+    return { gain: 1 };
   }
 }

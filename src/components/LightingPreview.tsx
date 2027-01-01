@@ -10,7 +10,7 @@ import { automaticBanks, rigPatchStateSchema, type RigPatchState } from '../doma
 
 import { darkSpotOneLook, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 
-import { SpotOneSweep, sweepAxes, sweepLook, type Sweep } from '../domain/spot-one-sweep';
+import { SpotOneSweep, sweepAxes, sweepLook, type LightingCue } from '../domain/spot-one-sweep';
 
 const channels = [
   { name: 'Rot', color: '#ff4545' },
@@ -210,7 +210,8 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   const rendered = useMemo(() => local && lighting ? lightingFrame(lighting, now) : undefined, [local, lighting, now]);
   const dimming = useRef<SpotOneDimming>(new SpotOneDimming());
   const sweep = useRef<SpotOneSweep>(new SpotOneSweep());
-  const [localSweep, setLocalSweep] = useState<Sweep>();
+  const [cue, setCue] = useState<LightingCue>({ gain: 1 });
+  const localSweep = cue.sweep;
   const { pan: panEnabled, tilt: tiltEnabled } = sweepAxes(patch.map(spot => spot.spotOneAim));
   const [localBeams, setLocalBeams] = useState<ReadonlyMap<string, SpotOneLook>>();
   useEffect(() => {
@@ -220,11 +221,11 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
   useEffect(() => {
     if (!rendered) {
       setLocalBeams(undefined);
-      setLocalSweep(undefined);
+      setCue({ gain: 1 });
       return;
     }
     setLocalBeams(dimming.current.sample(rendered, now));
-    setLocalSweep(sweep.current.sample(rendered, now, { pan: panEnabled, tilt: tiltEnabled }));
+    setCue(sweep.current.sample(rendered, now, { pan: panEnabled, tilt: tiltEnabled }));
   }, [rendered, now, panEnabled, tiltEnabled]);
   const savedSlots = useMemo(() => rig && automaticBanks(rig.saved), [rig]);
   const localLights = new Map(rendered?.spots.map(spot => [spot.id, spot]));
@@ -243,7 +244,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       const slot = fixture.status === 'active' ? sentPatch.get(fixture.outputId)?.automaticSlot
         : savedSlots?.get(fixture.outputId) ?? sentPatch.get(fixture.outputId)?.automaticSlot;
       const light = slot === undefined ? localLights.get(fixture.sourceId) : rendered?.banks?.[slot];
-      return light && localSweep === undefined ? apeLabsPreviewValues(light) : darkSpot;
+      return light && localSweep === undefined ? apeLabsPreviewValues({ ...light, intensity: light.intensity * cue.gain }) : darkSpot;
     }
     return output.source === 'sent' && matchesSentPatch(fixture) ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
   }
@@ -256,7 +257,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       }
       if (fixture.status === 'draft') return;
       const look = localBeams?.get(fixture.sourceId);
-      return look && { ...look, pan: fixture.frontAim.pan, tilt: fixture.frontAim.tilt };
+      return look && { ...look, dimmer: Math.round(look.dimmer * cue.gain), pan: fixture.frontAim.pan, tilt: fixture.frontAim.tilt };
     }
     if (output.source !== 'sent' || !matchesSentPatch(fixture)) return;
     const sentLook = output.spotOnes.get(fixture.outputId);

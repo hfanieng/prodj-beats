@@ -64,8 +64,8 @@ export class DmxControl {
       const scene = automatic();
       const smoothed = patch.some(fixture => fixture.spotOneAim) ? this.spotOneDimming.sample(scene, at) : undefined;
       if (!axes.pan && !axes.tilt) this.spotOneSweep.reset();
-      const sweep = this.spotOneSweep.sample(scene, at, axes);
-      return encodeMonitorUniverse(scene, master, patch, smoothed, sweep);
+      const { sweep, gain } = this.spotOneSweep.sample(scene, at, axes);
+      return encodeMonitorUniverse(scene, sweep ? master : master * gain, patch, smoothed, sweep);
     }
     if (patch === this.patch && this.manualFrame) return this.manualFrame;
     const data = encodeMonitorUniverse({
