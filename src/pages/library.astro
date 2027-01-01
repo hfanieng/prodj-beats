@@ -75,9 +75,11 @@ const columns = [
       <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
     </div>
   </ListView>
-  <template id="library-view-action">
-    <LinkButton href="/library/" size="compact"><Icon name="view" size={16} /><span></span></LinkButton>
-  </template>
+  {(['lyrics', 'lighting'] as const).map(detail => (
+    <template id={`library-view-${detail}`}>
+      <LinkButton href="/library/" size="compact" iconOnly><Icon name={detail} size={16} /></LinkButton>
+    </template>
+  ))}
   <template id="library-lyrics-refresh">
     <ActionButton type="button" variant="secondary" size="compact" iconOnly><Icon name="reset" size={16} /></ActionButton>
   </template>
@@ -102,7 +104,10 @@ const columns = [
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
   const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
-  const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
+  const viewTemplates = {
+    lyrics: document.querySelector<HTMLTemplateElement>('#library-view-lyrics')!,
+    lighting: document.querySelector<HTMLTemplateElement>('#library-view-lighting')!,
+  };
   const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
   let search = new URLSearchParams(location.search);
@@ -131,9 +136,9 @@ const columns = [
     actions.className = 'data-table__actions';
     const links = document.createElement('div');
     links.className = 'library-actions';
-    if (track.hasLyrics) links.append(viewAction(track, 'lyrics', 'Lyrics'));
+    if (track.hasLyrics) links.append(viewAction(track, 'lyrics'));
     else if (track.lrclibId) links.append(refreshAction(track));
-    if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
+    if (track.hasLighting) links.append(viewAction(track, 'lighting'));
     if (links.childElementCount) actions.append(links);
     else actions.textContent = '–';
     for (const [column, value] of columns) {
@@ -180,15 +185,15 @@ const columns = [
     }
   });
 
-  function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
-    const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
+  function viewAction(track: CatalogTrack, detail: keyof typeof viewTemplates) {
+    const link = viewTemplates[detail].content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
     const params = new URLSearchParams({ track: String(track.id) });
     link.href = `/library/${detail}/?${params}`;
     link.dataset.detail = detail;
+    const label = detail === 'lyrics' ? 'Lyrics' : 'Lighting';
     const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
     link.title = description;
     link.setAttribute('aria-label', description);
-    link.querySelector('span')!.textContent = label;
     return link;
   }
 
@@ -384,7 +389,7 @@ const columns = [
   @media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
     :global(#library-list) {
       --data-table-max-height: calc(100dvh - 11.5rem);
-      --data-table-actions-width: 10.5rem;
+      --data-table-actions-width: 5rem;
     }
     :global(#library-list table) { table-layout: fixed; }
     :global(#library-list td) {

@@ -870,10 +870,11 @@ das Signal der ersten eigenen Position dieser Traverse oder ein Standardsignal.
 Patch erst über **Für DMX übernehmen**.
 Die Dropdowns in **Fixtures** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
-versioniertes Archiv unter `vendor/hfanieng-ui-0.7.9.tgz` vor. Die verwendeten
+versioniertes Archiv unter `vendor/hfanieng-ui-0.7.10.tgz` vor. Die verwendeten
 Dropdown-Dateien stimmen mit `packages/ui` in Compliance Tools überein.
 In **Library**, **Fixtures** und **Rigs** kannst du Datenspalten an der Kante des
 Spaltenkopfs ziehen oder die Breite am fokussierten Griff mit den Pfeiltasten ändern.
+Die Library verwendet das Untertitel-Symbol für Lyrics und den Scheinwerfer für Lighting.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
