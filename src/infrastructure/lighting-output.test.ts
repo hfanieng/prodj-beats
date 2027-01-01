@@ -380,12 +380,20 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   const control = new DmxControl(active);
   const send = (at: number, phrase: string, beatWithinBar: number) => output.sendPatch(0, (patch, axes) =>
     control.frame(() => ({ phrase, beatWithinBar, status: 'synced',
-      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, axes));
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 },
+        { id: 'B1', color: [1, 0, 0, 0], intensity: 0 },
+        { id: 'B2', color: [0, 0, 1, 0], intensity: 0 }] }), patch, at, axes));
   const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!.data;
   const moving = () => output.status().lastFrame?.slice(1).map(row => row.spotOne?.tilt);
+  const wheels = (color: number, gobo: number, dimmer: number) => {
+    for (const offset of [0, 11]) {
+      assert.deepEqual([...delivered(2).slice(offset + 4, offset + 11)], [color, gobo, 0, dimmer, 0, 0, 0]);
+    }
+  };
   await send(0, 'verse-1', 1);
   assert.equal(delivered(1)[0], 255);
   await send(1000, 'chorus', 2);
+  wheels(5, 0, 0);
   assert.equal(delivered(1)[0], 255);
   await send(2000, 'chorus', 1);
   assert.deepEqual(moving(), [32768, 10000, 2]);
@@ -400,15 +408,25 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
   assert.ok(delivered(1).every(byte => byte === 0));
   await send(4000, 'chorus', 1);
+  wheels(15, 12, 89);
   assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [89, 89, 0]);
   assert.deepEqual([delivered(2)[0], delivered(2)[1], delivered(2)[11], delivered(2)[12]], [0, 0, 0, 111]);
 
   await send(7000, 'chorus', 1);
   assert.deepEqual(moving(), [16384, 18000, 2]);
+  wheels(35, 20, 0);
+  await send(8000, 'chorus', 1);
+  wheels(35, 20, 89);
   await send(11000, 'chorus', 1);
   assert.deepEqual(moving(), [0, 26000, 2]);
+  wheels(15, 28, 0);
+  await send(12000, 'chorus', 1);
+  wheels(15, 28, 89);
   await send(15000, 'verse-2', 1);
   assert.deepEqual(moving(), [16384, 18000, 2]);
+  wheels(35, 12, 0);
+  await send(16000, 'verse-2', 1);
+  wheels(35, 12, 89);
   assert.ok(delivered(1).every(byte => byte === 0));
   await send(18500, 'verse-2', 1);
   assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
@@ -418,6 +436,7 @@ test('automatic SpotOne sweep traverses only the calibrated range and mutes othe
   await send(19500, 'verse-2', 1);
   assert.equal(delivered(1)[0], 127);
   await send(20000, 'verse-2', 1);
+  wheels(5, 0, 0);
   assert.deepEqual(moving(), [32768, 10000, 2]);
   assert.equal(delivered(1)[0], 255);
 

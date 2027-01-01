@@ -1,7 +1,7 @@
 import { APE_LABS_RGBW_16, encodeApeLabsRgbw16, decodeApeLabsRgbw16 } from './fixture-profile';
 import type { LightOutput } from './light-output';
 import type { SentFixture } from './lighting-output-status';
-import { darkSpotOneLook, encodeSpotOne11, spotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
+import { darkSpotOneLook, parkedSpotOne, encodeSpotOne11, spotOneLook, type SpotOneAim, type SpotOneLook, type SpotOneScene } from './purelight-muvy-spotone';
 import { sweepLook, type Sweep } from './spot-one-sweep';
 import { DEFAULT_RIG, RIG_POSITIONS } from './rig';
 
@@ -35,6 +35,10 @@ export function encodeMonitorUniverse(frame: LightingScene, masterDimmer = 1,
       if (sweep !== undefined) {
         const look = sweepLook(spotOneAim, sweep, masterDimmer, frame.status === 'synced');
         data.set(encodeSpotOne11({ pan: look.pan, tilt: look.tilt }, look), startAddress - 1);
+        continue;
+      }
+      if (parkedSpotOne(spotOneAim)) {
+        data.set(encodeSpotOne11(spotOneAim, darkSpotOneLook), startAddress - 1);
         continue;
       }
       const sampled = smoothed?.get(sourceId) ?? darkSpotOneLook;

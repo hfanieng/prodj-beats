@@ -301,7 +301,9 @@ in Rig-Reihenfolge als Midtruss und Backtruss 2. Die Midtruss wechselt zwischen
 innerem und äußerem Paar, Backtruss 2 läuft rückwärts. Je vier Fixtures in
 Rig-Reihenfolge wiederholen das Muster. Im Wash bleiben beide Gruppen ruhig.
 Die manuelle Signalzuordnung bleibt erhalten. Moving Heads zählen bei der
-Zuordnung nicht mit. In Ruhe folgen sie der Helligkeit aller vier Traversen.
+Zuordnung nicht mit. Bei konfiguriertem Tilt-Ziel bleibt der Dimmer in der
+Startposition geschlossen. Während der Tilt-Fahrt wechseln Farbe und Gobo
+alle vier Sekunden.
 Vor und nach jeder Fahrt blendet die Automatik das Lichtbild über jeweils
 eine Sekunde aus und ein. Während der [Fahrten](docs/purelights/muvy-spotone/README.md#zusammenspiel-mit-den-traversen)
 bleiben alle RGBW-Spots dunkel.
@@ -1196,7 +1198,8 @@ Automatic mode uses the first two additional RGBW trusses in rig order as
 Midtruss and Backtruss 2. The former alternates inner and outer pairs while
 the latter runs a reverse chase. Patterns repeat every four fixtures in rig
 order. Both hold steady during a wash. Manual routing stays unchanged.
-Stationary moving heads follow the combined brightness of all four trusses.
+Heads with a Tilt target stay dark at home. During Tilt sweeps, colours and
+fixed gobos change every four seconds.
 The scene fades out for one second before each sweep and back in for one
 second afterwards. All RGBW fixtures stay dark throughout the movement.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,

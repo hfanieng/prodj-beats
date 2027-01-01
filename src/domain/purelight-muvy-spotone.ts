@@ -39,6 +39,11 @@ export const spotOneLookSchema = z.object({
 export type SpotOneLook = z.infer<typeof spotOneLookSchema>;
 export const darkSpotOneLook: SpotOneLook = { color: 5, gobo: 0, dimmer: 0 };
 
+// A configured Tilt sweep parks at its start, not at a fixed lighting position.
+export function parkedSpotOne(aim: SpotOneAim) {
+  return aim.lowerTilt !== undefined;
+}
+
 export function spotOneLook(light?: LightOutput, masterDimmer = 1, phrase?: string | null): SpotOneLook {
   if (!light) return darkSpotOneLook;
 
@@ -54,6 +59,17 @@ export function spotOneLook(light?: LightOutput, masterDimmer = 1, phrase?: stri
   // Fixed pattern in the chorus and drop. No rotation or shake ranges.
   const gobo = phrase?.startsWith('chorus') || phrase === 'drop' ? 24 : 0;
   return { color: filter.channel, gobo, dimmer };
+}
+
+// Use the two palette colours even when their RGBW chases are currently dimmed.
+export function tiltFilters(scene: SpotOneScene): readonly [number, number] {
+  const channels = ['B1', 'B2'].map(id => {
+    const source = scene.spots.find(spot => spot.id === id);
+    return source && spotOneLook({ color: source.color, intensity: 1 }).color;
+  });
+  const primary = channels[0] && channels[0] !== 5 ? channels[0] : 35;
+  const accent = channels[1];
+  return [primary, accent && accent !== 5 && accent !== primary ? accent : primary === 75 ? 35 : 75];
 }
 
 export type SpotOneScene = {

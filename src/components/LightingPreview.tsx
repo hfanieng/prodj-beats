@@ -8,7 +8,7 @@ import { apeLabsPreviewValues, apeLabsSpotPreview, type Rgbw16 } from '../domain
 import type { ViewSource } from '../domain/live-input';
 import { automaticBanks, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
 
-import { darkSpotOneLook, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
+import { darkSpotOneLook, parkedSpotOne, previewSpotOneLook, sameSpotOneAim, SpotOneDimming, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 
 import { SpotOneSweep, sweepAxes, sweepLook, type LightingCue } from '../domain/spot-one-sweep';
 
@@ -256,6 +256,9 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
         return sweepLook(fixture.frontAim, localSweep, 1, rendered?.status === 'synced');
       }
       if (fixture.status === 'draft') return;
+      if (parkedSpotOne(fixture.frontAim)) {
+        return { ...darkSpotOneLook, pan: fixture.frontAim.pan, tilt: fixture.frontAim.tilt };
+      }
       const look = localBeams?.get(fixture.sourceId);
       return look && { ...look, dimmer: Math.round(look.dimmer * cue.gain), pan: fixture.frontAim.pan, tilt: fixture.frontAim.tilt };
     }

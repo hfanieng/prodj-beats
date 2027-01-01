@@ -88,7 +88,7 @@ Beim Einschalten der Art-Net-Ausgabe verwendet ProDJ Beats die zuletzt
    Art-Net-Ziels in **Connections**. Gib den Dimmer frei, sobald beide Spots
    stillstehen und auf ihren Zielbereich ausgerichtet sind.
 
-Die Lichtautomatik übersetzt die aktuelle Lichtfarbe in eine feste Position
+Für fest ausgerichtete Spots ohne Tilt-Ziel übersetzt die Lichtautomatik die aktuelle Lichtfarbe in eine feste Position
 des Farbrads und glättet die automatische Intensität am Dimmer. Eine volle
 Rampe dauert rund 0,5 Sekunden beim Aufblenden und 0,9 Sekunden beim
 Abblenden. Kurze Lichtimpulse schlagen dadurch weniger stark durch. Im Refrain und Drop
@@ -105,9 +105,11 @@ Ausrichtung müssen an den montierten Geräten geprüft werden.
 
 ### Zusammenspiel mit den Traversen
 
-In Ruhe bestimmt der Mittelwert der vier höchsten Dimmerwerte (je einer pro
+Bei fest ausgerichteten Spots ohne Tilt-Ziel bestimmt der Mittelwert der vier höchsten Dimmerwerte (je einer pro
 Traverse) die Helligkeit beider Köpfe, skaliert auf maximal 35 % vor dem Master.
-Die Farbe folgt weiter der zugeordneten Lichtquelle. Am ersten erkannten
+Die Farbe folgt weiter der zugeordneten Lichtquelle. Bei konfiguriertem
+unterem Tilt-Ziel bleibt der Dimmer in der Startposition auch im manuellen
+Betrieb geschlossen. Am ersten erkannten
 Taktanfang des Abschnitts blendet die Automatik das gesamte Lichtbild in einer
 Sekunde aus. Erst danach beginnt die Bewegung. Die Lichtkegel blenden während
 der ersten und letzten Sekunde des sichtbaren Schwenks sanft ein und aus.
@@ -122,9 +124,13 @@ unteren Stellung ein. Für die kalibrierten Testgeräte beginnt die Fahrt bei
 Bereich liegen. Ohne unteres Ziel bleibt der Spot fest ausgerichtet.
 
 Nach der Übernahme in Rigs lösen Refrain und Drop die Tilt-Fahrt aus. Die Köpfe fahren in acht Sekunden abwärts und
-in acht Sekunden zurück. Pan bleibt fest. Währenddessen leuchten nur die
-Spots mit konfigurierter Fahrt in Weiß bei bis zu 35 % vor dem Master-Dimmer. Danach
-übernimmt wieder die normale Lichtautomatik.
+in acht Sekunden zurück. Pan bleibt fest. Beide Spots verwenden synchron
+die Grund- und Akzentfarbe von B1 und B2 zum Fahrtbeginn. Bei Weiß oder
+identischen Filtern ergänzen Blau und Cyan die Palette. Die festen Gobo-Werte
+wechseln alle vier Sekunden (12 → 20 → 28 → 12). Bei jedem Wechsel blenden
+die Köpfe in 300 ms ab, bleiben 200 ms dunkel und blenden in 300 ms wieder
+auf. Der Dimmer erreicht höchstens 35 % vor dem Master. Die Tilt-Bewegung
+läuft durch. Die tatsächlichen Gobomotive sind am Gerät zu prüfen.
 
 ### Seitliche Fahrt mit Gobowechsel
 
