@@ -224,15 +224,13 @@ bei 1920 × 1080 ohne Scrollen auf eine Seite.
 
 #### Physische Art-Net-Ausgabe
 
-Die Ausgabe ist standardmäßig deaktiviert. Wähle in **Connections** ein
-erkanntes Gerät samt Ausgangsuniversum oder den in `.env.local` konfigurierten
-Showtec NET-2 (Universum 1). Wenn die Ausgabe deaktiviert ist, ist das
-konfigurierte Ziel in Connections vorausgewählt. Es bleibt auch ohne
-ArtPoll-Antwort auswählbar und ist entsprechend gekennzeichnet. Aktiviere die
-Ausgabe ausdrücklich über **DMX Control**. Wähle bei Bedarf ein **zweites
-Zielgerät** mit einem anderen Ausgangsuniversum. Empfangsports stehen im
-Geräteinventar. Für die Ausgabe kommen gemeldete Ausgänge und das konfigurierte
-Ersatzziel infrage, sofern es nicht als Eingang gemeldet wird.
+ProDJ Beats aktiviert **DMX Control** beim Start für die zuletzt gewählten
+Art-Net-Ausgänge. Schalte **DMX Control** in **Connections** aus, damit die
+Ausgabe auch nach einem Neustart ausgeschaltet bleibt. Ohne gespeicherte Auswahl
+gilt der in `.env.local` konfigurierte Showtec NET-2 (Universum 1), sofern
+`ARTNET_SHOWTEC_ENABLED` dort nicht auf `false` steht. Ohne bekanntes Ziel
+wartet die App auf eine Auswahl. In **Connections** kannst du ein zweites Ziel
+mit einem anderen Ausgangsuniversum wählen. Empfangsports stehen im Geräteinventar.
 Der Sender verwendet Unicast auf UDP 6454. Das erste Ziel und der lokale
 Protokol-Monitor erhalten den jeweils primären Frame. Das zweite Ziel erhält
 einen eigenen Frame mit den Fixtures seines Universums.
@@ -1122,13 +1120,13 @@ address, output universe and current sender status.
 
 #### Physical Art-Net output
 
-Hardware output starts disabled. In **Connections**, choose a discovered
-Art-Net output or the Showtec NET-2 configured in `.env.local` (universe 1).
-Connections preselects the configured target while output is disabled. The target
-remains selectable without an ArtPoll reply and is labeled accordingly. Explicitly
-enable **DMX Control** to start output. Choose a second device output in
-**Connections** to send to two distinct universes simultaneously. Reported
-input ports are listed in discovery. The sender uses UDP 6454 unicast.
+ProDJ Beats enables **DMX Control** at startup for the last selected Art-Net
+outputs. Switch off **DMX Control** in **Connections** to keep it off across
+restarts. On first startup, the Showtec NET-2 configured in `.env.local`
+(universe 1) is used unless `ARTNET_SHOWTEC_ENABLED` is set to `false`.
+Without a known destination, the app waits for a selection. Choose a second
+destination in **Connections** to send to two distinct output universes.
+Reported input ports are listed in discovery. The sender uses UDP 6454 unicast.
 The first output and the local Protokol monitor receive the primary frame.
 The second output receives only fixtures assigned to its universe.
 

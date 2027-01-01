@@ -1,3 +1,4 @@
+import { readArtNetPreferences, saveArtNetPreferences } from './art-net-preferences';
 import { ipadOverview } from '../application/ipad-monitor';
 import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
@@ -41,7 +42,7 @@ import { matchLocalSylt, readLocalLrc } from './local-lrc';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
-/** One development sender; hardware is opt-in. Uses the existing HTTP server. */
+/** One development sender using the existing HTTP server. */
 export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
   let env: Record<string, string | undefined> = {};
   const stopByConfig = new WeakMap<ResolvedConfig, () => Promise<void>>();
@@ -183,7 +184,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       server.httpServer?.once('close', () => { library?.close(); cache?.close(); });
       const rigPatch = new RigPatchStore(resolve(server.config.root, '.local/rig-patch.json'), message => server.config.logger.warn(message));
       const control = new DmxControl(rigPatch.outputPatch());
-      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
+      const sink = await LightingOutput.open({ ...env, ARTNET_SHOWTEC_ENABLED: undefined }, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
       server.middlewares.use('/api/rig-patch', (request, response) => {
         void rigPatch.handle(request, response, patch => control.setPatch(patch), () => sink.patchRoutingUnlocked);
       });
@@ -228,6 +229,31 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const { device: configuredName, address: configuredAddress, universe: configuredUniverse } = configuredShowtecTarget(env);
       const configuredArtNetTarget = isArtNetUnicastAddress(configuredAddress)
         ? { name: configuredName, address: configuredAddress, universe: configuredUniverse } : null;
+      const preferencesPath = resolve(root, '.local/art-net-output.json');
+      const warn = (message: string) => server.config.logger.warn(message);
+      let preferences = readArtNetPreferences(preferencesPath, {
+        enabled: env.ARTNET_SHOWTEC_ENABLED?.trim() !== 'false',
+        targets: configuredArtNetTarget ? [configuredArtNetTarget] : []
+      }, warn);
+      const networkTargets = (targets: typeof preferences.targets): NetworkTarget[] | null => {
+        const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
+        const selected: NetworkTarget[] = [];
+        for (const { name, address, universe } of targets) {
+          const iface = interfaceForPeer(address, candidates);
+          if (!iface) return null;
+          selected.push({ device: name, address, universe, localAddress: iface.info.address });
+        }
+        return selected;
+      };
+      const savePreferences = (next: typeof preferences) => {
+        if (!saveArtNetPreferences(preferencesPath, next, warn)) return 500;
+        preferences = next;
+        return 204;
+      };
+      if (preferences.enabled && preferences.targets.length) {
+        const selected = networkTargets(preferences.targets);
+        if (!selected || !await sink.select(selected)) warn('[Art-Net] DMX-Ausgabe konnte beim Start nicht aktiviert werden.');
+      }
       let usbRead: Promise<number | null> | undefined;
       let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
@@ -259,29 +285,33 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             selectingUsb = true;
             try {
               await usbRead;
-              return await sink.select('rb-dmx1') ? 204 : 409;
+              if (!await sink.select('rb-dmx1')) return 409;
+              return savePreferences({ ...preferences, enabled: false });
             } finally { selectingUsb = false; }
           }
           if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
-          if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
+          if (command.type === 'art-net-off' || command.type === 'dmx-off') {
+            if (!await sink.select(null)) return 409;
+            return savePreferences({ ...preferences, enabled: false });
+          }
           const scan = discovery?.status(Date.now());
           const nodes = scan?.state === 'complete' ? scan.nodes : [];
-          const targets = artNetTargets(nodes, configuredArtNetTarget);
-          const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
-          const selected: NetworkTarget[] = [];
-          for (const choice of command.type === 'art-net-pair' ? [command, command.secondary] : [command]) {
+          const targets = artNetTargets(nodes, configuredArtNetTarget, preferences.targets);
+          const choices = command.type === 'art-net-pair' ? [command, command.secondary] : [command];
+          const chosen: typeof preferences.targets = [];
+          for (const choice of choices) {
             const node = targets.find(target => target.address === choice.address && target.universe === choice.universe);
             if (!node) return 404;
-            const iface = interfaceForPeer(node.address, candidates);
-            if (!iface) return 409;
-            selected.push({ device: node.name, address: node.address, universe: node.universe, localAddress: iface.info.address });
+            const { name, address, universe } = node;
+            chosen.push({ name, address, universe });
           }
-          if (!await sink.select(selected)) return 409;
+          const selected = networkTargets(chosen);
+          if (!selected || !await sink.select(selected)) return 409;
           for (const node of selected) {
             const discovered = nodes.find(item => item.address === node.address);
             server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? { ...node, name: node.device })} · Universum ${node.universe}`);
           }
-          return 204;
+          return savePreferences({ enabled: true, targets: chosen });
         });
       });
       server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
@@ -300,7 +330,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
-          configuredArtNetTarget,
+          configuredArtNetTarget, savedArtNetTargets: preferences.targets,
           target: { transport, device, address, universe, secondaryTarget, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
           linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
           apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),

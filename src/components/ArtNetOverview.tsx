@@ -53,16 +53,19 @@ export default function ArtNetOverview({ overview }: { overview: InputOverview |
   const target = overview?.target;
   const nodes = scan?.state === 'complete' ? scan.nodes : [];
   const configured = overview?.configuredArtNetTarget;
-  const targets = artNetTargets(nodes, configured);
+  const saved = overview?.savedArtNetTargets;
+  const targets = artNetTargets(nodes, configured, saved);
   const showUsbTarget = overview?.usbAuthorizationAvailable || target?.transport === 'usb';
   const active = overview?.output === 'disabled' ? '' : target?.transport === 'usb' ? 'rb-dmx1'
     : target?.address ? `${target.address}/${target.universe}` : '';
-  const defaultChoice = configured ? `${configured.address}/${configured.universe}` : '';
+  const defaultTarget = saved?.[0] ?? configured;
+  const defaultChoice = defaultTarget ? artNetKey(defaultTarget) : '';
   const choice = targetChoice ?? (active || defaultChoice);
   const selected = targets.find(item => item.key === choice);
   const wantsUsb = choice === 'rb-dmx1';
   const activeSecondary = target?.secondaryTarget ? artNetKey(target.secondaryTarget) : '';
-  const nextSecondary = secondaryChoice ?? activeSecondary;
+  const savedSecondary = saved?.[1];
+  const nextSecondary = secondaryChoice ?? (activeSecondary || (choice === defaultChoice && savedSecondary ? artNetKey(savedSecondary) : ''));
   const secondaryTargets = targets.filter(item => item.universe !== selected?.universe);
   const secondary = secondaryTargets.find(item => item.key === nextSecondary);
   const canEnable = wantsUsb ? usb === 1 && overview?.usbAuthorizationAvailable : !!selected && (!nextSecondary || !!secondary);

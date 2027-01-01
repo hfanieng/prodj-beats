@@ -41,6 +41,7 @@ export type TwinklyStatus = { address: string | null; phase: TwinklyPhase; varia
 
 export interface InputOverview {
   configuredArtNetTarget?: ArtNetTarget | null;
+  savedArtNetTargets?: ArtNetTarget[];
   twinkly?: TwinklyStatus;
   linkPackets?: import('../domain/events').DiagnosticsEvent['payload']['lastPackets'];
   usbPacketAt: number | null;
