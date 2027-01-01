@@ -257,7 +257,8 @@ h2 {
 .artwork-stage {
   display: grid;
   height: 100%;
-  grid-template-rows: minmax(0, 4fr) minmax(max-content, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .5rem;
   padding-block: .5rem;
   text-align: center;
   overflow-wrap: anywhere;
@@ -267,15 +268,13 @@ h2 {
   display: grid;
   min-width: 0;
   min-height: 0;
-  place-items: end center;
+  place-items: center;
   container-type: size;
 }
 
 .artwork-stage__image {
-  position: relative;
   width: min(100cqw, calc(100cqh * var(--artwork-ratio)));
   aspect-ratio: var(--artwork-ratio);
-  container-type: size;
 }
 
 .artwork-stage__image img {
@@ -287,10 +286,6 @@ h2 {
 
 .artwork-stage .artwork__fallback {
   padding: .5rem;
-}
-
-.artwork-stage__lower {
-  padding-top: .5rem;
 }
 
 .artwork-stage__track {
@@ -313,23 +308,15 @@ h2 {
 }
 
 .artwork-stage__lyrics {
-  position: absolute;
-  inset: auto 0 0;
-  height: 20%;
-  display: grid;
-  place-items: center;
-  padding: .25rem 4%;
-  overflow: hidden;
-  background: linear-gradient(180deg, rgb(0 0 0 / .55), rgb(0 0 0 / .92));
-  color: #fff;
-  font-size: clamp(.65rem, min(4.5cqw, 6cqh, calc(15cqh / var(--lyric-lines))), 2.75rem);
+  margin: 0;
+  min-block-size: 2.24em;
+  padding-inline: 4%;
+  font-size: clamp(1.1rem, min(3.2vw, 4dvh), 2.75rem);
   font-weight: 650;
   line-height: 1.12;
   white-space: pre-line;
   text-wrap: balance;
 }
-
-.artwork-stage__lyrics:empty { padding: 0; background: none; }
 
 .deck-card__header,
 .deck-card__body {

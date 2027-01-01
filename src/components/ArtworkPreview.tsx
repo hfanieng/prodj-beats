@@ -49,6 +49,11 @@ export default function ArtworkPreview() {
   const waiting = status === 'connecting' ? 'Verbinde mit djay Pro OSC …' : 'Kein aktueller Track';
 
   return <section class="artwork-stage" aria-label="Aktueller Track">
+    <header class="artwork-stage__track">
+      {artist && <p class="artwork-stage__artist">{artist}</p>}
+      {title ? <h2>{title}</h2> : <p role="status">{waiting}</p>}
+      {album && <p class="artwork-stage__album">{album}</p>}
+    </header>
     <div class="artwork-stage__cover">
       <div class="artwork-stage__image" style={{ '--artwork-ratio': coverRatio }}>
         {cover ? <img src={cover} alt="Albumcover" onLoad={({ currentTarget }) => {
@@ -58,16 +63,8 @@ export default function ArtworkPreview() {
         }} /> : <div class="artwork__fallback" role="status">
           {key && artwork === undefined ? 'Cover wird geladen …' : 'Kein Cover verfügbar'}
         </div>}
-        <div class="artwork-stage__lyrics" aria-live="polite" aria-atomic="true"
-          style={{ '--lyric-lines': lyricText?.split('\n').length ?? 1 }}>{lyricText}</div>
       </div>
     </div>
-    <div class="artwork-stage__lower">
-      <header class="artwork-stage__track">
-        {artist && <p class="artwork-stage__artist">{artist}</p>}
-        {title ? <h2>{title}</h2> : <p role="status">{waiting}</p>}
-        {album && <p class="artwork-stage__album">{album}</p>}
-      </header>
-    </div>
+    <p class="artwork-stage__lyrics" aria-live="polite" aria-atomic="true">{lyricText}</p>
   </section>;
 }

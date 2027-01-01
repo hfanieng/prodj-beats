@@ -689,10 +689,9 @@ Bei einem eindeutigen Library-Treffer mit LRCLIB-Verknüpfung verwenden
 Library-Fassung statt zu den direkt gemeldeten OSC-Metadaten passen.
 
 Der Tab **Artwork** direkt nach **Lyrics** öffnet die Seite `/artwork/`.
-Sie zeigt das Cover des aktiven djay-Pro-OSC-Tracks auf rund 80 % der
-verfügbaren Höhe. Darunter stehen Interpret, Titel und Album aus der lokalen
-Library. Die passenden lokalen Lyrics zur OSC-Wiedergabeposition liegen
-als Overlay über den unteren 20 % des Covers. Mehrzeilige Cues und Zeilen mit derselben Zeitmarke
+Über dem Cover des aktiven djay-Pro-OSC-Tracks stehen Interpret, Titel und
+Album aus der lokalen Library. Darunter zeigt die Seite die passenden
+lokalen Lyrics zur OSC-Wiedergabeposition. Mehrzeilige Cues und Zeilen mit derselben Zeitmarke
 erscheinen gemeinsam. Bei fehlender Zuordnung oder einem leeren Cue bleibt
 der Bereich frei. Die Zuordnung vergleicht Titel, Dauer und vorhandene Angaben
 zu Interpret und Album. Bei fehlendem oder mehrdeutigem Cover bleibt ein
@@ -1495,10 +1494,9 @@ link, `/lyrics/` and `/artwork/` can also use local lyrics matched against
 that Library entry's metadata.
 
 The **Artwork** tab directly after **Lyrics** opens `/artwork/`.
-It shows the active djay Pro OSC track’s cover in roughly 80% of the
-available height. The artist, track title and album from the local library
-sit below it. The local lyrics at the OSC playback position appear over the
-bottom 20% of the cover. Multiline cues and lines sharing a timestamp appear together.
+The artist, track title and album from the local library appear above the
+active djay Pro OSC track's cover. Local lyrics at the OSC playback position
+appear below the cover. Multiline cues and lines sharing a timestamp appear together.
 When there is no match or the cue is blank, the area stays empty.
 Matching uses the title, duration and any available
 artist and album metadata. A missing or ambiguous cover shows a placeholder.
