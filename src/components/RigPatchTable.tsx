@@ -37,11 +37,7 @@ export default function RigPatchTable() {
     void (async () => {
       try {
         const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) });
-        if (response.status === 423) {
-        setFailure('Schalte DMX Control aus, bevor du die DMX-Zuordnung oder Frontposition eines SpotOne übernimmst.');
-        return;
-      }
-      if (!response.ok) throw new Error('Patch request failed');
+        if (!response.ok) throw new Error('Patch request failed');
         const state = rigPatchStateSchema.parse(await response.json());
         if (!active) return;
         setRows(state.saved.fixtures);
@@ -124,6 +120,10 @@ export default function RigPatchTable() {
         body: JSON.stringify(command.data), signal: AbortSignal.timeout(3000) });
       if (response.status === 409) {
         setFailure('Der gespeicherte Patch oder der Fixture-Katalog wurde inzwischen geändert. Lade Rigs neu.');
+        return;
+      }
+      if (response.status === 423) {
+        setFailure('Schalte DMX Control aus, bevor du die DMX-Zuordnung oder feste Ausrichtung eines SpotOne übernimmst.');
         return;
       }
       if (!response.ok) throw new Error('Patch request failed');

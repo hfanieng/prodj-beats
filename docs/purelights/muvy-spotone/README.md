@@ -51,19 +51,20 @@ berücksichtigt die elf beziehungsweise zwölf Kanäle.
 
 ## Live-Ausgabe im 11-Kanal-Modus
 
-1. Richte jeden montierten Spot bei geschlossenem Dimmer nach vorne aus. Prüfe
-   mit dem Lichtpult am Gerät, welche DMX-Werte diese Frontposition ergeben.
+1. Richte jeden montierten Spot bei geschlossenem Dimmer auf seinen Zielbereich
+   aus. Für Back-Licht liegt der Spot hinter dem beleuchteten Bereich. Prüfe
+   mit dem Lichtpult am Gerät, welche DMX-Werte diese Ausrichtung ergeben.
    Für jede Achse ist der 16-Bit-Wert `Grobwert × 256 + Feinwert`.
 2. Trage unter **Fixtures** Universum, Startadresse und die geprüften Pan- und
    Tilt-Werte ein. Die Werte hängen von Montage sowie **rPAN** und **rTIL** ab.
 3. Schalte **DMX Control** aus, platziere den Spot in **Rigs** und wähle
    **Für DMX übernehmen**. Aktiviere **Blackout** vor dem Einschalten des
    Art-Net-Ziels in **Connections**. Gib den Dimmer frei, sobald beide Spots
-   stillstehen und nach vorne ausgerichtet sind.
+   stillstehen und auf ihren Zielbereich ausgerichtet sind.
 
-Die Lichtautomatik dimmt den weißen Spot an seiner festen Frontposition.
+Die Lichtautomatik dimmt den weißen Spot bei seiner festen Ausrichtung.
 Blackout und Abschalten der Ausgabe behalten Pan und Tilt bei und setzen den
 Dimmer auf null. Änderungen an der übernommenen Adresse, am Universum oder
-an der Frontposition eines Spots erfordern ausgeschaltetes **DMX Control**.
+an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.
 Das 12-Kanal-Profil bleibt im Rig-Entwurf verfügbar. Die Kanalbelegung und
-Frontstellung müssen an den montierten Geräten geprüft werden.
+Ausrichtung müssen an den montierten Geräten geprüft werden.

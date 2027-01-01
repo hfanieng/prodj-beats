@@ -344,7 +344,7 @@ export default function FixtureCatalog() {
   </>;
   const aimInputs = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && <div>
     {(['pan', 'tilt'] as const).map(axis => <label key={axis}>
-      {axis === 'pan' ? 'Frontposition Pan' : 'Frontposition Tilt'}
+      {axis === 'pan' ? 'Feste Ausrichtung (Pan)' : 'Feste Ausrichtung (Tilt)'}
       <input id={`fixture-front-${axis}`} form="fixture-editor" inputMode="numeric" placeholder="0–65535"
         value={editor[axis] ?? ''} disabled={pending}
         aria-invalid={Boolean(errors.frontAim)} aria-describedby="fixture-front-help"
@@ -352,7 +352,7 @@ export default function FixtureCatalog() {
     </label>)}
     <small id="fixture-front-help" class={errors.frontAim ? 'fixture-catalog-error' : undefined}>
       {errors.frontAim ? 'Gib für Pan und Tilt je eine ganze Zahl zwischen 0 und 65535 ein.'
-        : 'Nur am montierten Spot geprüfte DMX-Werte für die Ausrichtung nach vorne eintragen.'}
+        : 'Trage die am montierten Spot für den vorgesehenen Zielbereich geprüften DMX-Werte ein.'}
     </small>
   </div>;
   const addressInput = editor && <>

@@ -12,7 +12,7 @@ export function fixtureDmxBlockReason({ profileId, universe, frontAim }: {
   if (profileId === undefined || profileId === APE_LABS_RGBW_16.id) return;
   if (profileId !== PURELIGHT_MUVY_SPOTONE_11.id) return 'DMX-Ausgabe für dieses Profil folgt.';
   if (universe === undefined) return 'Art-Net-Universum in Fixtures zuordnen.';
-  if (!frontAim) return 'Geprüfte Frontposition in Fixtures eintragen.';
+  if (!frontAim) return 'Geprüfte Ausrichtung in Fixtures eintragen.';
 }
 export const fixtureProfileIdSchema = z.literal(FIXTURE_CATALOG_PROFILES.map(profile => profile.id), 'Wähle ein Geräteprofil.');
 
