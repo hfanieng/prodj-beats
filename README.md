@@ -853,6 +853,14 @@ DMX-Startadresse direkt in der Zeile ändern. Beim Anlegen und bei freien
 Fixtures ist die Adresse optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
+Für den **PURElight MUVY SpotOne (LIG0016704-000)** ist der 12-Kanal-Modus
+gemäß Handbuchstand 05/2022 als Geräteprofil verfügbar. Er belegt 12 Adressen,
+die höchste Startadresse ist 501. Prüfe am Gerät, ob **CHnd → 12CH**
+angeboten wird. Die Produktseite nennt auch einen Stand mit 9/11 Kanälen.
+Das 12-Kanal-Profil dient zur Katalogpflege. Rig-Platzierung und Ausgabe setzen
+eine spätere Unterstützung für Moving Heads voraus.
+[Handbuch 05/2022, Kanaltabelle](https://www.manualslib.de/manual/1438278/Purelight-Muvy-Spotone.html?page=28) ·
+[MUSIC STORE Produktseite](https://www.musicstore.com/en_OT/EUR/PURElight-MUVY-SpotOne-35W-LED/art-LIG0016704-000)
 Die Spalte **Venue** ist ein Platzhalter. Wähle zuerst **Truss**, dann eine
 der in **Rigs** definierten **Positionen** dieser Traverse. Die Zuordnung wird
 mit der Positionswahl gespeichert. „–“ löst eine bestehende Zuordnung aus dem
@@ -1636,6 +1644,12 @@ same row. You can enter an optional start address when creating a fixture or
 editing an unplaced fixture. The catalog uses it for later assignment.
 For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
+The **PURElight MUVY SpotOne (LIG0016704-000)** catalog profile follows the
+12-channel mode in the May 2022 manual. The highest start address is 501.
+Check for **CHnd → 12CH** on the fixture, as the product page also lists
+9/11-channel modes. Rig placement and output require future moving-head support.
+[May 2022 channel table](https://www.manualslib.de/manual/1438278/Purelight-Muvy-Spotone.html?page=28) ·
+[MUSIC STORE product page](https://www.musicstore.com/en_OT/EUR/PURElight-MUVY-SpotOne-35W-LED/art-LIG0016704-000)
 The **Venue** column is a placeholder. Choose a **Truss**, then a **Position**
 configured for that truss in **Rigs**. Selecting a position saves the placement.
 “–” clears an assignment in the draft. New placements need a DMX start address.

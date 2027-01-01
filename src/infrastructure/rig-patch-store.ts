@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname } from 'node:path';
 import { defaultRigPatchFields, rigPatchCommandSchema, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
-import { fixtureCatalogCommandSchema, fixtureCatalogSchema, type CatalogFixture } from '../domain/fixture-catalog';
+import { fixtureCatalogCommandSchema, fixtureCatalogSchema, fixtureProfileSupportsRig, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingPatch } from '../domain/lighting-patch';
 import { RIG_POSITIONS } from '../domain/rig';
@@ -55,7 +55,9 @@ export class RigPatchStore {
   }
 
   outputPatch(): LightingPatch {
-    const { trusses, fixtures } = this.state.active;
+    const { trusses } = this.state.active;
+    const supportedIds = new Set(this.state.catalog.filter(fixture => fixtureProfileSupportsRig(fixture.profileId)).map(fixture => fixture.id));
+    const fixtures = this.state.active.fixtures.filter(row => row.fixtureId && supportedIds.has(row.fixtureId));
     const standard: LightingPatch = RIG_POSITIONS.flatMap(id => {
       const fixture = fixtures.find(row => row.positionId === id);
       return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
@@ -110,7 +112,8 @@ export class RigPatchStore {
           row.positionId === placement.positionId)?.fixtureId ?? legacyFixtureId(placement.positionId)
       }));
       const ids = new Set(fixtures.map(row => row.fixtureId));
-      if (ids.size !== fixtures.length || [...ids].some(id => !this.state.catalog.some(fixture => fixture.id === id))) return 409;
+      if (ids.size !== fixtures.length || [...ids].some(id => !this.state.catalog.some(fixture =>
+        fixture.id === id && fixtureProfileSupportsRig(fixture.profileId)))) return 409;
       const saved = { trusses: patch.trusses, fixtures };
       const applying = action === 'apply';
       if (!this.save({ ...this.state, saved, active: applying ? saved : this.state.active })) return 500;
@@ -132,6 +135,7 @@ export class RigPatchStore {
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
       if ('expectedFields' in command && (existing?.name !== command.expectedFields.name
         || existing.profileId !== command.expectedFields.profileId)) return 409;
+      if ('expectedFields' in command && existing?.profileId !== command.fixture.profileId && this.placedIds().has(id)) return 409;
 
       let saved = this.state.saved;
       if (command.action === 'update-address') {
@@ -154,7 +158,9 @@ export class RigPatchStore {
               ...command.fixture, preferredStartAddress: fixture.preferredStartAddress
             };
           });
-      return this.save({ ...this.state, saved, catalog }) ? 204 : 500;
+      const validatedCatalog = fixtureCatalogSchema.safeParse(catalog);
+      if (!validatedCatalog.success) return 422;
+      return this.save({ ...this.state, saved, catalog: validatedCatalog.data }) ? 204 : 500;
     }, 32768);
   }
 }

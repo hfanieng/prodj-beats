@@ -169,6 +169,23 @@ In Connections kann ein erkanntes Deck die Automatik übersteuern. Der Eintrag
 gilt im jeweiligen Browser-Tab. Die Taktwahl gilt für den gemeinsamen
 OSC-Empfänger bis zum Neustart.
 
+**Wiederanlauf bei bereits geladenem Track**
+
+Startet der ProDJ-Beats-Empfänger, während in djay Pro bereits ein Track
+geladen ist, kann OSC schon die laufende Position liefern, während Titel,
+Interpret, Album und Dauer fehlen. Dadurch können Cover und Lyrics in Artwork
+auf eine Trackzuordnung warten. djay Pro sendet Track-Metadaten bei Änderungen.
+Der aktuelle Deckzustand lässt sich über OSC nicht anfordern.
+
+Im Livebetrieb hat ein erneuter Start der OSC-Ausgabe von djay Pro die
+Anzeige aktualisiert. Ist der Empfänger bereits bereit, lässt sich die
+Ausgabe in djay Pro unter **Settings → Advanced → Enable OSC** aus- und
+wieder einschalten. Eine automatische Wiederherstellung der Trackzuordnung
+nach einem Empfänger-Neustart bleibt offen.
+
+[Algoriddim OSC-Referenz](https://help.algoriddim.com/user-manual/djay-pro-mac/settings/osc) ·
+[DMXDesktop zum erneuten Senden der Deckdaten](https://www.dmxdesktop.com/intelligent-lighting/djay-pro#if-it-does-not-connect)
+
 **Musikalischer Crossfade in der Automatik**
 
 Die Zuordnung setzt Deck 1 links und Deck 2 rechts voraus. Die Prozentwerte

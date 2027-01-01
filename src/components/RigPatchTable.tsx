@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { riggingGroups } from '../domain/rig';
-import type { CatalogFixture } from '../domain/fixture-catalog';
+import { catalogOnlyProfileHint, fixtureProfileSupportsRig, type CatalogFixture } from '../domain/fixture-catalog';
 import DragHandle, { useDragReordering } from './DragHandle';
 import RigFixtureList from './RigFixtureList';
 import RigTrussDisclosure from './RigTrussDisclosure';
@@ -165,7 +165,7 @@ export default function RigPatchTable() {
 
   function moveFixture(id: string, target: DropTarget) {
     const fixture = catalog.find(item => item.id === id);
-    if (!fixture || locked) return;
+    if (!fixture || locked || !fixtureProfileSupportsRig(fixture.profileId)) return;
     const result = moveRigFixture(rows, trusses, { id, startAddress: catalogAddress(fixture) }, target);
     if ('error' in result) {
       setFailure(result.error);
@@ -224,10 +224,11 @@ export default function RigPatchTable() {
       <RigFixtureList label="Unplatzierte Fixtures" empty={false} emptyMessage="">
         {unplaced.map(fixture => {
           const address = catalogAddress(fixture);
+          const canPlace = fixtureProfileSupportsRig(fixture.profileId);
           return <tr key={fixture.id}>
-            <td>{address && renderHandle(fixture.id, fixture.name)}</td>
+            <td>{canPlace && address && renderHandle(fixture.id, fixture.name)}</td>
             <th scope="row">{fixture.name}</th>
-            <td>{address ? '–' : <a href="/fixtures/">Startadresse eintragen</a>}</td>
+            <td>{!canPlace ? catalogOnlyProfileHint : address ? '–' : <a href="/fixtures/">Startadresse eintragen</a>}</td>
             <td>{address ?? '–'}</td>
           </tr>;
         })}

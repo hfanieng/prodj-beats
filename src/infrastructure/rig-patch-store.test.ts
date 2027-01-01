@@ -11,6 +11,7 @@ import { LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { fixtureCatalogStateSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
+import { PURELIGHT_MUVY_SPOTONE_12 } from '../domain/purelight-muvy-spotone';
 import { rigPatchStateSchema } from '../domain/rig-patch-draft';
 
 async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
@@ -34,6 +35,32 @@ const patch = { trusses: [{ id: 'side', name: 'Seitentraverse' }], fixtures };
 const linkedPatch = { trusses: patch.trusses, fixtures: [{
   fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
 }] };
+
+test('a SpotOne survives reload and cannot use the ApeLights patch or replace an active profile', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const output = store.outputPatch();
+  const control = new DmxControl(output);
+  const fixture = { id: '10203040-5060-4a80-9b00-123456789abc', name: 'SpotOne',
+    profileId: PURELIGHT_MUVY_SPOTONE_12.id, preferredStartAddress: 501 };
+  assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const { fixtures } = fixtureCatalogStateSchema.parse((await request(reloaded, control, undefined, true)).body);
+  assert.deepEqual(fixtures.find(entry => entry.id === fixture.id), fixture);
+  const existing = fixtures.find(entry => entry.id === linkedPatch.fixtures[0].fixtureId)!;
+  assert.equal((await request(reloaded, control, { action: 'update',
+    expectedFields: { name: existing.name, profileId: existing.profileId },
+    fixture: { ...existing, profileId: fixture.profileId } }, true)).status, 409);
+  const wrongPatch = { ...linkedPatch, fixtures: [{ ...linkedPatch.fixtures[0], fixtureId: fixture.id, startAddress: '501' }] };
+  for (const action of ['save', 'apply']) {
+    assert.equal((await request(reloaded, control, { action, patch: wrongPatch })).status, 409);
+  }
+  assert.deepEqual(reloaded.outputPatch(), output);
+  assert.deepEqual(control.patch, output);
+});
 
 test('an empty truss can be saved before adding a position and assigning a fixture', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));

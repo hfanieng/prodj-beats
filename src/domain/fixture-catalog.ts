@@ -1,7 +1,12 @@
 import { z } from 'zod';
-import { APE_LABS_RGBW_16, parseApeLabsStartAddress } from './fixture-profile';
+import { APE_LABS_RGBW_16, parseDmxStartAddress } from './fixture-profile';
+import { PURELIGHT_MUVY_SPOTONE_12 } from './purelight-muvy-spotone';
 
-export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16]);
+export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16, PURELIGHT_MUVY_SPOTONE_12]);
+
+export const fixtureCatalogProfile = (id: string) => FIXTURE_CATALOG_PROFILES.find(profile => profile.id === id);
+export const fixtureProfileSupportsRig = (id: string) => id === APE_LABS_RGBW_16.id;
+export const catalogOnlyProfileHint = 'Im Katalog verfügbar. Rig-Platzierung und DMX-Ausgabe folgen.';
 
 export const fixtureCatalogFieldsSchema = z.object({
   name: z.string().trim().min(1, 'Gib dem Fixture einen Namen.'),
@@ -11,8 +16,11 @@ export const fixtureCatalogFieldsSchema = z.object({
 export const fixtureIdSchema = z.uuid().toLowerCase();
 const fixtureCatalogEntrySchema = fixtureCatalogFieldsSchema.extend({
   id: fixtureIdSchema,
-  preferredStartAddress: z.number().refine(value => parseApeLabsStartAddress(String(value)) !== null).optional()
-}).readonly();
+  preferredStartAddress: z.number().int().optional()
+}).refine(({ profileId, preferredStartAddress }) => {
+  const profile = fixtureCatalogProfile(profileId);
+  return preferredStartAddress === undefined || Boolean(profile && parseDmxStartAddress(String(preferredStartAddress), profile.channelCount));
+}, { path: ['preferredStartAddress'] }).readonly();
 
 export const fixtureCatalogSchema = z.array(fixtureCatalogEntrySchema)
   .refine(fixtures => new Set(fixtures.map(fixture => fixture.id)).size === fixtures.length, {
