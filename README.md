@@ -864,7 +864,10 @@ Fixtures ihren Universen zu. Fixtures ohne Universum folgen dem ersten Ziel.
 Für den **PURElight MUVY SpotOne** bietet der Katalog getrennte Profile für
 **11CH** und **12CH**. Wähle das Profil anhand des Modus im Gerätemenü **CHND**.
 SpotOne-Fixtures lassen sich im Rig-Entwurf platzieren. Die App prüft die
-Adressbereiche anhand des gewählten Profils. Live-DMX für Moving Heads folgt.
+Adressbereiche anhand des gewählten Profils. Für die Live-Ausgabe im 11-Kanal-Modus
+benötigt jeder Spot ein explizites Art-Net-Universum und eine am montierten Gerät
+geprüfte Frontposition. Die Lichtautomatik regelt die Helligkeit bei festen
+Pan- und Tilt-Werten.
 [Gerätedokumentation und DMX-Belegung](docs/purelights/muvy-spotone/README.md)
 Die Spalte **Venue** ist ein Platzhalter. Wähle zuerst **Truss**, dann eine
 der in **Rigs** definierten **Positionen** dieser Traverse. Die Zuordnung wird
@@ -1659,7 +1662,9 @@ universe. Unassigned fixtures follow the first target.
 The **PURElight MUVY SpotOne** has separate **11CH** and **12CH** catalog profiles.
 Choose the profile that matches the mode in the fixture's **CHND** menu.
 SpotOne fixtures can be placed in the rig draft. Address validation uses the
-selected profile's channel count. Live DMX output for moving heads is pending.
+selected profile's channel count. Live DMX in 11-channel mode requires an explicit
+Art-Net universe and a front-facing position verified on each mounted fixture.
+Automatic lighting adjusts the dimmer with pan and tilt held fixed.
 [Fixture documentation and channel map](docs/purelights/muvy-spotone/README.md)
 The **Venue** column is a placeholder. Choose a **Truss**, then a **Position**
 configured for that truss in **Rigs**. Selecting a position saves the placement.

@@ -2,16 +2,18 @@ import { z } from 'zod';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import Icon from '@hfanieng/ui/icon';
-import { FIXTURE_CATALOG_PROFILES, fixtureDmxUnavailableHint, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema,
-  fixtureCatalogProfile, fixtureProfileSupportsDmx, newCatalogFixtureId,
+import { FIXTURE_CATALOG_PROFILES, fixtureDmxBlockReason, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema,
+  fixtureCatalogProfile, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, dmxStartAddressError, parseDmxStartAddress } from '../domain/fixture-profile';
-import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12 } from '../domain/purelight-muvy-spotone';
+import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12, sameSpotOneAim } from '../domain/purelight-muvy-spotone';
 import { configuredRigPositionIds, rigFixtureAddressing, rigPatchCommandSchema, rigPatchStateSchema, sameRigPosition, validateRigPatch,
   type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
 import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
 import { copyMarkdownTable } from './copy-markdown-table';
+import { artNetTargets } from '../domain/art-net-discovery';
+import { useInputOverview } from './useInputOverview';
 
 interface FixtureEditor {
   id?: string;
@@ -19,6 +21,8 @@ interface FixtureEditor {
   profileId: string;
   universe?: number;
   startAddress?: string;
+  pan?: string;
+  tilt?: string;
 }
 
 const profileLabels: Record<CatalogFixture['profileId'], string> = {
@@ -28,7 +32,7 @@ const profileLabels: Record<CatalogFixture['profileId'], string> = {
 };
 const endpoint = '/api/fixture-catalog';
 const rigEndpoint = '/api/rig-patch';
-const fixtureUniverses = [0, 1];
+const axisValue = (value?: string) => value && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
 type RigPosition = Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>;
 
 function positionLabel(position: RigPosition) {
@@ -58,7 +62,10 @@ export default function FixtureCatalog() {
   const [pending, setPending] = useState(false);
   const nextFocus = useRef<{ id: string; stayInList?: boolean } | null>(null);
   const unlinkDialog = useRef<HTMLDialogElement>(null);
-  const validation = fixtureCatalogFieldsSchema.safeParse(editor);
+  const overview = useInputOverview();
+  const frontAim = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && (editor.pan || editor.tilt)
+    ? { pan: axisValue(editor.pan), tilt: axisValue(editor.tilt) } : undefined;
+  const validation = fixtureCatalogFieldsSchema.safeParse({ ...editor, frontAim });
   const errors = editor && showErrors && !validation.success ? z.flattenError(validation.error).fieldErrors : {};
   const savedPlacements = rig?.saved.fixtures ?? [];
   const activePlacements = rig?.active.fixtures ?? [];
@@ -74,8 +81,21 @@ export default function FixtureCatalog() {
   const addressInputId = editor?.id ? `fixture-address-${editor.id}` : 'fixture-address-new';
   const channelCount = fixtureCatalogProfile(editor?.profileId ?? '')?.channelCount ?? APE_LABS_RGBW_16.channelCount;
   const selectedUniverse = editor?.universe;
-  const universeOptions = selectedUniverse !== undefined && !fixtureUniverses.includes(selectedUniverse)
-    ? [...fixtureUniverses, selectedUniverse] : fixtureUniverses;
+  const scan = overview?.discovery;
+  const targets = artNetTargets(scan?.state === 'complete' ? scan.nodes : [], overview?.configuredArtNetTarget);
+  const target = overview?.target;
+  const universeLabels = new Map<number, Set<string>>();
+  const addTarget = (universe: number, name: string) => {
+    const labels = universeLabels.get(universe) ?? new Set<string>();
+    labels.add(name);
+    universeLabels.set(universe, labels);
+  };
+  if (target?.transport === 'art-net' && target.address) addTarget(target.universe, target.device);
+  if (target?.secondaryTarget) addTarget(target.secondaryTarget.universe, target.secondaryTarget.device);
+  for (const { universe, name } of targets) addTarget(universe, name);
+  const universeOptions = [...new Set([0, 1, ...universeLabels.keys(),
+    ...(selectedUniverse === undefined ? [] : [selectedUniverse])])].sort((a, b) => a - b);
+  const universeLabel = (universe: number) => [`Universum ${universe}`, ...(universeLabels.get(universe) ?? [])].join(' · ');
   const parsedAddress = editedAddress === undefined ? null : parseDmxStartAddress(editedAddress, channelCount);
   const invalidAddress = editedAddress === undefined ? undefined : placementIndex >= 0
     ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex
@@ -132,7 +152,8 @@ export default function FixtureCatalog() {
     setShowErrors(false);
     setAddressFailure('');
     setPlacementFailure(undefined);
-    setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress) }
+    setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress),
+      pan: fixture.frontAim?.pan.toString(), tilt: fixture.frontAim?.tilt.toString() }
       : { name: '', profileId: '', startAddress: '' });
   }
 
@@ -193,7 +214,7 @@ export default function FixtureCatalog() {
       setShowErrors(true);
       const fieldErrors = validation.success ? {} : z.flattenError(validation.error).fieldErrors;
       const field = fieldErrors.name ? 'fixture-name' : fieldErrors.profileId ? 'fixture-profile'
-        : fieldErrors.universe ? 'fixture-universe' : addressInputId;
+        : fieldErrors.universe ? 'fixture-universe' : fieldErrors.frontAim ? 'fixture-front-pan' : addressInputId;
       document.getElementById(field)?.focus();
       return;
     }
@@ -207,20 +228,21 @@ export default function FixtureCatalog() {
     const address = previous !== undefined && parsedAddress !== null && previous !== String(parsedAddress)
       ? { previous, value: String(parsedAddress) } : undefined;
     if (original?.name === fixture.name && original.profileId === fixture.profileId &&
-      original.universe === fixture.universe && !address && !preferenceChanged) {
+      original.universe === fixture.universe && sameSpotOneAim(original.frontAim, fixture.frontAim) && !address && !preferenceChanged) {
       setFailure('');
       setNotice(`Für ${fixture.name} wurden keine Änderungen eingegeben.`);
       return;
     }
-    const expectedFields = original && { name: original.name, profileId: original.profileId, universe: original.universe };
+    const expectedFields = original;
     const command = !expectedFields ? { action: 'create', fixture } as const
       : address ? { action: 'update-address', fixture, expectedFields, address } as const
       : preferenceChanged ? { action: 'update-preferred-address', fixture, expectedFields, previous: previousPreference } as const
       : { action: 'update', fixture, expectedFields } as const;
     if (!await persist(command)) return;
-    const routingChanged = previous !== undefined && original?.universe !== fixture.universe;
+    const routingChanged = previous !== undefined && (original?.universe !== fixture.universe ||
+      !sameSpotOneAim(original?.frontAim, fixture.frontAim));
     if (address || routingChanged) setRig(current => current && ({ ...current, saved: { ...current.saved, fixtures: current.saved.fixtures.map(row =>
-      row.fixtureId === fixture.id ? { ...row, startAddress: address?.value ?? row.startAddress, universe: fixture.universe } : row) } }));
+      row.fixtureId === fixture.id ? { ...row, startAddress: address?.value ?? row.startAddress, universe: fixture.universe, frontAim: fixture.frontAim } : row) } }));
     setFixtures(current => editor.id ? current.map(item => item.id === fixture.id ? fixture : item) : [...current, fixture]);
     setNotice(address || routingChanged ? `${fixture.name} im Rig-Entwurf aktualisiert. Für DMX in Rigs übernehmen.`
       : `${fixture.name} ${editor.id ? 'aktualisiert' : 'angelegt'}.`);
@@ -285,7 +307,7 @@ export default function FixtureCatalog() {
     }
     setRig({ ...rig, saved: patch });
     selectTruss(fixture.id);
-    const nextStep = fixtureProfileSupportsDmx(fixture.profileId) ? 'Für DMX in Rigs übernehmen.' : 'DMX-Ausgabe folgt.';
+    const nextStep = fixtureDmxBlockReason(fixture) ?? 'Für DMX in Rigs übernehmen.';
     setNotice(`${fixture.name}: ${target ? 'Zuordnung gespeichert' : 'Zuordnung gelöst'}. ${nextStep}`);
   }
 
@@ -316,10 +338,23 @@ export default function FixtureCatalog() {
       }}>
       <option value="">–</option>
       {universeOptions.map(universe =>
-        <option key={universe} value={universe}>{universe}</option>)}
+        <option key={universe} value={universe}>{universeLabel(universe)}</option>)}
     </CatalogSelect>
     {errors.universe && <span id="fixture-universe-error" class="fixture-catalog-error">Wähle ein gültiges Universum.</span>}
   </>;
+  const aimInputs = editor?.profileId === PURELIGHT_MUVY_SPOTONE_11.id && <div>
+    {(['pan', 'tilt'] as const).map(axis => <label key={axis}>
+      {axis === 'pan' ? 'Frontposition Pan' : 'Frontposition Tilt'}
+      <input id={`fixture-front-${axis}`} form="fixture-editor" inputMode="numeric" placeholder="0–65535"
+        value={editor[axis] ?? ''} disabled={pending}
+        aria-invalid={Boolean(errors.frontAim)} aria-describedby="fixture-front-help"
+        onInput={event => setEditor({ ...editor, [axis]: event.currentTarget.value })} />
+    </label>)}
+    <small id="fixture-front-help" class={errors.frontAim ? 'fixture-catalog-error' : undefined}>
+      {errors.frontAim ? 'Gib für Pan und Tilt je eine ganze Zahl zwischen 0 und 65535 ein.'
+        : 'Nur am montierten Spot geprüfte DMX-Werte für die Ausrichtung nach vorne eintragen.'}
+    </small>
+  </div>;
   const addressInput = editor && <>
     <input id={addressInputId} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
       placeholder={editor.id ? 'Startadresse' : 'Optional'}
@@ -370,11 +405,13 @@ export default function FixtureCatalog() {
     {listElements && createPortal(copyStatus, listElements.copyStatus)}
     {editor && listElements && createPortal(<form id="fixture-editor" class={editor.id ? undefined : 'fixture-catalog-editor'} aria-label={editor.id ? 'Fixture bearbeiten' : 'Fixture anlegen'}
       noValidate onSubmit={event => { event.preventDefault(); void submit(); }}>
+      {editor.id && <button type="submit" hidden disabled={pending}>Änderungen speichern</button>}
       {!editor.id && <>
         <label>Name{nameInput}</label>
         <label>Geräteprofil{profileInput}</label>
         <label>Universum{universeInput}</label>
         <label>DMX-Startadresse{addressInput}</label>
+        {aimInputs}
         <div class="fixture-catalog-actions">
           <button type="submit" disabled={pending}>Anlegen</button>
           <button type="button" disabled={pending} onClick={cancel}>Abbrechen</button>
@@ -385,6 +422,8 @@ export default function FixtureCatalog() {
       const placed = placedIds.has(fixture.id);
       const saved = savedPlacements.find(row => row.fixtureId === fixture.id);
       const active = activePlacements.find(row => row.fixtureId === fixture.id);
+      const dmxBlockReason = fixtureDmxBlockReason(fixture);
+      const draftLabel = dmxBlockReason ? 'Im Rig gespeichert' : 'Nur im Entwurf';
       const positionChanged = saved && active && !sameRigPosition(saved, active);
       const selectedTrussId = selectedTrusses.get(fixture.id) ?? saved?.trussId ?? '';
       const selectedTruss = trusses.find(truss => truss.id === selectedTrussId);
@@ -404,7 +443,7 @@ export default function FixtureCatalog() {
       return <tr key={fixture.id} data-fixture-id={fixture.id}>
         <td class="data-table__actions"><div class="fixture-catalog-actions" role="group" aria-label={`Aktionen für ${fixture.name}`}>
           {editing ? <>
-            <button type="submit" form="fixture-editor" class="button button--primary button--compact button--icon"
+            <button type="button" onClick={() => void submit()} class="button button--primary button--compact button--icon"
               disabled={pending} aria-label={saveLabel} title={saveLabel}><Icon name="save" size={16} /></button>
             <button type="button" class="button button--secondary button--compact button--icon"
               disabled={pending} aria-label={cancelLabel} title={cancelLabel} onClick={cancel}><Icon name="close" size={16} /></button>
@@ -419,9 +458,9 @@ export default function FixtureCatalog() {
           </>}
         </div></td>
         <th scope="row" data-sort-value={fixture.name}>{editing ? <><span hidden>{fixture.name}</span>{nameInput}</> : fixture.name}</th>
-        <td data-sort-value={profileLabels[fixture.profileId]}>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}</> : profileLabels[fixture.profileId]}</td>
-        <td class="fixture-catalog-universe" data-sort-value={fixture.universe ?? ''} data-markdown={fixture.universe ?? '–'}>
-          {editing ? universeInput : fixture.universe ?? '–'}
+        <td data-sort-value={profileLabels[fixture.profileId]}>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}{aimInputs}</> : profileLabels[fixture.profileId]}</td>
+        <td class="fixture-catalog-universe" data-sort-value={fixture.universe ?? ''} data-markdown={fixture.universe === undefined ? '–' : universeLabel(fixture.universe)}>
+          {editing ? universeInput : fixture.universe === undefined ? '–' : universeLabel(fixture.universe)}
           {saved && active && saved.universe !== active.universe && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
         </td>
         <td class="fixture-catalog-address" data-sort-value={startAddress ?? ''}>
@@ -430,11 +469,11 @@ export default function FixtureCatalog() {
             {addressInput}
           </> : <>
             {startAddress ?? '–'}
-            {saved && !active && <small class="fixture-catalog-address-draft">{' | Nur im Entwurf'}</small>}
+            {saved && !active && <small class="fixture-catalog-address-draft">{` | ${draftLabel}`}</small>}
           </>}
           {!saved && active && <small>Nur im aktiven Patch: {active.startAddress}</small>}
           {saved && active && saved.startAddress !== active.startAddress && <small>Aktiver Patch: {active.startAddress}</small>}
-          {editing && editedAddress !== undefined && saved && !active && <small>Nur im Entwurf</small>}
+          {editing && editedAddress !== undefined && saved && !active && <small>{draftLabel}</small>}
         </td>
         <td data-markdown="–"><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
         <td class="fixture-catalog-truss" data-sort-value={savedTrussName} data-markdown={savedTrussName || '–'}>
@@ -470,7 +509,7 @@ export default function FixtureCatalog() {
           </CatalogSelect>
           {selectedTruss && !positions.length && <small class="fixture-catalog-draft"><a href="/rigs/">Positionen in Rigs anlegen</a></small>}
           {!selectedTrusses.has(fixture.id) && positionChanged && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
-          {!fixtureProfileSupportsDmx(fixture.profileId) && <small>{fixtureDmxUnavailableHint}</small>}
+          {dmxBlockReason && <small>{dmxBlockReason}</small>}
           {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
         </td>
         <td hidden>{savedTrussName || 'Nicht platziert'}</td>

@@ -1,11 +1,12 @@
+import { sameSpotOneAim } from '../domain/purelight-muvy-spotone';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { riggingGroups } from '../domain/rig';
-import { fixtureDmxUnavailableHint, fixtureProfileSupportsDmx, type CatalogFixture } from '../domain/fixture-catalog';
+import { fixtureDmxBlockReason, type CatalogFixture } from '../domain/fixture-catalog';
 import DragHandle, { useDragReordering } from './DragHandle';
 import RigFixtureList from './RigFixtureList';
 import RigTrussDisclosure from './RigTrussDisclosure';
 import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureAddressing, rigFixtureNameLimit, rigPatchCommandSchema,
-  rigPatchForDmx, rigPatchStateSchema, rigPositionIds, validateRigDraft, moveRigFixture,
+  rigPatchForDmx, rigPatchStateSchema, rigPositionIds, sameRigPosition, validateRigDraft, moveRigFixture,
   type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
 const endpoint = '/api/rig-patch';
@@ -36,7 +37,11 @@ export default function RigPatchTable() {
     void (async () => {
       try {
         const response = await fetch(endpoint, { signal: AbortSignal.timeout(3000) });
-        if (!response.ok) throw new Error('Patch request failed');
+        if (response.status === 423) {
+        setFailure('Schalte DMX Control aus, bevor du die DMX-Zuordnung oder Frontposition eines SpotOne übernimmst.');
+        return;
+      }
+      if (!response.ok) throw new Error('Patch request failed');
         const state = rigPatchStateSchema.parse(await response.json());
         if (!active) return;
         setRows(state.saved.fixtures);
@@ -128,7 +133,7 @@ export default function RigPatchTable() {
         setActiveRows(active.fixtures);
         setNotice(active.fixtures.length === command.data.patch.fixtures.length
           ? 'Patch gespeichert und für DMX übernommen.'
-          : 'Patch gespeichert. Fixtures mit DMX-Unterstützung sind übernommen. Die übrigen bleiben im Rig-Entwurf.');
+          : 'Rig-Entwurf gespeichert. Ausgabebereite Fixtures für DMX übernommen.');
       } else {
         setNotice('Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
       }
@@ -198,13 +203,21 @@ export default function RigPatchTable() {
       {positions.flatMap(({ positionId, fixtures }) => (fixtures.length ? fixtures : [undefined]).map(row => {
         const fixtureId = row?.fixtureId;
         const name = row ? fixtureName(row) : 'Frei';
+        const saved = fixtureId && expectedSaved.current?.fixtures.find(item => item.fixtureId === fixtureId);
+        const placementSaved = row && saved && sameRigPosition(row, saved) &&
+          row.startAddress === saved.startAddress && row.universe === saved.universe && row.profileId === saved.profileId && sameSpotOneAim(row.frontAim, saved.frontAim);
+        const active = row && activeRows.find(item => item.fixtureId === row.fixtureId);
+        const pendingDmx = row && (!active || !sameRigPosition(row, active) || row.startAddress !== active.startAddress
+          || row.universe !== active.universe || !sameSpotOneAim(row.frontAim, active.frontAim));
+        const reason = row && fixtureDmxBlockReason(row);
         const target = { positionId, trussId, fixtureId };
         const targetId = JSON.stringify([trussId, positionId, fixtureId]);
         const targetLabel = `${label} / ${positionId}${row ? ` · ${name}` : ''}`;
         const enabled = !locked && (!fixtureId || drag.picked !== fixtureId);
         return <tr key={fixtureId ?? positionId} {...drag.target(targetId, target, enabled)}>
           <td>{fixtureId && renderHandle(fixtureId, name)}</td>
-          <th scope="row">{name}{row && !fixtureProfileSupportsDmx(row.profileId) && <small> · Nur im Entwurf</small>}</th>
+          <th scope="row">{name}{pendingDmx &&
+            <small> · {placementSaved ? 'Im Rig gespeichert' : 'Ungespeicherte Änderung'} · {reason ?? 'DMX-Übernahme ausstehend'}</small>}</th>
           <td>{positionId}{drag.showDropButtons && enabled && <button type="button" class="button button--secondary button--compact"
             aria-label={`Hier ablegen: ${targetLabel}`} onClick={() => drag.move(target)}>Hier ablegen</button>}</td>
           <td>{row?.startAddress ?? '–'}</td>
@@ -237,7 +250,7 @@ export default function RigPatchTable() {
             <td>{address && renderHandle(fixture.id, fixture.name)}</td>
             <th scope="row">{fixture.name}</th>
             <td>{!address ? <a href="/fixtures/">Startadresse eintragen</a>
-              : fixtureProfileSupportsDmx(fixture.profileId) ? '–' : fixtureDmxUnavailableHint}</td>
+              : fixtureDmxBlockReason(fixture) ?? '–'}</td>
             <td>{address ?? '–'}</td>
           </tr>;
         })}

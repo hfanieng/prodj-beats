@@ -1,11 +1,14 @@
 import { isIPv4 } from 'node:net';
 import type { MonitorSink } from '../application/lighting-monitor';
 import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
-import { decodeMonitorUniverse, MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
+import { darkUniverse, decodeMonitorUniverse, MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
 import { ArtNetAdapter, type ArtNetDestination } from './art-net';
 
 export type NetworkTarget = { device: string; address: string; localAddress: string; universe: number };
-type HardwareSink = { sink: MonitorSink; universe: number };
+type HardwareSink = { sink: MonitorSink; universe: number; lastPatch?: LightingPatch };
+async function darken({ sink, universe, lastPatch }: HardwareSink) {
+  if (lastPatch) await sink.send(universe, darkUniverse(lastPatch));
+}
 type RenderPatch = (patch: LightingPatch) => Uint8Array;
 type OpenUsb = () => Promise<MonitorSink>;
 type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
@@ -54,6 +57,8 @@ export class LightingOutput implements MonitorSink {
     return this.open({ address: target.address, localAddress: target.localAddress, localPort: 0 });
   }
 
+  get patchRoutingUnlocked(): boolean { return !this.changing && this.hardware.length === 0; }
+
   async select(target: NetworkTarget | NetworkTarget[] | 'rb-dmx1' | null) {
     if (this.closed || this.changing || (target === 'rb-dmx1' && !this.openUsb)) return false;
     const usb = target === 'rb-dmx1';
@@ -81,9 +86,9 @@ export class LightingOutput implements MonitorSink {
       this.hardware = [];
       if (previous.length) {
         await this.sending?.catch(() => {});
-        await Promise.allSettled(previous.map(async ({ sink, universe }) => {
-          await sink.send(universe, new Uint8Array(512)).catch(() => {});
-          await sink.close();
+        await Promise.allSettled(previous.map(async destination => {
+          await darken(destination).catch(() => {});
+          await destination.sink.close();
         }));
       }
       if (this.closed) return false;
@@ -125,7 +130,7 @@ export class LightingOutput implements MonitorSink {
     // A monitor failure must not prevent the hardware destination (and vice versa).
     const loopbackSend = this.loopback.send(portAddress, monitorData);
     this.sending = this.hardware.length && this.state.state !== 'error'
-      ? this.sendHardware(this.hardware, monitorData, frame, patch, renderSecondary) : undefined;
+      ? this.sendHardware(this.hardware, monitorData, frame, patch, primaryPatch, renderSecondary) : undefined;
     const [loopback, hardware] = await Promise.allSettled([loopbackSend, this.sending]);
     this.monitor.failed = loopback.status === 'rejected';
     if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
@@ -140,11 +145,13 @@ export class LightingOutput implements MonitorSink {
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
-  private async sendHardware(hardware: HardwareSink[], data: Uint8Array, frame: SentFixture[], patch: LightingPatch, render: RenderPatch) {
+  private async sendHardware(hardware: HardwareSink[], data: Uint8Array, frame: SentFixture[], patch: LightingPatch, primaryPatch: LightingPatch, render: RenderPatch) {
     try {
-      const results = await Promise.allSettled(hardware.map(async ({ sink, universe }, index) => {
+      const results = await Promise.allSettled(hardware.map(async (destination, index) => {
+        const { sink, universe } = destination;
+        const assigned = index === 0 ? primaryPatch : patchForUniverse(patch, universe, false);
+        destination.lastPatch = assigned;
         if (index === 0) { await sink.send(universe, data); return frame; }
-        const assigned = patchForUniverse(patch, universe, false);
         const bytes = render(assigned);
         await sink.send(universe, bytes);
         return decodeMonitorUniverse(bytes, assigned);
@@ -152,8 +159,8 @@ export class LightingOutput implements MonitorSink {
       if (this.hardware !== hardware || this.closed) return;
       const failure = results.find(result => result.status === 'rejected');
       if (failure?.status === 'rejected') {
-        if (hardware.length > 1) {
-          await Promise.allSettled(hardware.map(({ sink, universe }) => sink.send(universe, new Uint8Array(512))));
+        if (hardware.length > 1 || hardware.some(device => device.lastPatch?.some(row => row.spotOneAim))) {
+          await Promise.allSettled(hardware.map(darken));
         }
         throw failure.reason;
       }

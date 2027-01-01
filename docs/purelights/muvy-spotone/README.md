@@ -47,5 +47,23 @@ Beide Profile sind im [Fixture-Katalog](../../../src/domain/fixture-catalog.ts)
 registriert. Die [Kanaldaten](../../../src/domain/purelight-muvy-spotone.ts)
 stehen in TypeScript. Beide Profile lassen sich in Rigs per Ziehgriff auf
 eine Lichtposition platzieren und im Entwurf speichern. Die Adressprüfung
-berücksichtigt die elf beziehungsweise zwölf Kanäle. Die Live-DMX-Ausgabe
-und der Hardwaretest der Kanalbelegung bleiben offen.
+berücksichtigt die elf beziehungsweise zwölf Kanäle.
+
+## Live-Ausgabe im 11-Kanal-Modus
+
+1. Richte jeden montierten Spot bei geschlossenem Dimmer nach vorne aus. Prüfe
+   mit dem Lichtpult am Gerät, welche DMX-Werte diese Frontposition ergeben.
+   Für jede Achse ist der 16-Bit-Wert `Grobwert × 256 + Feinwert`.
+2. Trage unter **Fixtures** Universum, Startadresse und die geprüften Pan- und
+   Tilt-Werte ein. Die Werte hängen von Montage sowie **rPAN** und **rTIL** ab.
+3. Schalte **DMX Control** aus, platziere den Spot in **Rigs** und wähle
+   **Für DMX übernehmen**. Aktiviere **Blackout** vor dem Einschalten des
+   Art-Net-Ziels in **Connections**. Gib den Dimmer frei, sobald beide Spots
+   stillstehen und nach vorne ausgerichtet sind.
+
+Die Lichtautomatik dimmt den weißen Spot an seiner festen Frontposition.
+Blackout und Abschalten der Ausgabe behalten Pan und Tilt bei und setzen den
+Dimmer auf null. Änderungen an der übernommenen Adresse, am Universum oder
+an der Frontposition eines Spots erfordern ausgeschaltetes **DMX Control**.
+Das 12-Kanal-Profil bleibt im Rig-Entwurf verfügbar. Die Kanalbelegung und
+Frontstellung müssen an den montierten Geräten geprüft werden.

@@ -1,6 +1,6 @@
 import { dmxTargetIndices, type DmxCommand, type DmxControlState } from '../domain/dmx-control';
 import type { LightOutput } from '../domain/light-output';
-import { encodeMonitorUniverse, MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
+import { darkUniverse, encodeMonitorUniverse, MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
 
 /** Manual levels belong to the sender so every browser controls the same output. */
 export class DmxControl {
@@ -40,7 +40,7 @@ export class DmxControl {
   }
 
   frame(automatic: () => { spots: readonly (LightOutput & { id: string })[] }, patch = this.patch): Uint8Array {
-    if (this.state.blackout) return new Uint8Array(512);
+    if (this.state.blackout) return darkUniverse(patch);
     const master = this.state.master / 100;
     if (this.state.mode === 'automatic') return encodeMonitorUniverse(automatic(), master, patch);
     if (patch === this.patch && this.manualFrame) return this.manualFrame;

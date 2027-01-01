@@ -2,6 +2,7 @@ import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import type { Rgbw16 } from '../domain/fixture-profile';
 import { MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
 import type { RigPatchState } from '../domain/rig-patch-draft';
+import { sameSpotOneAim, type SpotOneAim } from '../domain/purelight-muvy-spotone';
 import { DEFAULT_RIG, defaultTrussId, isStandardRigPosition, riggingGroups } from '../domain/rig';
 
 // At 30 Hz a second without a new successful send is a stalled preview.
@@ -9,7 +10,7 @@ export const previewTimeoutMs = 1000;
 
 type Patch = RigPatchState['saved'];
 type LayoutStatus = 'shared' | 'draft' | 'active' | 'changed';
-type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number };
+type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number; frontAim?: SpotOneAim };
 type Position = { positionId: string; sourceId: string; fixtures: Assignment[] };
 
 function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
@@ -31,6 +32,7 @@ function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
         label: (fixtureId && names.get(fixtureId)) || row.name || positionId,
         startAddress: Number(row.startAddress),
         ...(row.universe === undefined ? {} : { universe: row.universe }),
+        ...(row.frontAim ? { frontAim: row.frontAim } : {}),
       });
       positions.set(positionId, position);
     }
@@ -60,7 +62,8 @@ function mergePositions(positionId: string, saved: Position | undefined, active:
   const savedFixtures = saved?.fixtures ?? [];
   const activeFixtures = active?.fixtures ?? [];
   const matches = (first: Assignment, second: Assignment) => sameSignal &&
-    first.fixtureKey === second.fixtureKey && first.startAddress === second.startAddress && first.universe === second.universe;
+    first.fixtureKey === second.fixtureKey && first.startAddress === second.startAddress && first.universe === second.universe
+    && sameSpotOneAim(first.frontAim, second.frontAim);
   return {
     positionId,
     status: layoutStatus(saved, active, !sameSignal),

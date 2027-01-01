@@ -185,7 +185,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const control = new DmxControl(rigPatch.outputPatch());
       const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
       server.middlewares.use('/api/rig-patch', (request, response) => {
-        void rigPatch.handle(request, response, patch => control.setPatch(patch));
+        void rigPatch.handle(request, response, patch => control.setPatch(patch), () => sink.patchRoutingUnlocked);
       });
       server.middlewares.use('/api/fixture-catalog', (request, response) => {
         void rigPatch.handleCatalog(request, response);

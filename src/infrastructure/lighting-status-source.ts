@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { dmxControlSchema, type DmxCommand } from '../domain/dmx-control';
 import { maxRigFixtures, rigFixtureNameLimit } from '../domain/rig-patch-draft';
 import { RIG_POSITIONS } from '../domain/rig';
+import { spotOneAimSchema } from '../domain/purelight-muvy-spotone';
 import { artNetUniverseSchema } from '../domain/art-net-discovery';
 
 const value16 = z.number().int().min(0).max(65535);
@@ -18,7 +19,7 @@ const statusSchema = z.object({
   lastFrame: sentFrame,
   patch: z.array(patchEntry.extend({
     sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional(),
-    universe: artNetUniverseSchema.optional()
+    universe: artNetUniverseSchema.optional(), spotOneAim: spotOneAimSchema.optional()
   })).max(maxRigFixtures).optional(),
   rigRevision: z.uuid().optional(),
   frameStale: z.boolean().optional(),

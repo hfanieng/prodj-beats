@@ -5,7 +5,7 @@ import type { ArtNetDestination } from './art-net';
 import { LightingMonitor } from '../application/lighting-monitor';
 import type { EventObserver } from '../application/event-source';
 import { fixtureEvents } from './fixtures';
-import { decodeMonitorUniverse } from '../domain/lighting-patch';
+import { decodeMonitorUniverse, type LightingPatch } from '../domain/lighting-patch';
 import { DmxControl } from '../application/dmx-control';
 import { outputPreview } from '../application/lighting-preview';
 
@@ -307,4 +307,43 @@ test('switches from Art-Net to USB and back, preserving loopback and blacking ou
   assert.deepEqual(h.sent.map(s => [s.universe, s.data[0]]), [[0, 51], [1, 51], [1, 0], [0, 51], [0, 51], [7, 51]]);
   assert.equal(out.status().transport, 'art-net');
   await out.close();
+});
+
+test('SpotOne outputs fixed front positions only on its Art-Net universe, including blackout and disable', async () => {
+  const h = harness();
+  const patch: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0x1829, tilt: 0x3a4b } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 0x4567, tilt: 0x2468 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => patch);
+  const localAddress = '192.0.2.10';
+  await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]);
+  const control = new DmxControl(patch);
+  const send = () => output.sendPatch(0, assigned => control.frame(() => ({
+    spots: [{ id: 'L1', color: [0, 0, 1, 0], intensity: 1 }]
+  }), assigned));
+  await send();
+  const first = h.sent.find(frame => frame.target === 1)!;
+  const second = h.sent.find(frame => frame.target === 2)!;
+  assert.equal(first.universe, 1);
+  assert.equal(second.universe, 0);
+  assert.deepEqual([...first.data.slice(0, 8)], [0, 0, 0, 0, 255, 255, 0, 0]);
+  const poses = [[0x18, 0x29, 0x3a, 0x4b], [0x45, 0x67, 0x24, 0x68]];
+  const bytes = (level: number) => poses.flatMap(aim => [...aim, 5, 0, 0, level, 0, 0, 0]);
+  assert.deepEqual([...second.data.slice(0, 22)], bytes(255));
+  assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.values), [[0, 0, 0, 65535], [0, 0, 0, 65535]]);
+
+  control.apply({ type: 'master', value: 50 });
+  await send();
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128));
+  control.apply({ type: 'blackout', value: true });
+  await send();
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0));
+  await output.select(null);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0));
+  await output.close();
 });

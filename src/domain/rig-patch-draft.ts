@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { artNetUniverseSchema } from './art-net-discovery';
 import { APE_LABS_RGBW_16, dmxStartAddressError, parseDmxStartAddress } from './fixture-profile';
-import { fixtureCatalogProfile, fixtureCatalogSchema, fixtureIdSchema, fixtureProfileIdSchema, fixtureProfileSupportsDmx,
+import { fixtureCatalogProfile, fixtureCatalogSchema, fixtureIdSchema, fixtureProfileIdSchema, fixtureDmxBlockReason,
   type CatalogFixture } from './fixture-catalog';
+import { spotOneAimSchema } from './purelight-muvy-spotone';
 import { DEFAULT_RIG, RIG_POSITIONS, defaultTrussId, isStandardRigPosition } from './rig';
 
 export interface RigPatchFields {
@@ -12,6 +13,7 @@ export interface RigPatchFields {
   startAddress: string;
   universe?: number;
   profileId?: CatalogFixture['profileId'];
+  frontAim?: CatalogFixture['frontAim'];
 }
 
 export const rigFixtureNameLimit = 80;
@@ -23,11 +25,12 @@ export interface AssignedRigPatchFields extends RigPatchFields { trussId: string
 
 type RigPositionRef = Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>;
 
-export function rigFixtureAddressing(fixture: Pick<CatalogFixture, 'profileId' | 'universe'>) {
-  const { profileId, universe } = fixture;
+export function rigFixtureAddressing(fixture: Pick<CatalogFixture, 'profileId' | 'universe' | 'frontAim'>) {
+  const { profileId, universe, frontAim } = fixture;
   return {
     ...(profileId === APE_LABS_RGBW_16.id ? {} : { profileId }),
-    ...(universe === undefined ? {} : { universe })
+    ...(universe === undefined ? {} : { universe }),
+    ...(frontAim ? { frontAim } : {})
   };
 }
 
@@ -49,6 +52,7 @@ const fixtureFields = z.object({
   positionId,
   universe: artNetUniverseSchema.optional(),
   profileId: fixtureProfileIdSchema.optional(),
+  frontAim: spotOneAimSchema.optional(),
   startAddress: z.string().trim().transform(value => /^\d+$/.test(value) ? String(Number(value)) : value)
 });
 const trussId = z.string().min(1).max(80);
@@ -80,7 +84,7 @@ export const rigPatchStateSchema = z.object({ saved: storedPatch, active: stored
 export type RigPatchState = z.infer<typeof rigPatchStateSchema>;
 
 export function rigPatchForDmx(patch: RigPatchState['saved']): RigPatchState['active'] {
-  return { ...patch, fixtures: patch.fixtures.filter(row => fixtureProfileSupportsDmx(row.profileId)) };
+  return { ...patch, fixtures: patch.fixtures.filter(row => !fixtureDmxBlockReason(row)) };
 }
 
 export function rigPositionIds(truss?: RigTrussFields): string[] {
@@ -142,7 +146,7 @@ export function validateRigPatch(rows: readonly (RigPatchFields & { trussId?: st
 export function moveRigFixture(
   rows: readonly AssignedRigPatchFields[],
   trusses: readonly RigTrussFields[],
-  fixture: { id: string; startAddress?: string } & Pick<RigPatchFields, 'universe' | 'profileId'>,
+  fixture: { id: string; startAddress?: string } & Pick<RigPatchFields, 'universe' | 'profileId' | 'frontAim'>,
   target: RigPositionRef & { fixtureId?: string }
 ): { rows: AssignedRigPatchFields[] } | { error: string } {
   const source = rows.find(row => row.fixtureId === fixture.id);
@@ -158,8 +162,9 @@ export function moveRigFixture(
   if (!startAddress) return { error: 'Trage unter Fixtures zuerst eine DMX-Startadresse ein.' };
   const universe = source?.universe ?? fixture.universe;
   const profileId = source?.profileId ?? fixture.profileId;
+  const frontAim = source?.frontAim ?? fixture.frontAim;
   const moved = { fixtureId: fixture.id, trussId: target.trussId, positionId: target.positionId, startAddress,
-    ...(universe === undefined ? {} : { universe }), ...(profileId === undefined ? {} : { profileId }) };
+    ...(universe === undefined ? {} : { universe }), ...(profileId === undefined ? {} : { profileId }), ...(frontAim ? { frontAim } : {}) };
   const occupied = isStandardRigPosition(target.positionId) && rows.find(row => sameRigPosition(row, target));
   let next: AssignedRigPatchFields[];
   if (occupied && occupied !== source) {

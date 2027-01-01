@@ -14,7 +14,7 @@ import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import { PURELIGHT_MUVY_SPOTONE_11 } from '../domain/purelight-muvy-spotone';
 import { moveRigFixture, rigFixtureAddressing, rigPatchStateSchema } from '../domain/rig-patch-draft';
 
-async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
+async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false, routingUnlocked = true) {
   const incoming = Object.assign(Readable.from(command ? [JSON.stringify(command)] : []), {
     method: command ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, socket: {}
   });
@@ -26,7 +26,7 @@ async function request(store: RigPatchStore, control: DmxControl, command?: unkn
   const req = incoming as unknown as IncomingMessage;
   const res = outgoing as unknown as ServerResponse;
   if (catalog) await store.handleCatalog(req, res);
-  else await store.handle(req, res, patch => control.setPatch(patch));
+  else await store.handle(req, res, patch => control.setPatch(patch), () => routingUnlocked);
   return { status, body };
 }
 
@@ -117,6 +117,33 @@ test('two SpotOne fixtures can be placed on towers, saved and reloaded while DMX
   assert.deepEqual(applied.saved, after.saved);
   assert.deepEqual(applied.active.fixtures, before.active.fixtures);
   assert.deepEqual(control.patch, output);
+
+  const firstAim = { pan: 0x1829, tilt: 0x3a4b };
+  const secondAim = { pan: 0x4567, tilt: 0x2468 };
+  for (const [fixture, frontAim] of [[first, firstAim], [second, secondAim]] as const) {
+    assert.equal((await request(reloaded, control, {
+      action: 'update', expectedFields: fixture, fixture: { ...fixture, frontAim }
+    }, true)).status, 204);
+  }
+  const calibrated = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(calibrated.saved.fixtures.slice(-2).map(row => row.frontAim), [firstAim, secondAim]);
+  assert.deepEqual(control.patch, output);
+  const apply = { action: 'apply', patch: calibrated.saved, expectedSaved: calibrated.saved };
+  assert.equal((await request(reloaded, control, apply, false, false)).status, 423);
+  assert.deepEqual(control.patch, output);
+  assert.equal((await request(reloaded, control, apply)).status, 204);
+  const spots = control.patch.slice(-2);
+  assert.deepEqual(spots.map(row => [row.id, row.startAddress, row.universe, row.spotOneAim]), [
+    [first.id, 491, 0, firstAim], [second.id, 502, 0, secondAim]
+  ]);
+  assert.deepEqual(new RigPatchStore(path, warn).outputPatch(), control.patch);
+
+  // Later edits update the saved draft and preserve the applied pose.
+  const changedAim = { ...firstAim, pan: 0x3142 };
+  assert.equal((await request(reloaded, control, {
+    action: 'update', expectedFields: { ...first, frontAim: firstAim }, fixture: { ...first, frontAim: changedAim }
+  }, true)).status, 204);
+  assert.deepEqual(new RigPatchStore(path, warn).outputPatch().slice(-2), spots);
 });
 
 test('an empty truss can be saved before adding a position and assigning a fixture', async t => {

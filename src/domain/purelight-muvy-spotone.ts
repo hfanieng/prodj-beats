@@ -1,3 +1,19 @@
+import { z } from 'zod';
+
+const axis = z.number().int().min(0).max(65535);
+export const spotOneAimSchema = z.object({ pan: axis, tilt: axis }).readonly();
+export type SpotOneAim = z.infer<typeof spotOneAimSchema>;
+
+export function sameSpotOneAim(first?: SpotOneAim, second?: SpotOneAim) {
+  return first?.pan === second?.pan && first?.tilt === second?.tilt;
+}
+
+export function encodeSpotOne11(aim: SpotOneAim, level: number): Uint8Array {
+  // Fixed white and fixed gobo. Keep strobe, speed, program and reset at zero.
+  return Uint8Array.of(aim.pan >> 8, aim.pan & 255, aim.tilt >> 8, aim.tilt & 255,
+    5, 0, 0, Math.round(255 * Math.max(0, Math.min(1, level))), 0, 0, 0);
+}
+
 // PURElight MUVY SpotOne, LIG0016704-000, manual 05/2022, pp. 28–29.
 // Channel numbers are one-based as printed in the manual.
 export const PURELIGHT_MUVY_SPOTONE_12 = Object.freeze({

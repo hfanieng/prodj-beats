@@ -2,7 +2,7 @@ import type { EventSource } from './event-source';
 import { ObservedInput } from './input-status';
 import { lightingFrame } from '../domain/lighting';
 import { DmxControl } from './dmx-control';
-import type { LightingPatch } from '../domain/lighting-patch';
+import { darkUniverse, type LightingPatch } from '../domain/lighting-patch';
 
 export interface MonitorSink {
   send(portAddress: number, data: Uint8Array): Promise<void>;
@@ -49,7 +49,8 @@ export class LightingMonitor {
       this.closing = (async () => {
         try {
           await this.inFlight?.catch(() => {});
-          await this.sink.send(0, new Uint8Array(512));
+          if (this.sink.sendPatch) await this.sink.sendPatch(0, darkUniverse);
+          else await this.sink.send(0, darkUniverse(this.control.patch));
         } finally { await this.sink.close(); }
       })();
     }

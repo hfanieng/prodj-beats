@@ -1,19 +1,26 @@
 import { z } from 'zod';
 import { artNetUniverseSchema } from './art-net-discovery';
 import { APE_LABS_RGBW_16, parseDmxStartAddress } from './fixture-profile';
-import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12 } from './purelight-muvy-spotone';
+import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12, spotOneAimSchema, type SpotOneAim } from './purelight-muvy-spotone';
 
 export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16, PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12]);
 
 export const fixtureCatalogProfile = (id: string) => FIXTURE_CATALOG_PROFILES.find(profile => profile.id === id);
-export const fixtureProfileSupportsDmx = (id: string | undefined) => id === undefined || id === APE_LABS_RGBW_16.id;
-export const fixtureDmxUnavailableHint = 'Im Rig-Entwurf platzierbar. DMX-Ausgabe folgt.';
+export function fixtureDmxBlockReason({ profileId, universe, frontAim }: {
+  profileId?: string; universe?: number; frontAim?: SpotOneAim;
+}): string | undefined {
+  if (profileId === undefined || profileId === APE_LABS_RGBW_16.id) return;
+  if (profileId !== PURELIGHT_MUVY_SPOTONE_11.id) return 'DMX-Ausgabe für dieses Profil folgt.';
+  if (universe === undefined) return 'Art-Net-Universum in Fixtures zuordnen.';
+  if (!frontAim) return 'Geprüfte Frontposition in Fixtures eintragen.';
+}
 export const fixtureProfileIdSchema = z.literal(FIXTURE_CATALOG_PROFILES.map(profile => profile.id), 'Wähle ein Geräteprofil.');
 
 export const fixtureCatalogFieldsSchema = z.object({
   name: z.string().trim().min(1, 'Gib dem Fixture einen Namen.'),
   profileId: fixtureProfileIdSchema,
-  universe: artNetUniverseSchema.optional()
+  universe: artNetUniverseSchema.optional(),
+  frontAim: spotOneAimSchema.optional()
 });
 
 export const fixtureIdSchema = z.uuid().toLowerCase();
