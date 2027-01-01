@@ -33,10 +33,11 @@ export class LightingMonitor {
 
   async tick(): Promise<void> {
     if (this.closing || this.inFlight) return;
-    const time = this.eventMs + Math.max(0, this.now() - this.receivedAt);
+    const at = this.now();
+    const time = this.eventMs + Math.max(0, at - this.receivedAt);
     let scene: ReturnType<typeof lightingFrame> | undefined;
     const render = (patch: LightingPatch) => this.control.frame(() =>
-      scene ??= lightingFrame(this.input.snapshot.lighting, time), patch);
+      scene ??= lightingFrame(this.input.snapshot.lighting, time), patch, at);
     const sending = this.sink.sendPatch ? this.sink.sendPatch(0, render) : this.sink.send(0, render(this.control.patch));
     this.inFlight = sending;
     try { await sending; }

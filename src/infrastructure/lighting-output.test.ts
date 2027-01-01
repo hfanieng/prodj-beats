@@ -7,6 +7,7 @@ import type { EventObserver } from '../application/event-source';
 import { fixtureEvents } from './fixtures';
 import { decodeMonitorUniverse, type LightingPatch } from '../domain/lighting-patch';
 import { DmxControl } from '../application/dmx-control';
+import type { RGBW } from '../domain/light-output';
 import { outputPreview } from '../application/lighting-preview';
 
 const config = { ARTNET_SHOWTEC_ENABLED: 'true', ARTNET_SHOWTEC_ADDRESS: '192.0.2.19', ARTNET_LOCAL_ADDRESS: '192.0.2.10' };
@@ -323,27 +324,41 @@ test('SpotOne outputs fixed front positions only on its Art-Net universe, includ
     { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
   ]);
   const control = new DmxControl(patch);
-  const send = () => output.sendPatch(0, assigned => control.frame(() => ({
-    spots: [{ id: 'L1', color: [0, 0, 1, 0], intensity: 1 }]
-  }), assigned));
-  await send();
-  const first = h.sent.find(frame => frame.target === 1)!;
-  const second = h.sent.find(frame => frame.target === 2)!;
+  const send = (at: number, phrase?: string, color: RGBW = [0, 0, 1, 0], intensity = 1) =>
+    output.sendPatch(0, assigned => control.frame(() => ({
+      phrase, spots: [{ id: 'L1', color, intensity }]
+    }), assigned, at));
+  const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!;
+  await send(0);
+  assert.equal(delivered(2).data[7], 0);
+  await send(260);
+  assert.equal(delivered(2).data[7], 128);
+  await send(520);
+  const first = delivered(1);
+  const second = delivered(2);
   assert.equal(first.universe, 1);
   assert.equal(second.universe, 0);
   assert.deepEqual([...first.data.slice(0, 8)], [0, 0, 0, 0, 255, 255, 0, 0]);
   const poses = [[0x18, 0x29, 0x3a, 0x4b], [0x45, 0x67, 0x24, 0x68]];
-  const bytes = (level: number) => poses.flatMap(aim => [...aim, 5, 0, 0, level, 0, 0, 0]);
+  const bytes = (level: number, color = 35, gobo = 0) => poses.flatMap(aim => [...aim, color, gobo, 0, level, 0, 0, 0]);
   assert.deepEqual([...second.data.slice(0, 22)], bytes(255));
   assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.values), [[0, 0, 0, 65535], [0, 0, 0, 65535]]);
 
+  assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.spotOne),
+    [{ color: 35, gobo: 0, dimmer: 255 }, { color: 35, gobo: 0, dimmer: 255 }]);
   control.apply({ type: 'master', value: 50 });
-  await send();
-  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128));
+  await send(530, 'chorus', [1, 0, 0, 0]);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128, 15, 24));
+  await send(755, undefined, [1, 0, 0, 0], 0);
+  assert.deepEqual([...delivered(1).data.slice(0, 8)], Array(8).fill(0));
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(96, 15, 24));
   control.apply({ type: 'blackout', value: true });
-  await send();
-  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0));
+  await send(760);
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(0, 5));
+  control.apply({ type: 'blackout', value: false });
+  await send(765);
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(0, 5));
   await output.select(null);
-  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0));
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0, 5));
   await output.close();
 });

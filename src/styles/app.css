@@ -781,6 +781,39 @@ h2 {
   inset: 66% 38% 4%;
   background: radial-gradient(ellipse at center, var(--spot-color), transparent 68%);
 }
+.lighting-panel:has(> .lighting-beam-truss) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+.lighting-panel:has(> .lighting-beam-truss) > :not(.lighting-beam-truss) { grid-column: 1 / -1; }
+.lighting-beam-truss { min-width: 0; }
+.lighting-beam-fixture .lighting-projection { width: min(100%, 14rem); }
+.lighting-beam-fixture .lighting-projection::before {
+  background: conic-gradient(from 173.5deg at 50% 20%, var(--spot-color) 13deg, transparent 13deg);
+  mask-image: linear-gradient(black, transparent 95%);
+  opacity: var(--beam-intensity);
+}
+.lighting-beam-fixture .lighting-projection::after {
+  inset: auto 33% 5%;
+  height: 20%;
+  opacity: var(--beam-intensity);
+}
+.lighting-beam-fixture[data-gobo="fixed"] .lighting-projection::after {
+  mask-image: repeating-conic-gradient(black 0 18deg, transparent 18deg 45deg);
+}
+.lighting-beam-head {
+  position: absolute;
+  z-index: 1;
+  inset: 10% auto auto 50%;
+  width: 1.1rem;
+  height: .85rem;
+  transform: translateX(-50%);
+  border: 2px solid var(--color-border);
+  border-radius: 3px 3px 50% 50%;
+  background: var(--color-bg);
+}
+.lighting-beam-level { color: var(--color-text-subtle); font-variant-numeric: tabular-nums; }
 .lighting-lens {
   display: grid;
   place-items: center;

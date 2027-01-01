@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { dmxControlSchema, type DmxCommand } from '../domain/dmx-control';
 import { maxRigFixtures, rigFixtureNameLimit } from '../domain/rig-patch-draft';
 import { RIG_POSITIONS } from '../domain/rig';
-import { spotOneAimSchema } from '../domain/purelight-muvy-spotone';
+import { spotOneAimSchema, spotOneLookSchema } from '../domain/purelight-muvy-spotone';
 import { artNetUniverseSchema } from '../domain/art-net-discovery';
 
 const value16 = z.number().int().min(0).max(65535);
 const patchEntry = z.object({ id: z.string().min(1).max(rigFixtureNameLimit), startAddress: z.number().int().min(1).max(505) });
-const sentFrame = z.array(patchEntry.extend({ values: z.tuple([value16, value16, value16, value16]) }))
+const sentFrame = z.array(patchEntry.extend({ values: z.tuple([value16, value16, value16, value16]), spotOne: spotOneLookSchema.optional() }))
   .max(maxRigFixtures).nullable();
 const statusSchema = z.object({
   transport: z.enum(['art-net', 'usb']).default('art-net'),

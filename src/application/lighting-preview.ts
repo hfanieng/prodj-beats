@@ -2,7 +2,7 @@ import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import type { Rgbw16 } from '../domain/fixture-profile';
 import { MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
 import type { RigPatchState } from '../domain/rig-patch-draft';
-import { sameSpotOneAim, type SpotOneAim } from '../domain/purelight-muvy-spotone';
+import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12, sameSpotOneAim, type SpotOneAim, type SpotOneLook } from '../domain/purelight-muvy-spotone';
 import { DEFAULT_RIG, defaultTrussId, isStandardRigPosition, riggingGroups } from '../domain/rig';
 
 // At 30 Hz a second without a new successful send is a stalled preview.
@@ -10,7 +10,7 @@ export const previewTimeoutMs = 1000;
 
 type Patch = RigPatchState['saved'];
 type LayoutStatus = 'shared' | 'draft' | 'active' | 'changed';
-type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number; frontAim?: SpotOneAim };
+type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number; frontAim?: SpotOneAim; beam?: true };
 type Position = { positionId: string; sourceId: string; fixtures: Assignment[] };
 
 function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
@@ -31,6 +31,8 @@ function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
         outputId: isStandardRigPosition(positionId) ? positionId : fixtureId ?? positionId,
         label: (fixtureId && names.get(fixtureId)) || row.name || positionId,
         startAddress: Number(row.startAddress),
+        ...(row.profileId === PURELIGHT_MUVY_SPOTONE_11.id || row.profileId === PURELIGHT_MUVY_SPOTONE_12.id
+          ? { beam: true as const } : {}),
         ...(row.universe === undefined ? {} : { universe: row.universe }),
         ...(row.frontAim ? { frontAim: row.frontAim } : {}),
       });
@@ -44,10 +46,11 @@ function fallbackRig(patch: LightingPatch): Patch {
   const extraTruss = 'other';
   const positions = new Map(patch.flatMap(({ id, sourceId, positionName }) =>
     sourceId ? [[positionName ?? id, { id: positionName ?? id, sourceId }] as const] : []));
-  const fixtures = patch.map(({ id, startAddress, sourceId, positionName }) => {
+  const fixtures = patch.map(({ id, startAddress, sourceId, positionName, spotOneAim }) => {
     const standard = !sourceId && isStandardRigPosition(id);
     return { fixtureId: id, name: positionName ?? id, positionId: positionName ?? id,
-      trussId: standard ? defaultTrussId(id) : extraTruss, startAddress: String(startAddress) };
+      trussId: standard ? defaultTrussId(id) : extraTruss, startAddress: String(startAddress),
+      ...(spotOneAim ? { profileId: PURELIGHT_MUVY_SPOTONE_11.id, frontAim: spotOneAim } : {}) };
   });
   return { fixtures, trusses: [...DEFAULT_RIG.trusses, ...(fixtures.some(row => row.trussId === extraTruss)
     ? [{ id: extraTruss, name: 'Weitere Positionen', positions: [...positions.values()] }] : [])] };
@@ -112,12 +115,14 @@ export function outputPreview(output: LightingOutputStatus | null | undefined) {
     return { source: 'missing', label: 'DMX-Frame fehlt', patch } as const;
   }
   const values = new Map<string, Rgbw16>();
+  const spotOnes = new Map<string, SpotOneLook>();
   for (const { id, startAddress } of patch) {
     const spot = frame.find(item => item.id === id && item.startAddress === startAddress);
     if (!spot) return { source: 'missing', label: 'DMX-Patch stimmt nicht überein', patch } as const;
     values.set(id, spot.values);
+    if (spot.spotOne) spotOnes.set(id, spot.spotOne);
   }
-  return { source: 'sent', label: output.transport === 'art-net' ? 'Art-Net · gesendet' : 'USB · gesendet', values, patch } as const;
+  return { source: 'sent', label: output.transport === 'art-net' ? 'Art-Net · gesendet' : 'USB · gesendet', values, spotOnes, patch } as const;
 }
 
 type Subscribe = (receive: (output: LightingOutputStatus | null) => void) => () => void;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LightOutput } from './light-output';
 
 const axis = z.number().int().min(0).max(65535);
 export const spotOneAimSchema = z.object({ pan: axis, tilt: axis }).readonly();
@@ -8,10 +9,97 @@ export function sameSpotOneAim(first?: SpotOneAim, second?: SpotOneAim) {
   return first?.pan === second?.pan && first?.tilt === second?.tilt;
 }
 
-export function encodeSpotOne11(aim: SpotOneAim, level: number): Uint8Array {
-  // Fixed white and fixed gobo. Keep strobe, speed, program and reset at zero.
+// Use only the static filter positions within the verified 11-channel ranges.
+const staticColors = [
+  { channel: 5, name: 'Weiß', rgb: [1, 1, 1] },
+  { channel: 15, name: 'Rot', rgb: [1, 0, 0] },
+  { channel: 25, name: 'Gelb', rgb: [1, 1, 0] },
+  { channel: 35, name: 'Blau', rgb: [0, 0, 1] },
+  { channel: 45, name: 'Grün', rgb: [0, 1, 0] },
+  { channel: 55, name: 'Amber', rgb: [1, 0.4, 0] },
+  { channel: 65, name: 'Violett', rgb: [0.7, 0, 1] },
+  { channel: 75, name: 'Cyan', rgb: [0, 1, 1] }
+] as const;
+
+export const spotOneLookSchema = z.object({
+  color: z.number().int().min(0).max(255),
+  gobo: z.number().int().min(0).max(255),
+  dimmer: z.number().int().min(0).max(255)
+});
+export type SpotOneLook = z.infer<typeof spotOneLookSchema>;
+export const darkSpotOneLook: SpotOneLook = { color: 5, gobo: 0, dimmer: 0 };
+
+export function spotOneLook(light?: LightOutput, masterDimmer = 1, phrase?: string | null): SpotOneLook {
+  if (!light) return darkSpotOneLook;
+
+  const [red, green, blue, white] = light.color;
+  const peak = Math.max(red, green, blue);
+  const dimmer = Math.round(255 * Math.max(0, Math.min(1, Math.max(peak, white) * light.intensity * masterDimmer)));
+  if (!dimmer) return darkSpotOneLook;
+
+  const rgb = [red, green, blue].map(level => (level + white) / (peak + white));
+  const distance = (filter: typeof staticColors[number]) =>
+    filter.rgb.reduce<number>((total, level, index) => total + (level - rgb[index]!) ** 2, 0);
+  const filter = staticColors.reduce((nearest, candidate) => distance(candidate) < distance(nearest) ? candidate : nearest);
+  // Fixed pattern in the chorus and drop. No rotation or shake ranges.
+  const gobo = phrase?.startsWith('chorus') || phrase === 'drop' ? 24 : 0;
+  return { color: filter.channel, gobo, dimmer };
+}
+
+export type SpotOneScene = {
+  spots: readonly (LightOutput & { id: string })[];
+  phrase?: string | null;
+  status?: 'waiting' | 'synced' | 'paused';
+};
+
+/** Rate-limit the automatic dimmer per light signal before applying the master fader. */
+export class SpotOneDimming {
+  private at: number | undefined;
+  private levels = new Map<string, { level: number; look: SpotOneLook }>();
+
+  reset() {
+    this.at = undefined;
+    this.levels.clear();
+  }
+
+  sample(scene: SpotOneScene, now: number): ReadonlyMap<string, SpotOneLook> {
+    if (scene.status === 'waiting') {
+      this.reset();
+      return new Map();
+    }
+    if (this.at !== undefined && now < this.at) this.reset();
+    const elapsed = this.at === undefined ? 0 : now - this.at;
+    this.at = now;
+    const current = new Map<string, { level: number; look: SpotOneLook }>();
+    for (const light of scene.spots) {
+      const target = spotOneLook(light, 1, scene.phrase);
+      const previous = this.levels.get(light.id);
+      const from = previous?.level ?? 0;
+      const difference = target.dimmer - from;
+      // Full-range rise and fall take 520 ms and 900 ms respectively.
+      const limit = 255 * elapsed / (difference > 0 ? 520 : 900);
+      const level = Math.abs(difference) <= limit ? target.dimmer : from + Math.sign(difference) * limit;
+      const dimmer = Math.round(level);
+      // During a short dark cue keep the previous filter and gobo as the beam fades.
+      const look = dimmer ? { ...(target.dimmer ? target : previous?.look ?? target), dimmer } : darkSpotOneLook;
+      current.set(light.id, { level, look });
+    }
+    this.levels = current;
+    return new Map([...current].map(([id, { look }]) => [id, look]));
+  }
+}
+
+export function previewSpotOneLook(look: SpotOneLook) {
+  const filter = staticColors.find(item => item.channel === look.color);
+  const intensity = look.dimmer / 255;
+  return { intensity, colorName: filter?.name ?? 'Unbekannt',
+    color: filter ? `rgb(${filter.rgb.map(value => Math.round(value * 255)).join(',')})` : 'transparent' };
+}
+
+export function encodeSpotOne11(aim: SpotOneAim, look: SpotOneLook): Uint8Array {
+  // Pan and tilt stay at the verified aim. Strobe, speed, program and reset remain at zero.
   return Uint8Array.of(aim.pan >> 8, aim.pan & 255, aim.tilt >> 8, aim.tilt & 255,
-    5, 0, 0, Math.round(255 * Math.max(0, Math.min(1, level))), 0, 0, 0);
+    look.color, look.gobo, 0, look.dimmer, 0, 0, 0);
 }
 
 // PURElight MUVY SpotOne, LIG0016704-000, manual 05/2022, pp. 28–29.

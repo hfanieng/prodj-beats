@@ -62,7 +62,13 @@ berücksichtigt die elf beziehungsweise zwölf Kanäle.
    Art-Net-Ziels in **Connections**. Gib den Dimmer frei, sobald beide Spots
    stillstehen und auf ihren Zielbereich ausgerichtet sind.
 
-Die Lichtautomatik dimmt den weißen Spot bei seiner festen Ausrichtung.
+Die Lichtautomatik übersetzt die aktuelle Lichtfarbe in eine feste Position
+des Farbrads und glättet die automatische Intensität am Dimmer. Eine volle
+Rampe dauert rund 0,5 Sekunden beim Aufblenden und 0,9 Sekunden beim
+Abblenden. Kurze Lichtimpulse schlagen dadurch weniger stark durch. Im Refrain und Drop
+kommt ein festes Gobo hinzu. Pan und Tilt bleiben fest. Die Lighting-Vorschau
+zeigt den Lichtkegel mit der gesendeten Farbe, Dimmerstufe und dem Gobo-Status.
+Die Darstellung des Gobos ist schematisch.
 Blackout und Abschalten der Ausgabe behalten Pan und Tilt bei und setzen den
 Dimmer auf null. Änderungen an der übernommenen Adresse, am Universum oder
 an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.

@@ -4,10 +4,13 @@ import type { Rgbw16 } from './fixture-profile';
 import type { DmxControlState } from './dmx-control';
 import type { LightingPatch } from './lighting-patch';
 
+import type { SpotOneLook } from './purelight-muvy-spotone';
+
 export interface SentFixture {
   id: string;
   startAddress: number;
   values: Rgbw16;
+  spotOne?: SpotOneLook;
 }
 
 export interface DjayLightingInput {
