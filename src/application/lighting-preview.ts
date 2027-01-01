@@ -8,6 +8,28 @@ import { DEFAULT_RIG, defaultTrussId, isStandardRigPosition, riggingGroups } fro
 // At 30 Hz a second without a new successful send is a stalled preview.
 export const previewTimeoutMs = 1000;
 
+const beamOrigin = { x: 50, y: 53 };
+
+export function movingHeadProjection(aim: SpotOneAim, look: SpotOneLook) {
+  if (look.pan === undefined || look.tilt === undefined) return;
+  const panSpan = Math.abs((aim.panTarget ?? aim.pan) - aim.pan);
+  const tiltEnd = aim.lowerTilt ?? aim.panTilt ?? aim.tilt;
+  const tiltSpan = Math.max(Math.abs(tiltEnd - aim.tilt), Math.abs((aim.panTilt ?? aim.tilt) - aim.tilt));
+  // A schematic view magnifies short calibrated moves. It does not infer a room angle.
+  const pan = Math.max(-1, Math.min(1, (look.pan - aim.pan) / (panSpan || 32768)));
+  const tiltDirection = Math.sign(tiltEnd - aim.tilt) || -1;
+  const tilt = Math.max(-1, Math.min(1, tiltDirection * (look.tilt - aim.tilt) / (tiltSpan || 32768)));
+  const x = beamOrigin.x + pan * 34;
+  const y = 24 + tilt * (tilt < 0 ? 13 : 57);
+  const dx = x - beamOrigin.x;
+  const dy = y - beamOrigin.y;
+  const beamWidth = 6 / Math.max(1, Math.hypot(dx, dy));
+  const edgeX = dy * beamWidth;
+  const edgeY = -dx * beamWidth;
+  const beam = `polygon(${beamOrigin.x}% ${beamOrigin.y}%, ${x + edgeX}% ${y + edgeY}%, ${x - edgeX}% ${y - edgeY}%)`;
+  return { x, y, beam };
+}
+
 type Patch = RigPatchState['saved'];
 type LayoutStatus = 'shared' | 'draft' | 'active' | 'changed';
 type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number; frontAim?: SpotOneAim; beam?: true };

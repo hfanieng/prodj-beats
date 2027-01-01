@@ -788,27 +788,55 @@ h2 {
 }
 .lighting-panel:has(> .lighting-beam-truss) > :not(.lighting-beam-truss) { grid-column: 1 / -1; }
 .lighting-beam-truss { min-width: 0; }
-.lighting-beam-fixture .lighting-projection { width: min(100%, 14rem); }
-.lighting-beam-fixture .lighting-projection::before {
-  background: conic-gradient(from 173.5deg at 50% 20%, var(--spot-color) 13deg, transparent 13deg);
-  mask-image: linear-gradient(black, transparent 95%);
+.lighting-moving-head {
+  position: relative;
+  width: min(100%, 14rem);
+  flex: 1 0 clamp(5rem, 11dvh, 7.5rem);
+  overflow: hidden;
+  border-radius: 4px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - .5px), rgb(137 155 174 / 16%) 50%, transparent calc(50% + .5px)),
+    linear-gradient(transparent calc(53% - .5px), rgb(137 155 174 / 16%) 53%, transparent calc(53% + .5px)),
+    #080b0e;
+}
+.lighting-moving-head-beam {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--beam-shape);
+  background: radial-gradient(ellipse at 50% 53%, var(--spot-color), transparent 78%);
   opacity: var(--beam-intensity);
 }
-.lighting-beam-fixture .lighting-projection::after {
-  inset: auto 33% 5%;
-  height: 20%;
+.lighting-moving-head-target {
+  position: absolute;
+  left: var(--beam-x);
+  top: var(--beam-y);
+  width: 1.15rem;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  color: var(--color-accent, #39dda0);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px);
+}
+.lighting-moving-head-target::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: radial-gradient(circle, var(--spot-color), transparent 72%);
   opacity: var(--beam-intensity);
 }
-.lighting-beam-fixture[data-gobo="fixed"] .lighting-projection::after {
+.lighting-beam-fixture[data-gobo="fixed"] .lighting-moving-head-target::after {
   mask-image: repeating-conic-gradient(black 0 18deg, transparent 18deg 45deg);
 }
 .lighting-beam-head {
   position: absolute;
-  z-index: 1;
-  inset: 10% auto auto 50%;
+  left: 50%;
+  top: 53%;
   width: 1.1rem;
   height: .85rem;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   border: 2px solid var(--color-border);
   border-radius: 3px 3px 50% 50%;
   background: var(--color-bg);

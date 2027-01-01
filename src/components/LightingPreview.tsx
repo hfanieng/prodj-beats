@@ -1,4 +1,4 @@
-import { observePreview, outputPreview, rigPreview, type RigPreviewPosition } from '../application/lighting-preview';
+import { movingHeadProjection, observePreview, outputPreview, rigPreview, type RigPreviewPosition } from '../application/lighting-preview';
 import { observeLightingOutput } from '../infrastructure/lighting-status-source';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { waveformMeter } from '../domain/waveform';
@@ -72,10 +72,20 @@ function LightingSpot({ id, label, startAddress, values, status }: {
 function BeamFixture({ fixture, look, status }: { fixture: PreviewFixture; look?: SpotOneLook; status: PreviewFixture['status'] }) {
   const { intensity, colorName, color } = previewSpotOneLook(look ?? darkSpotOneLook);
   const dimmer = Math.round(intensity * 100);
+  const projection = fixture.frontAim && look ? movingHeadProjection(fixture.frontAim, look) : undefined;
   return <div class="lighting-spot lighting-beam-fixture" data-lit={intensity > 0 ? 'true' : 'false'}
     data-gobo={look?.gobo ? 'fixed' : 'open'} data-spot={fixture.outputId}
+    data-pan={look?.pan} data-tilt={look?.tilt}
     style={{ '--spot-color': color, '--beam-intensity': intensity }}>
-    <span class="lighting-projection" aria-hidden="true"><span class="lighting-beam-head" /></span>
+    <span class="lighting-moving-head" aria-hidden="true" style={projection && {
+      '--beam-x': `${projection.x}%`, '--beam-y': `${projection.y}%`, '--beam-shape': projection.beam
+    }}>
+      {projection && <>
+        <span class="lighting-moving-head-beam" />
+        <span class="lighting-moving-head-target" />
+      </>}
+      <span class="lighting-beam-head" />
+    </span>
     <span class="lighting-fixture-name">{fixture.label}<LayoutLabel status={status} /></span>
     <span class="lighting-beam-level">
       {fixture.startAddress}{look ? ` · ${colorName} · ${dimmer} %${look.gobo ? ` · Gobo-DMX ${look.gobo}` : ''}${look.pan === undefined ? '' : ` · Pan ${look.pan}`}${look.tilt === undefined ? '' : ` · Tilt ${look.tilt}`}` : ' · Keine Ausgabe'}
@@ -239,7 +249,9 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
       if (localSweep !== undefined && fixture.status !== 'draft') {
         return sweepLook(fixture.frontAim, localSweep, 1, rendered?.status === 'synced');
       }
-      return localBeams?.get(fixture.sourceId);
+      if (fixture.status === 'draft') return;
+      const look = localBeams?.get(fixture.sourceId);
+      return look && { ...look, pan: fixture.frontAim.pan, tilt: fixture.frontAim.tilt };
     }
     if (output.source !== 'sent' || !matchesSentPatch(fixture)) return;
     const sentLook = output.spotOnes.get(fixture.outputId);

@@ -94,7 +94,9 @@ Rampe dauert rund 0,5 Sekunden beim Aufblenden und 0,9 Sekunden beim
 Abblenden. Kurze Lichtimpulse schlagen dadurch weniger stark durch. Im Refrain und Drop
 kommt ein festes Gobo hinzu. Die Lighting-Vorschau
 zeigt den Lichtkegel mit der gesendeten Farbe, Dimmerstufe und dem Gobo-Status.
-Die Darstellung des Gobos ist schematisch.
+Die schematische Ansicht zeigt Pan seitlich und Tilt in der Höhe, bezogen auf
+die gespeicherte Ausrichtung. Bei geschlossenem Dimmer bleibt der
+Ausrichtungspunkt sichtbar. Lichtkegel und Gobo erscheinen bei Lichtausgabe.
 Blackout und Abschalten der Ausgabe setzen die Dimmer sofort auf null.
 Die Bewegungsautomatik wird zurückgesetzt und die Startposition ausgegeben. Änderungen an der übernommenen Adresse, am Universum oder
 an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.

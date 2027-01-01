@@ -1,4 +1,4 @@
-import { observePreview, outputPreview, previewTimeoutMs, rigPreview } from '../application/lighting-preview';
+import { movingHeadProjection, observePreview, outputPreview, previewTimeoutMs, rigPreview } from '../application/lighting-preview';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -183,4 +183,20 @@ test('preview expires without new sends, reconnects and cleans up its timer', t 
   t.mock.timers.tick(previewTimeoutMs);
   assert.deepEqual(updates, ['sent', 'stale', 'sent', 'missing', 'sent']);
   assert.ok(closed);
+});
+
+test('moving-head preview maps Pan and Tilt independently, even during dark positioning', () => {
+  const aim = { pan: 0, tilt: 32768, panTarget: 1024, lowerTilt: 0, panTilt: 0 };
+  const dark = { color: 5, gobo: 0, dimmer: 0 };
+  const parked = movingHeadProjection(aim, { ...dark, pan: 0, tilt: 32768 })!;
+  const forward = movingHeadProjection(aim, { ...dark, pan: 0, tilt: 0 })!;
+  const halfway = movingHeadProjection(aim, { ...dark, pan: 512, tilt: 0 })!;
+  const side = movingHeadProjection(aim, { ...dark, pan: 1024, tilt: 0 })!;
+  assert.equal(parked.x, forward.x);
+  assert.ok(parked.y < forward.y);
+  assert.equal(side.y, forward.y);
+  assert.ok(forward.x < halfway.x && halfway.x < side.x);
+  assert.notEqual(parked.beam, forward.beam);
+  assert.notEqual(forward.beam, side.beam);
+  assert.equal(movingHeadProjection(aim, dark), undefined);
 });
