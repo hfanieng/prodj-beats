@@ -2,9 +2,11 @@ import type { EventSource } from './event-source';
 import { ObservedInput } from './input-status';
 import { lightingFrame } from '../domain/lighting';
 import { DmxControl } from './dmx-control';
+import type { LightingPatch } from '../domain/lighting-patch';
 
 export interface MonitorSink {
   send(portAddress: number, data: Uint8Array): Promise<void>;
+  sendPatch?(portAddress: number, render: (patch: LightingPatch) => Uint8Array): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -32,8 +34,10 @@ export class LightingMonitor {
   async tick(): Promise<void> {
     if (this.closing || this.inFlight) return;
     const time = this.eventMs + Math.max(0, this.now() - this.receivedAt);
-    const data = this.control.frame(() => lightingFrame(this.input.snapshot.lighting, time));
-    const sending = this.sink.send(0, data);
+    let scene: ReturnType<typeof lightingFrame> | undefined;
+    const render = (patch: LightingPatch) => this.control.frame(() =>
+      scene ??= lightingFrame(this.input.snapshot.lighting, time), patch);
+    const sending = this.sink.sendPatch ? this.sink.sendPatch(0, render) : this.sink.send(0, render(this.control.patch));
     this.inFlight = sending;
     try { await sending; }
     finally { this.inFlight = null; }

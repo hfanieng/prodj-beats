@@ -185,7 +185,7 @@ export default function LightingPreview({ lighting, eventMs, timeScale, running,
     if (output.source !== 'sent' || fixture.status === 'draft') return darkSpot;
     const sent = sentPatch.get(fixture.outputId);
     // The layout and the sender status can arrive at different times during an apply.
-    return sent?.startAddress === fixture.startAddress && (sent.sourceId ?? sent.id) === fixture.sourceId
+    return sent?.startAddress === fixture.startAddress && sent.universe === fixture.universe && (sent.sourceId ?? sent.id) === fixture.sourceId
       ? output.values.get(fixture.outputId) ?? darkSpot : darkSpot;
   }
 

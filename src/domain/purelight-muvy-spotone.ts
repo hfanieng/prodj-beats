@@ -34,3 +34,32 @@ export const PURELIGHT_MUVY_SPOTONE_12 = Object.freeze({
     { number: 12, function: 'unused' }
   ]
 } as const);
+// The 11CH hardware report corrects the order of the first four channels
+// and gives finer color ranges than the manual. Verify both on the actual fixtures.
+export const PURELIGHT_MUVY_SPOTONE_11 = Object.freeze({
+  id: 'purelight-muvy-spotone-11ch',
+  channelCount: 11,
+  source: 'https://www.manualslib.de/manual/630435/Purelight-Muvy-Spotone.html?page=9',
+  hardwareReport: 'https://forums.pioneerdj.com/hc/en-us/community/posts/360068306551-PURElight-MUVY-SpotOne',
+  channels: [
+    { number: 1, function: 'pan', degrees: 540 },
+    { number: 2, function: 'pan-fine', coarseChannel: 1 },
+    { number: 3, function: 'tilt', degrees: 230 },
+    { number: 4, function: 'tilt-fine', coarseChannel: 3 },
+    { number: 5, function: 'color-wheel', ranges: [
+      [1, 9, 'white'], [10, 19, 'red'], [20, 29, 'yellow'], [30, 39, 'blue'],
+      [40, 49, 'green'], [50, 59, 'amber'], [60, 69, 'purple'], [70, 79, 'cyan'],
+      [80, 89, 'cyan-purple'], [90, 99, 'orange-purple'], [100, 109, 'green-orange'],
+      [110, 119, 'blue-green'], [120, 129, 'yellow-blue'], [130, 139, 'red-yellow'],
+      [140, 255, 'rotation-slow-to-fast']
+    ] },
+    { number: 6, function: 'gobo-wheel', ranges: [
+      [0, 63, 'fixed-gobo'], [64, 127, 'gobo-shutter'], [128, 255, 'rotation-slow-to-fast']
+    ] },
+    { number: 7, function: 'strobe', direction: 'slow-to-fast' },
+    { number: 8, function: 'dimmer' },
+    { number: 9, function: 'pan-tilt-speed' },
+    { number: 10, function: 'auto-sound-program' },
+    { number: 11, function: 'reset', ranges: [[250, 255, 'reset-hold-5-seconds']] }
+  ]
+} as const);

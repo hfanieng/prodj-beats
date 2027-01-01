@@ -18,14 +18,16 @@ import '../styles/fixture-catalog.css';
       <DataTable slot="table" label="Fixtures" class="compact-table" filterLabelsAsPlaceholders filterActions filters={[
         { column: 1, label: 'Name', minCharacters: 1 },
         { column: 2, label: 'Geräteprofil' },
-        { column: 3, label: 'DMX-Startadresse', minCharacters: 1 },
-        { column: 7, label: 'Truss', mode: 'terms', minCharacters: 1 },
-        { column: 8, label: 'Position', mode: 'terms', minCharacters: 1 },
+        { column: 3, label: 'Universum', minCharacters: 1 },
+        { column: 4, label: 'DMX-Startadresse', minCharacters: 1 },
+        { column: 8, label: 'Truss', mode: 'terms', minCharacters: 1 },
+        { column: 9, label: 'Position', mode: 'terms', minCharacters: 1 },
       ]}>
         <thead><tr>
           <th class="data-table__actions" scope="col">Aktionen</th>
           <th scope="col">Name</th>
           <th scope="col">Geräteprofil</th>
+          <th class="fixture-catalog-universe" scope="col">Universum</th>
           <th class="fixture-catalog-address" scope="col">DMX-Startadresse</th>
           <th class="fixture-catalog-venue" scope="col" data-no-sort>Venue</th>
           <th class="fixture-catalog-truss" scope="col">Truss</th>
@@ -34,7 +36,7 @@ import '../styles/fixture-catalog.css';
           <th hidden scope="col" data-no-sort>Gespeicherte Lichtposition für den Filter</th>
         </tr></thead>
         <tbody id="fixture-list-rows"></tbody>
-        <TableFooter columns={7} extraColumn={2}>
+        <TableFooter columns={8} extraColumn={2}>
           <div id="fixture-list-actions" class="fixture-catalog-actions compact-table-actions"></div>
           <div slot="extra" id="fixture-copy-status" role="status"></div>
         </TableFooter>

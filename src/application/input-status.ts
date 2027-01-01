@@ -51,7 +51,7 @@ export interface InputOverview {
   sender: LiveSource;
   control: Pick<DmxControlState, 'mode' | 'blackout'>;
   output: LightingOutputStatus['state'];
-  target: Pick<LightingOutputStatus, 'transport' | 'device' | 'address' | 'universe' | 'lastSentMs'> & { recent: boolean };
+  target: Pick<LightingOutputStatus, 'transport' | 'device' | 'address' | 'universe' | 'lastSentMs' | 'secondaryTarget'> & { recent: boolean };
   discovery: ArtNetDiscoveryStatus | null;
   oscSenders: { selected: string | null; devices: { address: string; seenAt: number; djay: boolean }[]; endpoints: string[] };
   leader: number | null;

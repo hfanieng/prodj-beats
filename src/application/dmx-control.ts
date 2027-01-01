@@ -39,15 +39,18 @@ export class DmxControl {
     return true;
   }
 
-  frame(automatic: () => { spots: readonly (LightOutput & { id: string })[] }): Uint8Array {
+  frame(automatic: () => { spots: readonly (LightOutput & { id: string })[] }, patch = this.patch): Uint8Array {
     if (this.state.blackout) return new Uint8Array(512);
     const master = this.state.master / 100;
-    if (this.state.mode === 'automatic') return encodeMonitorUniverse(automatic(), master, this.patch);
-    return this.manualFrame ??= encodeMonitorUniverse({
+    if (this.state.mode === 'automatic') return encodeMonitorUniverse(automatic(), master, patch);
+    if (patch === this.patch && this.manualFrame) return this.manualFrame;
+    const data = encodeMonitorUniverse({
       spots: MONITOR_PATCH.map(({ id }, index) => {
         const { red, green, blue, white, intensity } = this.state.spots[index]!;
         return { id, color: [red / 100, green / 100, blue / 100, white / 100], intensity: intensity / 100 };
       })
-    }, master, this.patch);
+    }, master, patch);
+    if (patch === this.patch) this.manualFrame = data;
+    return data;
   }
 }

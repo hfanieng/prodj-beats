@@ -20,7 +20,7 @@ import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { TwinklyOutput } from './twinkly-output';
-import { configuredShowtecTarget, isArtNetUnicastAddress, LightingOutput } from './lighting-output';
+import { configuredShowtecTarget, isArtNetUnicastAddress, LightingOutput, type NetworkTarget } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { ApeLights } from './ape-lights';
 import { ConnectionsProbe } from './connections-probe';
@@ -266,16 +266,21 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
           const scan = discovery?.status(Date.now());
           const nodes = scan?.state === 'complete' ? scan.nodes : [];
-          const node = artNetTargets(nodes, configuredArtNetTarget).find(target =>
-            target.address === command.address && target.universe === command.universe);
-          if (!node) return 404;
+          const targets = artNetTargets(nodes, configuredArtNetTarget);
           const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
-          const iface = interfaceForPeer(node.address, candidates);
-          if (!iface) return 409;
-          const device = node.name;
-          if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
-          const discovered = nodes.find(item => item.address === node.address);
-          server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? node)} · Universum ${command.universe}`);
+          const selected: NetworkTarget[] = [];
+          for (const choice of command.type === 'art-net-pair' ? [command, command.secondary] : [command]) {
+            const node = targets.find(target => target.address === choice.address && target.universe === choice.universe);
+            if (!node) return 404;
+            const iface = interfaceForPeer(node.address, candidates);
+            if (!iface) return 409;
+            selected.push({ device: node.name, address: node.address, universe: node.universe, localAddress: iface.info.address });
+          }
+          if (!await sink.select(selected)) return 409;
+          for (const node of selected) {
+            const discovered = nodes.find(item => item.address === node.address);
+            server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? { ...node, name: node.device })} · Universum ${node.universe}`);
+          }
           return 204;
         });
       });
@@ -289,14 +294,14 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         finally { usbRead = undefined; }
       });
       const overview = (now: number): InputOverview => {
-        const { state, transport, device, address, universe, lastSentMs } = sink.status();
+        const { state, transport, device, address, universe, lastSentMs, secondaryTarget } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
           twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
           configuredArtNetTarget,
-          target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          target: { transport, device, address, universe, secondaryTarget, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
           linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
           apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),
           rbDmx1: usb.status?.count ?? null, usbPacketAt: usb.status?.at ?? null,

@@ -7,6 +7,7 @@ import type { EventObserver } from '../application/event-source';
 import { fixtureEvents } from './fixtures';
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
 import { DmxControl } from '../application/dmx-control';
+import { outputPreview } from '../application/lighting-preview';
 
 const config = { ARTNET_SHOWTEC_ENABLED: 'true', ARTNET_SHOWTEC_ADDRESS: '192.0.2.19', ARTNET_LOCAL_ADDRESS: '192.0.2.10' };
 function harness() {
@@ -79,6 +80,48 @@ test('runtime selection changes device and universe, blacking out the old destin
   assert.equal(output.status().address, null);
   assert.equal(output.status().state, 'disabled');
   await output.close();
+});
+
+test('two Art-Net outputs isolate equal slot addresses and leave older fixtures on the primary output', async t => {
+  const h = harness();
+  const control = new DmxControl([
+    { id: 'L1', startAddress: 1, universe: 1 },
+    { id: 'R1', startAddress: 1, universe: 0 },
+    { id: 'L2', startAddress: 9 }
+  ]);
+  const output = await LightingOutput.open({}, h.open, undefined, () => control.patch);
+  t.after(() => output.close());
+  const primary = { device: 'Primary', address: '192.0.2.19', universe: 1, localAddress: '192.0.2.10' };
+  const secondary = { ...primary, device: 'Secondary', address: '192.0.2.20', universe: 0 };
+  assert.equal(await output.select([primary, { ...secondary, universe: 1 }]), false);
+  assert.equal(await output.select([primary, secondary]), true);
+  const scene = { spots: [
+    { id: 'L1', color: [1, 0, 0, 0] as const, intensity: 1 },
+    { id: 'R1', color: [0, 1, 0, 0] as const, intensity: 1 },
+    { id: 'L2', color: [0, 0, 1, 0] as const, intensity: 1 }
+  ] };
+  await output.sendPatch(0, patch => control.frame(() => scene, patch));
+  assert.deepEqual(h.sent.map(({ target, universe }) => [target, universe]), [[0, 0], [1, 1], [2, 0]]);
+  assert.deepEqual([...h.sent[1].data.subarray(0, 16)], [255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0]);
+  assert.deepEqual([...h.sent[2].data.subarray(0, 16)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const preview = outputPreview(output.status());
+  assert.equal(preview.source, 'sent');
+  assert.equal(output.status().sentFrames, 2);
+  assert.equal(output.status().secondaryTarget?.universe, 0);
+  assert.equal(await output.select(null), true);
+  assert.deepEqual(h.sent.slice(-2).map(({ universe, data }) => [universe, data.every(byte => byte === 0)]), [[1, true], [0, true]]);
+});
+
+test('failure to open a second output leaves the previous selection live', async t => {
+  const h = harness();
+  const output = await LightingOutput.open(config, destination => destination.address === '192.0.2.20'
+    ? Promise.reject(new Error('bind failed')) : h.open(destination));
+  t.after(() => output.close());
+  const primary = { device: 'Primary', address: '192.0.2.19', universe: 1, localAddress: '192.0.2.10' };
+  assert.equal(await output.select([primary, { ...primary, address: '192.0.2.20', universe: 0 }]), false);
+  await output.send(0, new Uint8Array(512).fill(123));
+  assert.deepEqual(h.closed, [2]);
+  assert.deepEqual(h.sent.map(({ target, universe, data }) => [target, universe, data[0]]), [[0, 0, 123], [1, 1, 123]]);
 });
 
 test('invalid hardware configuration never opens a LAN socket, preserving loopback', async () => {

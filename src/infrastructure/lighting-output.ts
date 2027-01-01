@@ -1,10 +1,12 @@
 import { isIPv4 } from 'node:net';
 import type { MonitorSink } from '../application/lighting-monitor';
 import type { LightingOutputStatus, SentFixture } from '../domain/lighting-output-status';
-import { decodeMonitorUniverse, MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
+import { decodeMonitorUniverse, MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
 import { ArtNetAdapter, type ArtNetDestination } from './art-net';
 
-type NetworkTarget = { device: string; address: string; localAddress: string; universe: number };
+export type NetworkTarget = { device: string; address: string; localAddress: string; universe: number };
+type HardwareSink = { sink: MonitorSink; universe: number };
+type RenderPatch = (patch: LightingPatch) => Uint8Array;
 type OpenUsb = () => Promise<MonitorSink>;
 type OpenSink = (destination: ArtNetDestination) => Promise<MonitorSink>;
 
@@ -19,7 +21,7 @@ export function configuredShowtecTarget(env: Record<string, string | undefined>)
 
 /** One frame calculation, isolated destinations. Disabled hardware never opens a socket. */
 export class LightingOutput implements MonitorSink {
-  private hardware?: MonitorSink;
+  private hardware: HardwareSink[] = [];
   private closed = false;
   private changing = false;
   private sending?: Promise<void>;
@@ -52,43 +54,53 @@ export class LightingOutput implements MonitorSink {
     return this.open({ address: target.address, localAddress: target.localAddress, localPort: 0 });
   }
 
-  async select(target: NetworkTarget | 'rb-dmx1' | null) {
+  async select(target: NetworkTarget | NetworkTarget[] | 'rb-dmx1' | null) {
     if (this.closed || this.changing || (target === 'rb-dmx1' && !this.openUsb)) return false;
     const usb = target === 'rb-dmx1';
-    const network = usb ? null : target;
-    const destination = { transport: usb ? 'usb' : 'art-net', device: usb ? 'Pioneer DJ RB-DMX1' : network?.device ?? 'Art-Net',
-      address: network?.address || null, universe: network?.universe ?? 1 };
-    if (target && this.hardware && this.state.state !== 'error'
+    const network = Array.isArray(target) ? target : target && !usb ? [target] : [];
+    if (network.length > 2 || new Set(network.map(item => item.universe)).size !== network.length) return false;
+    const [primary, secondary] = network;
+    const secondaryTarget = secondary && { device: secondary.device, address: secondary.address, universe: secondary.universe };
+    const destination = { transport: usb ? 'usb' : 'art-net', device: usb ? 'Pioneer DJ RB-DMX1' : primary?.device ?? 'Art-Net',
+      address: primary?.address || null, universe: primary?.universe ?? 1, secondaryTarget };
+    if (target && this.hardware.length && this.state.state !== 'error'
       && this.state.transport === destination.transport && this.state.address === destination.address
-      && this.state.universe === destination.universe) return true;
+      && this.state.universe === destination.universe
+      && this.state.secondaryTarget?.address === secondaryTarget?.address
+      && this.state.secondaryTarget?.universe === secondaryTarget?.universe) return true;
     this.changing = true;
-    let candidate: MonitorSink | undefined;
+    let candidates: HardwareSink[] = [];
     try {
       // Keep the live destination sending until the replacement is ready.
-      candidate = usb ? await this.openUsb!() : network ? await this.openNetwork(network) : undefined;
-      if (this.closed) return false;
-      const previous = this.hardware;
-      this.hardware = undefined;
-      if (previous) {
-        await this.sending?.catch(() => {});
-        await previous.send(this.state.universe, new Uint8Array(512)).catch(() => {});
-        await previous.close();
+      if (usb) candidates.push({ sink: await this.openUsb!(), universe: destination.universe });
+      for (const item of network) {
+        candidates.push({ sink: await this.openNetwork(item), universe: item.universe });
       }
       if (this.closed) return false;
-      this.hardware = candidate;
-      candidate = undefined;
-      Object.assign(this.state, destination, { state: target ? 'ready' : 'disabled',
+      const previous = this.hardware;
+      this.hardware = [];
+      if (previous.length) {
+        await this.sending?.catch(() => {});
+        await Promise.allSettled(previous.map(async ({ sink, universe }) => {
+          await sink.send(universe, new Uint8Array(512)).catch(() => {});
+          await sink.close();
+        }));
+      }
+      if (this.closed) return false;
+      this.hardware = candidates;
+      candidates = [];
+      Object.assign(this.state, destination, { state: this.hardware.length ? 'ready' : 'disabled',
         sentFrames: 0, lastSentMs: null, error: null, lastFrame: null });
       return true;
     } catch (error) {
-      if (!this.closed && !this.hardware) {
+      if (!this.closed && !this.hardware.length) {
         Object.assign(this.state, destination, { state: 'error', error: errorMessage(error),
           sentFrames: 0, lastSentMs: null, lastFrame: null });
       }
       return false;
     } finally {
       this.changing = false;
-      await candidate?.close().catch(() => {});
+      await Promise.allSettled(candidates.map(({ sink }) => sink.close()));
     }
   }
 
@@ -96,13 +108,24 @@ export class LightingOutput implements MonitorSink {
 
   monitorStatus() { return structuredClone(this.monitor); }
 
-  async send(portAddress: number, data: Uint8Array): Promise<void> {
+  sendPatch(portAddress: number, render: RenderPatch): Promise<void> {
+    return this.sendFrames(portAddress, render);
+  }
+
+  send(portAddress: number, data: Uint8Array): Promise<void> {
+    return this.sendFrames(portAddress, () => data, () => new Uint8Array(512));
+  }
+
+  private async sendFrames(portAddress: number, render: RenderPatch, renderSecondary = render): Promise<void> {
     if (this.closed) throw new Error('Lighting output is closed');
-    const frame = decodeMonitorUniverse(data, this.readPatch());
+    const patch = this.readPatch();
+    const primaryPatch = patchForUniverse(patch, this.state.transport === 'art-net' ? this.state.universe : undefined, true);
+    const monitorData = render(primaryPatch);
+    const frame = decodeMonitorUniverse(monitorData, primaryPatch);
     // A monitor failure must not prevent the hardware destination (and vice versa).
-    const loopbackSend = this.loopback.send(portAddress, data);
-    this.sending = this.hardware && this.state.state !== 'error'
-      ? this.sendHardware(this.hardware, data, frame) : undefined;
+    const loopbackSend = this.loopback.send(portAddress, monitorData);
+    this.sending = this.hardware.length && this.state.state !== 'error'
+      ? this.sendHardware(this.hardware, monitorData, frame, patch, renderSecondary) : undefined;
     const [loopback, hardware] = await Promise.allSettled([loopbackSend, this.sending]);
     this.monitor.failed = loopback.status === 'rejected';
     if (loopback.status === 'fulfilled') this.monitor.lastFrame = frame;
@@ -117,14 +140,27 @@ export class LightingOutput implements MonitorSink {
     if (failures.length > 1) throw new AggregateError(failures, failures.map(error => error.message).join('\n'));
   }
 
-  private async sendHardware(hardware: MonitorSink, data: Uint8Array, frame: SentFixture[]) {
+  private async sendHardware(hardware: HardwareSink[], data: Uint8Array, frame: SentFixture[], patch: LightingPatch, render: RenderPatch) {
     try {
-      await hardware.send(this.state.universe, data);
+      const results = await Promise.allSettled(hardware.map(async ({ sink, universe }, index) => {
+        if (index === 0) { await sink.send(universe, data); return frame; }
+        const assigned = patchForUniverse(patch, universe, false);
+        const bytes = render(assigned);
+        await sink.send(universe, bytes);
+        return decodeMonitorUniverse(bytes, assigned);
+      }));
       if (this.hardware !== hardware || this.closed) return;
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure?.status === 'rejected') {
+        if (hardware.length > 1) {
+          await Promise.allSettled(hardware.map(({ sink, universe }) => sink.send(universe, new Uint8Array(512))));
+        }
+        throw failure.reason;
+      }
       this.state.state = 'sending';
-      this.state.sentFrames++;
+      this.state.sentFrames += hardware.length;
       this.state.lastSentMs = Date.now();
-      this.state.lastFrame = frame;
+      this.state.lastFrame = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
     } catch (error) {
       if (this.hardware !== hardware || this.closed) return;
       // Stop further hardware sends after failure; restart is required to re-arm.
@@ -137,7 +173,7 @@ export class LightingOutput implements MonitorSink {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    const results = await Promise.allSettled([this.loopback.close(), this.hardware?.close()]);
+    const results = await Promise.allSettled([this.loopback.close(), ...this.hardware.map(({ sink }) => sink.close())]);
     if (this.state.state !== 'disabled') this.state.state = 'closed';
     const failure = results.find(result => result.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;

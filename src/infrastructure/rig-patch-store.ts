@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname } from 'node:path';
-import { defaultRigPatchFields, rigPatchCommandSchema, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
-import { fixtureCatalogCommandSchema, fixtureCatalogSchema, fixtureProfileSupportsRig, type CatalogFixture } from '../domain/fixture-catalog';
+import { defaultRigPatchFields, rigFixtureAddressing, rigPatchCommandSchema, rigPatchForDmx, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
+import { fixtureCatalogCommandSchema, fixtureCatalogSchema, fixtureProfileSupportsDmx, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingPatch } from '../domain/lighting-patch';
 import { RIG_POSITIONS } from '../domain/rig';
@@ -56,16 +56,18 @@ export class RigPatchStore {
 
   outputPatch(): LightingPatch {
     const { trusses } = this.state.active;
-    const supportedIds = new Set(this.state.catalog.filter(fixture => fixtureProfileSupportsRig(fixture.profileId)).map(fixture => fixture.id));
+    const supportedIds = new Set(this.state.catalog.filter(fixture => fixtureProfileSupportsDmx(fixture.profileId)).map(fixture => fixture.id));
     const fixtures = this.state.active.fixtures.filter(row => row.fixtureId && supportedIds.has(row.fixtureId));
     const standard: LightingPatch = RIG_POSITIONS.flatMap(id => {
       const fixture = fixtures.find(row => row.positionId === id);
-      return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
+      return fixture ? [{ id, startAddress: Number(fixture.startAddress),
+        ...(fixture.universe === undefined ? {} : { universe: fixture.universe }) }] : [];
     });
     const custom = fixtures.flatMap(row => {
       const position = trusses.find(truss => truss.id === row.trussId)?.positions?.find(item => item.id === row.positionId);
       return position && row.fixtureId ? [{ id: row.fixtureId, sourceId: position.sourceId,
-        positionName: position.id, startAddress: Number(row.startAddress) }] : [];
+        positionName: position.id, startAddress: Number(row.startAddress),
+        ...(row.universe === undefined ? {} : { universe: row.universe }) }] : [];
     });
     return [...standard, ...custom];
   }
@@ -106,17 +108,20 @@ export class RigPatchStore {
 
     return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, patch, expectedSaved }) => {
       if (expectedSaved && JSON.stringify(expectedSaved) !== JSON.stringify(rigPatchStateSchema.parse(this.state).saved)) return 409;
-      const fixtures = patch.fixtures.map(({ name: _legacyName, ...placement }) => ({
-        ...placement,
-        fixtureId: placement.fixtureId ?? this.state.saved.fixtures.find(row =>
-          row.positionId === placement.positionId)?.fixtureId ?? legacyFixtureId(placement.positionId)
-      }));
+      const catalog = new Map(this.state.catalog.map(fixture => [fixture.id, fixture]));
+      const fixtures = patch.fixtures.map(({ name: _legacyName, universe: _untrustedUniverse, profileId: _untrustedProfile, ...placement }) => {
+        const fixtureId = placement.fixtureId ?? this.state.saved.fixtures.find(row =>
+          row.positionId === placement.positionId)?.fixtureId ?? legacyFixtureId(placement.positionId);
+        const fixture = catalog.get(fixtureId);
+        return { ...placement, fixtureId, ...(fixture ? rigFixtureAddressing(fixture) : {}) };
+      });
       const ids = new Set(fixtures.map(row => row.fixtureId));
-      if (ids.size !== fixtures.length || [...ids].some(id => !this.state.catalog.some(fixture =>
-        fixture.id === id && fixtureProfileSupportsRig(fixture.profileId)))) return 409;
-      const saved = { trusses: patch.trusses, fixtures };
+      if (ids.size !== fixtures.length || [...ids].some(id => !catalog.has(id))) return 409;
+      const validated = rigPatchCommandSchema.safeParse({ action, patch: { trusses: patch.trusses, fixtures } });
+      if (!validated.success) return 422;
+      const saved = validated.data.patch;
       const applying = action === 'apply';
-      if (!this.save({ ...this.state, saved, active: applying ? saved : this.state.active })) return 500;
+      if (!this.save({ ...this.state, saved, active: applying ? rigPatchForDmx(saved) : this.state.active })) return 500;
       if (applying) applyPatch(this.outputPatch());
       return 204;
     }, 32768);
@@ -134,15 +139,26 @@ export class RigPatchStore {
       if (command.action === 'create' ? existing : !existing) return 409;
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
       if ('expectedFields' in command && (existing?.name !== command.expectedFields.name
-        || existing.profileId !== command.expectedFields.profileId)) return 409;
+        || existing.profileId !== command.expectedFields.profileId
+        || existing.universe !== command.expectedFields.universe)) return 409;
       if ('expectedFields' in command && existing?.profileId !== command.fixture.profileId && this.placedIds().has(id)) return 409;
 
       let saved = this.state.saved;
+      const placement = saved.fixtures.find(row => row.fixtureId === id);
+      let updatedAddress = placement?.startAddress;
       if (command.action === 'update-address') {
         const { previous, value } = command.address;
-        const placement = saved.fixtures.find(row => row.fixtureId === id);
         if (!placement || placement.startAddress !== previous) return 409;
-        const fixtures = saved.fixtures.map(row => row === placement ? { ...row, startAddress: value } : row);
+        updatedAddress = value;
+      }
+      if (placement && updatedAddress !== undefined && command.action !== 'remove' &&
+          (placement.startAddress !== updatedAddress || placement.universe !== command.fixture.universe)) {
+        const fixtures = saved.fixtures.map(row => {
+          if (row !== placement) return row;
+          const { universe: _previousUniverse, ...fields } = row;
+          const { universe } = command.fixture;
+          return { ...fields, startAddress: updatedAddress, ...(universe === undefined ? {} : { universe }) };
+        });
         const parsed = rigPatchCommandSchema.safeParse({ action: 'save', patch: { ...saved, fixtures } });
         if (!parsed.success) return 422;
         saved = parsed.data.patch;

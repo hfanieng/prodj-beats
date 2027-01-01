@@ -14,7 +14,7 @@
 .fixture-catalog #fixture-list-editor:empty { display: none; }
 .fixture-catalog-editor {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(10rem, 0.5fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8rem, 0.4fr) minmax(10rem, 0.5fr);
   align-items: start;
   gap: 0.5rem 0.75rem;
   padding: 0.6rem 0.75rem;
@@ -24,7 +24,8 @@
 .fixture-catalog table { min-width: 63rem; table-layout: fixed; }
 .fixture-catalog .data-table thead th.data-table__actions { width: var(--data-table-actions-width); }
 .fixture-catalog .data-table thead th:nth-child(2) { width: 14%; }
-.fixture-catalog .data-table thead .fixture-catalog-address { width: 17%; overflow-wrap: anywhere; }
+.fixture-catalog .data-table thead .fixture-catalog-universe { width: 8rem; }
+.fixture-catalog .data-table thead .fixture-catalog-address { width: 14%; overflow-wrap: anywhere; }
 .fixture-catalog .data-table thead .fixture-catalog-venue { width: 4.5rem; }
 .fixture-catalog .data-table thead :is(.fixture-catalog-truss, .fixture-catalog-position) { width: max(14%, 13.5rem); }
 .fixture-catalog tbody :is(.fixture-catalog-truss, .fixture-catalog-position) .searchable-select__trigger {

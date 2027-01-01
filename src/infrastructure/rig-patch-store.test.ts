@@ -11,8 +11,8 @@ import { LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { fixtureCatalogStateSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
-import { PURELIGHT_MUVY_SPOTONE_12 } from '../domain/purelight-muvy-spotone';
-import { rigPatchStateSchema } from '../domain/rig-patch-draft';
+import { PURELIGHT_MUVY_SPOTONE_11 } from '../domain/purelight-muvy-spotone';
+import { moveRigFixture, rigFixtureAddressing, rigPatchStateSchema } from '../domain/rig-patch-draft';
 
 async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
   const incoming = Object.assign(Readable.from(command ? [JSON.stringify(command)] : []), {
@@ -36,7 +36,42 @@ const linkedPatch = { trusses: patch.trusses, fixtures: [{
   fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
 }] };
 
-test('a SpotOne survives reload and cannot use the ApeLights patch or replace an active profile', async t => {
+test('fixture universes survive reload in the draft and route output only after explicit apply', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const existing = before.catalog![0];
+  const first = { ...existing, universe: 0 };
+  const second = { ...existing, id: '10203040-5060-4a80-9b00-123456789abc', universe: 1, preferredStartAddress: 1 };
+  assert.equal((await request(store, control, {
+    action: 'update', fixture: first, expectedFields: { name: existing.name, profileId: existing.profileId }
+  }, true)).status, 204);
+  assert.equal((await request(store, control, { action: 'create', fixture: second }, true)).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.catalog?.find(fixture => fixture.id === first.id), first);
+  assert.deepEqual(after.catalog?.find(fixture => fixture.id === second.id), second);
+  assert.equal(after.saved.fixtures.find(row => row.fixtureId === existing.id)?.universe, 0);
+  assert.deepEqual(after.active, before.active);
+  assert.deepEqual(reloaded.outputPatch(), control.patch);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: after.saved })).status, 204);
+  assert.equal(control.patch.find(spot => spot.id === 'L1')?.universe, 0);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: { ...first, universe: 1 },
+    expectedFields: { name: existing.name, profileId: existing.profileId }
+  }, true)).status, 409);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: existing, expectedFields: first
+  }, true)).status, 204);
+  const finalCatalog = fixtureCatalogStateSchema.parse((await request(reloaded, control, undefined, true)).body);
+  assert.equal(finalCatalog.fixtures.find(fixture => fixture.id === first.id)?.universe, undefined);
+});
+
+test('two SpotOne fixtures can be placed on towers, saved and reloaded while DMX uses supported fixtures', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'rig-patch.json');
@@ -44,21 +79,43 @@ test('a SpotOne survives reload and cannot use the ApeLights patch or replace an
   const store = new RigPatchStore(path, warn);
   const output = store.outputPatch();
   const control = new DmxControl(output);
-  const fixture = { id: '10203040-5060-4a80-9b00-123456789abc', name: 'SpotOne',
-    profileId: PURELIGHT_MUVY_SPOTONE_12.id, preferredStartAddress: 501 };
-  assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
-  const reloaded = new RigPatchStore(path, warn);
-  const { fixtures } = fixtureCatalogStateSchema.parse((await request(reloaded, control, undefined, true)).body);
-  assert.deepEqual(fixtures.find(entry => entry.id === fixture.id), fixture);
-  const existing = fixtures.find(entry => entry.id === linkedPatch.fixtures[0].fixtureId)!;
-  assert.equal((await request(reloaded, control, { action: 'update',
-    expectedFields: { name: existing.name, profileId: existing.profileId },
-    fixture: { ...existing, profileId: fixture.profileId } }, true)).status, 409);
-  const wrongPatch = { ...linkedPatch, fixtures: [{ ...linkedPatch.fixtures[0], fixtureId: fixture.id, startAddress: '501' }] };
-  for (const action of ['save', 'apply']) {
-    assert.equal((await request(reloaded, control, { action, patch: wrongPatch })).status, 409);
+  const first = { id: '10203040-5060-4a80-9b00-123456789abc', name: 'SpotOne 1',
+    profileId: PURELIGHT_MUVY_SPOTONE_11.id, preferredStartAddress: 491, universe: 0 };
+  const second = { ...first, id: '10203040-5060-4a80-9b00-123456789abd', name: 'SpotOne 2', preferredStartAddress: 502 };
+  for (const fixture of [first, second]) {
+    assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
   }
-  assert.deepEqual(reloaded.outputPatch(), output);
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const existing = before.catalog!.find(entry => entry.id === linkedPatch.fixtures[0].fixtureId)!;
+  assert.equal((await request(store, control, { action: 'update',
+    expectedFields: { name: existing.name, profileId: existing.profileId },
+    fixture: { ...existing, profileId: first.profileId } }, true)).status, 409);
+  const trusses = [...before.saved.trusses, ...['Left', 'Right'].map((side, index) => ({
+    id: `tower-${index}`, name: `Tower ${side}`, positions: [{ id: 'Top', sourceId: 'B1' as const }]
+  }))];
+  let rows = before.saved.fixtures;
+  for (const [index, fixture] of [first, second].entries()) {
+    const result = moveRigFixture(rows, trusses, { id: fixture.id, startAddress: String(fixture.preferredStartAddress),
+      ...rigFixtureAddressing(fixture) }, { trussId: `tower-${index}`, positionId: 'Top' });
+    if ('error' in result) assert.fail(result.error);
+    rows = result.rows;
+  }
+  const overlap = moveRigFixture(rows.slice(0, -1), trusses, { id: second.id, startAddress: '501',
+    ...rigFixtureAddressing(second) }, { trussId: 'tower-1', positionId: 'Top' });
+  assert.ok('error' in overlap && overlap.error.includes('überlappen'));
+  const draft = { trusses, fixtures: rows };
+  assert.equal((await request(store, control, { action: 'save', patch: draft, expectedSaved: before.saved })).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.saved.fixtures.slice(-2).map(row => [row.trussId, row.positionId, row.startAddress, row.universe, row.profileId]), [
+    ['tower-0', 'Top', '491', 0, first.profileId],
+    ['tower-1', 'Top', '502', 0, second.profileId]
+  ]);
+  assert.deepEqual(after.active, before.active);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: after.saved })).status, 204);
+  const applied = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(applied.saved, after.saved);
+  assert.deepEqual(applied.active.fixtures, before.active.fixtures);
   assert.deepEqual(control.patch, output);
 });
 

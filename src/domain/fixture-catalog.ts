@@ -1,16 +1,19 @@
 import { z } from 'zod';
+import { artNetUniverseSchema } from './art-net-discovery';
 import { APE_LABS_RGBW_16, parseDmxStartAddress } from './fixture-profile';
-import { PURELIGHT_MUVY_SPOTONE_12 } from './purelight-muvy-spotone';
+import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12 } from './purelight-muvy-spotone';
 
-export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16, PURELIGHT_MUVY_SPOTONE_12]);
+export const FIXTURE_CATALOG_PROFILES = Object.freeze([APE_LABS_RGBW_16, PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12]);
 
 export const fixtureCatalogProfile = (id: string) => FIXTURE_CATALOG_PROFILES.find(profile => profile.id === id);
-export const fixtureProfileSupportsRig = (id: string) => id === APE_LABS_RGBW_16.id;
-export const catalogOnlyProfileHint = 'Im Katalog verfügbar. Rig-Platzierung und DMX-Ausgabe folgen.';
+export const fixtureProfileSupportsDmx = (id: string | undefined) => id === undefined || id === APE_LABS_RGBW_16.id;
+export const fixtureDmxUnavailableHint = 'Im Rig-Entwurf platzierbar. DMX-Ausgabe folgt.';
+export const fixtureProfileIdSchema = z.literal(FIXTURE_CATALOG_PROFILES.map(profile => profile.id), 'Wähle ein Geräteprofil.');
 
 export const fixtureCatalogFieldsSchema = z.object({
   name: z.string().trim().min(1, 'Gib dem Fixture einen Namen.'),
-  profileId: z.literal(FIXTURE_CATALOG_PROFILES.map(profile => profile.id), 'Wähle ein Geräteprofil.')
+  profileId: fixtureProfileIdSchema,
+  universe: artNetUniverseSchema.optional()
 });
 
 export const fixtureIdSchema = z.uuid().toLowerCase();

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { riggingGroups } from '../domain/rig';
-import { catalogOnlyProfileHint, fixtureProfileSupportsRig, type CatalogFixture } from '../domain/fixture-catalog';
+import { fixtureDmxUnavailableHint, fixtureProfileSupportsDmx, type CatalogFixture } from '../domain/fixture-catalog';
 import DragHandle, { useDragReordering } from './DragHandle';
 import RigFixtureList from './RigFixtureList';
 import RigTrussDisclosure from './RigTrussDisclosure';
-import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft, moveRigFixture,
+import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureAddressing, rigFixtureNameLimit, rigPatchCommandSchema,
+  rigPatchForDmx, rigPatchStateSchema, rigPositionIds, validateRigDraft, moveRigFixture,
   type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
 const endpoint = '/api/rig-patch';
@@ -122,8 +123,15 @@ export default function RigPatchTable() {
       }
       if (!response.ok) throw new Error('Patch request failed');
       expectedSaved.current = command.data.patch;
-      if (action === 'apply') setActiveRows(command.data.patch.fixtures);
-      setNotice(action === 'apply' ? 'Patch gespeichert und für DMX übernommen.' : 'Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
+      if (action === 'apply') {
+        const active = rigPatchForDmx(command.data.patch);
+        setActiveRows(active.fixtures);
+        setNotice(active.fixtures.length === command.data.patch.fixtures.length
+          ? 'Patch gespeichert und für DMX übernommen.'
+          : 'Patch gespeichert. Fixtures mit DMX-Unterstützung sind übernommen. Die übrigen bleiben im Rig-Entwurf.');
+      } else {
+        setNotice('Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
+      }
     } catch {
       setFailure('Der Dev-Server hat die Änderung nicht bestätigt. Lade die Seite neu, um den gespeicherten Stand zu prüfen.');
     } finally { setPending(false); }
@@ -165,8 +173,9 @@ export default function RigPatchTable() {
 
   function moveFixture(id: string, target: DropTarget) {
     const fixture = catalog.find(item => item.id === id);
-    if (!fixture || locked || !fixtureProfileSupportsRig(fixture.profileId)) return;
-    const result = moveRigFixture(rows, trusses, { id, startAddress: catalogAddress(fixture) }, target);
+    if (!fixture || locked) return;
+    const result = moveRigFixture(rows, trusses, { id, startAddress: catalogAddress(fixture),
+      ...rigFixtureAddressing(fixture) }, target);
     if ('error' in result) {
       setFailure(result.error);
       document.getElementById(handleId(id))?.focus();
@@ -195,7 +204,7 @@ export default function RigPatchTable() {
         const enabled = !locked && (!fixtureId || drag.picked !== fixtureId);
         return <tr key={fixtureId ?? positionId} {...drag.target(targetId, target, enabled)}>
           <td>{fixtureId && renderHandle(fixtureId, name)}</td>
-          <th scope="row">{name}</th>
+          <th scope="row">{name}{row && !fixtureProfileSupportsDmx(row.profileId) && <small> · Nur im Entwurf</small>}</th>
           <td>{positionId}{drag.showDropButtons && enabled && <button type="button" class="button button--secondary button--compact"
             aria-label={`Hier ablegen: ${targetLabel}`} onClick={() => drag.move(target)}>Hier ablegen</button>}</td>
           <td>{row?.startAddress ?? '–'}</td>
@@ -224,11 +233,11 @@ export default function RigPatchTable() {
       <RigFixtureList label="Unplatzierte Fixtures" empty={false} emptyMessage="">
         {unplaced.map(fixture => {
           const address = catalogAddress(fixture);
-          const canPlace = fixtureProfileSupportsRig(fixture.profileId);
           return <tr key={fixture.id}>
-            <td>{canPlace && address && renderHandle(fixture.id, fixture.name)}</td>
+            <td>{address && renderHandle(fixture.id, fixture.name)}</td>
             <th scope="row">{fixture.name}</th>
-            <td>{!canPlace ? catalogOnlyProfileHint : address ? '–' : <a href="/fixtures/">Startadresse eintragen</a>}</td>
+            <td>{!address ? <a href="/fixtures/">Startadresse eintragen</a>
+              : fixtureProfileSupportsDmx(fixture.profileId) ? '–' : fixtureDmxUnavailableHint}</td>
             <td>{address ?? '–'}</td>
           </tr>;
         })}

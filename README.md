@@ -229,10 +229,13 @@ erkanntes Gerät samt Ausgangsuniversum oder den in `.env.local` konfigurierten
 Showtec NET-2 (Universum 1). Wenn die Ausgabe deaktiviert ist, ist das
 konfigurierte Ziel in Connections vorausgewählt. Es bleibt auch ohne
 ArtPoll-Antwort auswählbar und ist entsprechend gekennzeichnet. Aktiviere die
-Ausgabe ausdrücklich über **DMX Control**.
-Der Sender verwendet Unicast auf UDP 6454 und sendet dieselben Frames wie
-der lokale Protokol-Monitor. Für Showtec NET-2 und Ape Labs RGBW 16 Bit
-bleiben der Gerätemodus und die unten dokumentierten Startadressen maßgeblich.
+Ausgabe ausdrücklich über **DMX Control**. Wähle bei Bedarf ein **zweites
+Zielgerät** mit einem anderen Ausgangsuniversum. Empfangsports stehen im
+Geräteinventar. Für die Ausgabe kommen gemeldete Ausgänge und das konfigurierte
+Ersatzziel infrage, sofern es nicht als Eingang gemeldet wird.
+Der Sender verwendet Unicast auf UDP 6454. Das erste Ziel und der lokale
+Protokol-Monitor erhalten den jeweils primären Frame. Das zweite Ziel erhält
+einen eigenen Frame mit den Fixtures seines Universums.
 
 Bei „Ausgabe deaktiviert“, beim Wechsel des Ziels und beim regulären Beenden
 sendet die Anwendung einen Null-Frame zum bisherigen Ziel. Bei einem
@@ -853,14 +856,16 @@ DMX-Startadresse direkt in der Zeile ändern. Beim Anlegen und bei freien
 Fixtures ist die Adresse optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
-Für den **PURElight MUVY SpotOne (LIG0016704-000)** ist der 12-Kanal-Modus
-gemäß Handbuchstand 05/2022 als Geräteprofil verfügbar. Er belegt 12 Adressen,
-die höchste Startadresse ist 501. Prüfe am Gerät, ob **CHnd → 12CH**
-angeboten wird. Die Produktseite nennt auch einen Stand mit 9/11 Kanälen.
-Das 12-Kanal-Profil dient zur Katalogpflege. Rig-Platzierung und Ausgabe setzen
-eine spätere Unterstützung für Moving Heads voraus.
-[Handbuch 05/2022, Kanaltabelle](https://www.manualslib.de/manual/1438278/Purelight-Muvy-Spotone.html?page=28) ·
-[MUSIC STORE Produktseite](https://www.musicstore.com/en_OT/EUR/PURElight-MUVY-SpotOne-35W-LED/art-LIG0016704-000)
+Vor der DMX-Startadresse steht **Universum**. Beim Anlegen oder Bearbeiten
+kannst du für jedes Fixture **0**, **1** oder **–** (keine Zuordnung) wählen.
+Bei platzierten Fixtures wird die Art-Net-Zuordnung im Rig-Entwurf gespeichert.
+Sie wird nach der ausdrücklichen DMX-Übernahme wirksam. Die Ausgabe ordnet
+Fixtures ihren Universen zu. Fixtures ohne Universum folgen dem ersten Ziel.
+Für den **PURElight MUVY SpotOne** bietet der Katalog getrennte Profile für
+**11CH** und **12CH**. Wähle das Profil anhand des Modus im Gerätemenü **CHND**.
+SpotOne-Fixtures lassen sich im Rig-Entwurf platzieren. Die App prüft die
+Adressbereiche anhand des gewählten Profils. Live-DMX für Moving Heads folgt.
+[Gerätedokumentation und DMX-Belegung](docs/purelights/muvy-spotone/README.md)
 Die Spalte **Venue** ist ein Platzhalter. Wähle zuerst **Truss**, dann eine
 der in **Rigs** definierten **Positionen** dieser Traverse. Die Zuordnung wird
 mit der Positionswahl gespeichert. „–“ löst eine bestehende Zuordnung aus dem
@@ -1118,9 +1123,11 @@ Hardware output starts disabled. In **Connections**, choose a discovered
 Art-Net output or the Showtec NET-2 configured in `.env.local` (universe 1).
 Connections preselects the configured target while output is disabled. The target
 remains selectable without an ArtPoll reply and is labeled accordingly. Explicitly
-enable **DMX Control** to start output. The sender uses UDP 6454 unicast and
-sends the same frames as the local Protokol monitor. Showtec NET-2 and Ape Labs
-fixtures use the RGBW 16-bit setup and start addresses documented below.
+enable **DMX Control** to start output. Choose a second device output in
+**Connections** to send to two distinct universes simultaneously. Reported
+input ports are listed in discovery. The sender uses UDP 6454 unicast.
+The first output and the local Protokol monitor receive the primary frame.
+The second output receives only fixtures assigned to its universe.
 
 Disabling output, switching destinations and orderly shutdown send a zero
 frame to the previous destination. Network failures and abrupt exits can
@@ -1644,12 +1651,16 @@ same row. You can enter an optional start address when creating a fixture or
 editing an unplaced fixture. The catalog uses it for later assignment.
 For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
-The **PURElight MUVY SpotOne (LIG0016704-000)** catalog profile follows the
-12-channel mode in the May 2022 manual. The highest start address is 501.
-Check for **CHnd → 12CH** on the fixture, as the product page also lists
-9/11-channel modes. Rig placement and output require future moving-head support.
-[May 2022 channel table](https://www.manualslib.de/manual/1438278/Purelight-Muvy-Spotone.html?page=28) ·
-[MUSIC STORE product page](https://www.musicstore.com/en_OT/EUR/PURElight-MUVY-SpotOne-35W-LED/art-LIG0016704-000)
+The **Universe** column comes before the DMX start address. When adding or
+editing a fixture, choose **0**, **1**, or **–** (unassigned). The catalog
+stores the intended Art-Net universe and updates the saved rig draft for placed
+fixtures. Apply the draft in **Rigs** to route fixtures to their assigned
+universe. Unassigned fixtures follow the first target.
+The **PURElight MUVY SpotOne** has separate **11CH** and **12CH** catalog profiles.
+Choose the profile that matches the mode in the fixture's **CHND** menu.
+SpotOne fixtures can be placed in the rig draft. Address validation uses the
+selected profile's channel count. Live DMX output for moving heads is pending.
+[Fixture documentation and channel map](docs/purelights/muvy-spotone/README.md)
 The **Venue** column is a placeholder. Choose a **Truss**, then a **Position**
 configured for that truss in **Rigs**. Selecting a position saves the placement.
 “–” clears an assignment in the draft. New placements need a DMX start address.

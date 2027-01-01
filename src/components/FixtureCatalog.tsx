@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import Icon from '@hfanieng/ui/icon';
-import { FIXTURE_CATALOG_PROFILES, catalogOnlyProfileHint, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema,
-  fixtureCatalogProfile, fixtureProfileSupportsRig, newCatalogFixtureId,
+import { FIXTURE_CATALOG_PROFILES, fixtureDmxUnavailableHint, fixtureCatalogCommandSchema, fixtureCatalogFieldsSchema,
+  fixtureCatalogProfile, fixtureProfileSupportsDmx, newCatalogFixtureId,
   type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16, dmxStartAddressError, parseDmxStartAddress } from '../domain/fixture-profile';
-import { PURELIGHT_MUVY_SPOTONE_12 } from '../domain/purelight-muvy-spotone';
-import { configuredRigPositionIds, rigPatchCommandSchema, rigPatchStateSchema, sameRigPosition, validateRigPatch,
+import { PURELIGHT_MUVY_SPOTONE_11, PURELIGHT_MUVY_SPOTONE_12 } from '../domain/purelight-muvy-spotone';
+import { configuredRigPositionIds, rigFixtureAddressing, rigPatchCommandSchema, rigPatchStateSchema, sameRigPosition, validateRigPatch,
   type AssignedRigPatchFields, type RigPatchState } from '../domain/rig-patch-draft';
 import { isStandardRigPosition, riggingGroups } from '../domain/rig';
 import CatalogSelect from './CatalogSelect';
@@ -17,15 +17,18 @@ interface FixtureEditor {
   id?: string;
   name: string;
   profileId: string;
+  universe?: number;
   startAddress?: string;
 }
 
 const profileLabels: Record<CatalogFixture['profileId'], string> = {
   [APE_LABS_RGBW_16.id]: `ApeLights · RGBW 16 Bit · ${APE_LABS_RGBW_16.channelCount} Kanäle`,
+  [PURELIGHT_MUVY_SPOTONE_11.id]: 'PURElight MUVY SpotOne · 11 Kanäle',
   [PURELIGHT_MUVY_SPOTONE_12.id]: 'PURElight MUVY SpotOne · 12 Kanäle (05/2022)'
 };
 const endpoint = '/api/fixture-catalog';
 const rigEndpoint = '/api/rig-patch';
+const fixtureUniverses = [0, 1];
 type RigPosition = Pick<AssignedRigPatchFields, 'trussId' | 'positionId'>;
 
 function positionLabel(position: RigPosition) {
@@ -70,9 +73,13 @@ export default function FixtureCatalog() {
   const editedAddress = editor?.startAddress;
   const addressInputId = editor?.id ? `fixture-address-${editor.id}` : 'fixture-address-new';
   const channelCount = fixtureCatalogProfile(editor?.profileId ?? '')?.channelCount ?? APE_LABS_RGBW_16.channelCount;
+  const selectedUniverse = editor?.universe;
+  const universeOptions = selectedUniverse !== undefined && !fixtureUniverses.includes(selectedUniverse)
+    ? [...fixtureUniverses, selectedUniverse] : fixtureUniverses;
   const parsedAddress = editedAddress === undefined ? null : parseDmxStartAddress(editedAddress, channelCount);
   const invalidAddress = editedAddress === undefined ? undefined : placementIndex >= 0
-    ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex ? { ...row, startAddress: editedAddress } : row),
+    ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex
+      ? { ...row, startAddress: editedAddress, universe: editor?.universe } : row),
       rig?.saved.trusses)[placementIndex]?.startAddress
     : editedAddress.trim() && parsedAddress === null ? dmxStartAddressError(channelCount) : undefined;
 
@@ -184,8 +191,9 @@ export default function FixtureCatalog() {
     if (!editor || pending) return;
     if (!validation.success || invalidAddress) {
       setShowErrors(true);
-      const field = validation.success ? addressInputId
-        : z.flattenError(validation.error).fieldErrors.name ? 'fixture-name' : 'fixture-profile';
+      const fieldErrors = validation.success ? {} : z.flattenError(validation.error).fieldErrors;
+      const field = fieldErrors.name ? 'fixture-name' : fieldErrors.profileId ? 'fixture-profile'
+        : fieldErrors.universe ? 'fixture-universe' : addressInputId;
       document.getElementById(field)?.focus();
       return;
     }
@@ -198,21 +206,23 @@ export default function FixtureCatalog() {
     const fixture = { id: editor.id ?? newCatalogFixtureId(), ...validation.data, preferredStartAddress };
     const address = previous !== undefined && parsedAddress !== null && previous !== String(parsedAddress)
       ? { previous, value: String(parsedAddress) } : undefined;
-    if (original?.name === fixture.name && original.profileId === fixture.profileId && !address && !preferenceChanged) {
+    if (original?.name === fixture.name && original.profileId === fixture.profileId &&
+      original.universe === fixture.universe && !address && !preferenceChanged) {
       setFailure('');
       setNotice(`Für ${fixture.name} wurden keine Änderungen eingegeben.`);
       return;
     }
-    const expectedFields = original && { name: original.name, profileId: original.profileId };
+    const expectedFields = original && { name: original.name, profileId: original.profileId, universe: original.universe };
     const command = !expectedFields ? { action: 'create', fixture } as const
       : address ? { action: 'update-address', fixture, expectedFields, address } as const
       : preferenceChanged ? { action: 'update-preferred-address', fixture, expectedFields, previous: previousPreference } as const
       : { action: 'update', fixture, expectedFields } as const;
     if (!await persist(command)) return;
-    if (address) setRig(current => current && ({ ...current, saved: { ...current.saved, fixtures: current.saved.fixtures.map(row =>
-      row.fixtureId === fixture.id ? { ...row, startAddress: address.value } : row) } }));
+    const routingChanged = previous !== undefined && original?.universe !== fixture.universe;
+    if (address || routingChanged) setRig(current => current && ({ ...current, saved: { ...current.saved, fixtures: current.saved.fixtures.map(row =>
+      row.fixtureId === fixture.id ? { ...row, startAddress: address?.value ?? row.startAddress, universe: fixture.universe } : row) } }));
     setFixtures(current => editor.id ? current.map(item => item.id === fixture.id ? fixture : item) : [...current, fixture]);
-    setNotice(address ? `${fixture.name} aktualisiert. Die neue Startadresse ist im Rig-Entwurf gespeichert. Für DMX in Rigs übernehmen.`
+    setNotice(address || routingChanged ? `${fixture.name} im Rig-Entwurf aktualisiert. Für DMX in Rigs übernehmen.`
       : `${fixture.name} ${editor.id ? 'aktualisiert' : 'angelegt'}.`);
     nextFocus.current = editor.id ? { id: `fixture-edit-${fixture.id}`, stayInList: true } : { id: 'fixture-add' };
     setEditor(null);
@@ -251,10 +261,6 @@ export default function FixtureCatalog() {
 
     let rows = savedPlacements.filter(row => row.fixtureId !== fixture.id);
     if (target) {
-      if (!fixtureProfileSupportsRig(fixture.profileId)) {
-        setPlacementFailure({ id: fixture.id, message: catalogOnlyProfileHint });
-        return;
-      }
       const preference = fixture.preferredStartAddress;
       const startAddress = previous?.startAddress ?? (preference === undefined ? undefined : String(preference))
         ?? activePlacements.find(row => row.fixtureId === fixture.id)?.startAddress;
@@ -262,7 +268,7 @@ export default function FixtureCatalog() {
         setPlacementFailure({ id: fixture.id, message: 'Trage zuerst über den Stift eine DMX-Startadresse ein.' });
         return;
       }
-      const placement = { ...target, fixtureId: fixture.id, startAddress };
+      const placement = { ...target, fixtureId: fixture.id, startAddress, ...rigFixtureAddressing(fixture) };
       rows = previous ? savedPlacements.map(row => row === previous ? placement : row) : [...rows, placement];
       const rowError = validateRigPatch(rows, rig.saved.trusses)[rows.indexOf(placement)];
       const message = rowError.positionId ?? rowError.startAddress;
@@ -279,7 +285,8 @@ export default function FixtureCatalog() {
     }
     setRig({ ...rig, saved: patch });
     selectTruss(fixture.id);
-    setNotice(`${fixture.name}: ${target ? 'Zuordnung gespeichert' : 'Zuordnung gelöst'}. Für DMX in Rigs übernehmen.`);
+    const nextStep = fixtureProfileSupportsDmx(fixture.profileId) ? 'Für DMX in Rigs übernehmen.' : 'DMX-Ausgabe folgt.';
+    setNotice(`${fixture.name}: ${target ? 'Zuordnung gespeichert' : 'Zuordnung gelöst'}. ${nextStep}`);
   }
 
   const nameInput = editor && <>
@@ -299,6 +306,20 @@ export default function FixtureCatalog() {
     {errors.profileId && <span id="fixture-profile-error" class="fixture-catalog-error">{errors.profileId[0]}</span>}
   </>;
   const addressError = (showErrors && invalidAddress) || addressFailure;
+  const universeInput = editor && <>
+    <CatalogSelect id="fixture-universe" form="fixture-editor" value={editor.universe?.toString() ?? ''}
+      aria-label={editedFixture ? `Art-Net-Universum für ${editedFixture.name}` : 'Art-Net-Universum'} disabled={pending}
+      aria-invalid={Boolean(errors.universe)} aria-describedby={errors.universe ? 'fixture-universe-error' : undefined}
+      onChange={event => {
+        const value = event.currentTarget.value;
+        setEditor({ ...editor, universe: value === '' ? undefined : Number(value) });
+      }}>
+      <option value="">–</option>
+      {universeOptions.map(universe =>
+        <option key={universe} value={universe}>{universe}</option>)}
+    </CatalogSelect>
+    {errors.universe && <span id="fixture-universe-error" class="fixture-catalog-error">Wähle ein gültiges Universum.</span>}
+  </>;
   const addressInput = editor && <>
     <input id={addressInputId} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
       placeholder={editor.id ? 'Startadresse' : 'Optional'}
@@ -352,6 +373,7 @@ export default function FixtureCatalog() {
       {!editor.id && <>
         <label>Name{nameInput}</label>
         <label>Geräteprofil{profileInput}</label>
+        <label>Universum{universeInput}</label>
         <label>DMX-Startadresse{addressInput}</label>
         <div class="fixture-catalog-actions">
           <button type="submit" disabled={pending}>Anlegen</button>
@@ -398,6 +420,10 @@ export default function FixtureCatalog() {
         </div></td>
         <th scope="row" data-sort-value={fixture.name}>{editing ? <><span hidden>{fixture.name}</span>{nameInput}</> : fixture.name}</th>
         <td data-sort-value={profileLabels[fixture.profileId]}>{editing ? <><span hidden>{profileLabels[fixture.profileId]}</span>{profileInput}</> : profileLabels[fixture.profileId]}</td>
+        <td class="fixture-catalog-universe" data-sort-value={fixture.universe ?? ''} data-markdown={fixture.universe ?? '–'}>
+          {editing ? universeInput : fixture.universe ?? '–'}
+          {saved && active && saved.universe !== active.universe && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
+        </td>
         <td class="fixture-catalog-address" data-sort-value={startAddress ?? ''}>
           {editing && editedAddress !== undefined ? <>
             <span hidden>{startAddress}</span>
@@ -413,7 +439,7 @@ export default function FixtureCatalog() {
         <td data-markdown="–"><span aria-hidden="true">–</span><span class="sr-only">Venue nicht zugeordnet</span></td>
         <td class="fixture-catalog-truss" data-sort-value={savedTrussName} data-markdown={savedTrussName || '–'}>
           <CatalogSelect value={selectedTrussId} aria-label={`Truss für ${fixture.name}`}
-            disabled={pending || !!editor || !fixtureProfileSupportsRig(fixture.profileId)}
+            disabled={pending || !!editor}
             onChange={event => {
               const nextTruss = event.currentTarget.value;
               setPlacementFailure(undefined);
@@ -444,7 +470,7 @@ export default function FixtureCatalog() {
           </CatalogSelect>
           {selectedTruss && !positions.length && <small class="fixture-catalog-draft"><a href="/rigs/">Positionen in Rigs anlegen</a></small>}
           {!selectedTrusses.has(fixture.id) && positionChanged && <small class="fixture-catalog-draft">Nur im Entwurf</small>}
-          {!fixtureProfileSupportsRig(fixture.profileId) && <small>{catalogOnlyProfileHint}</small>}
+          {!fixtureProfileSupportsDmx(fixture.profileId) && <small>{fixtureDmxUnavailableHint}</small>}
           {positionError && <small id={`fixture-placement-error-${fixture.id}`} class="fixture-catalog-error" role="alert">{positionError}</small>}
         </td>
         <td hidden>{savedTrussName || 'Nicht platziert'}</td>

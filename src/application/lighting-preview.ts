@@ -1,6 +1,6 @@
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import type { Rgbw16 } from '../domain/fixture-profile';
-import { MONITOR_PATCH, type LightingPatch } from '../domain/lighting-patch';
+import { MONITOR_PATCH, patchForUniverse, type LightingPatch } from '../domain/lighting-patch';
 import type { RigPatchState } from '../domain/rig-patch-draft';
 import { DEFAULT_RIG, defaultTrussId, isStandardRigPosition, riggingGroups } from '../domain/rig';
 
@@ -9,7 +9,7 @@ export const previewTimeoutMs = 1000;
 
 type Patch = RigPatchState['saved'];
 type LayoutStatus = 'shared' | 'draft' | 'active' | 'changed';
-type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number };
+type Assignment = { fixtureKey: string; outputId: string; label: string; startAddress: number; universe?: number };
 type Position = { positionId: string; sourceId: string; fixtures: Assignment[] };
 
 function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
@@ -30,6 +30,7 @@ function projectRig(patch: Patch, names: ReadonlyMap<string, string>) {
         outputId: isStandardRigPosition(positionId) ? positionId : fixtureId ?? positionId,
         label: (fixtureId && names.get(fixtureId)) || row.name || positionId,
         startAddress: Number(row.startAddress),
+        ...(row.universe === undefined ? {} : { universe: row.universe }),
       });
       positions.set(positionId, position);
     }
@@ -59,7 +60,7 @@ function mergePositions(positionId: string, saved: Position | undefined, active:
   const savedFixtures = saved?.fixtures ?? [];
   const activeFixtures = active?.fixtures ?? [];
   const matches = (first: Assignment, second: Assignment) => sameSignal &&
-    first.fixtureKey === second.fixtureKey && first.startAddress === second.startAddress;
+    first.fixtureKey === second.fixtureKey && first.startAddress === second.startAddress && first.universe === second.universe;
   return {
     positionId,
     status: layoutStatus(saved, active, !sameSignal),
@@ -96,8 +97,10 @@ export type RigPreviewPosition = ReturnType<typeof mergePositions>;
 export function outputPreview(output: LightingOutputStatus | null | undefined) {
   if (output === undefined) return { source: 'waiting', label: 'Warte auf Senderstatus' } as const;
   if (!output) return { source: 'missing', label: 'Senderstatus fehlt' } as const;
-  const patch = output.patch ?? MONITOR_PATCH;
-  if (output.state === 'disabled') return { source: 'local', label: 'Lokale Vorschau', patch } as const;
+  const active = output.patch ?? MONITOR_PATCH;
+  if (output.state === 'disabled') return { source: 'local', label: 'Lokale Vorschau', patch: active } as const;
+  const primary = patchForUniverse(active, output.transport === 'art-net' ? output.universe : undefined, true);
+  const patch = output.secondaryTarget ? [...primary, ...patchForUniverse(active, output.secondaryTarget.universe, false)] : primary;
   if (output.state === 'ready') return { source: 'waiting', label: 'Warte auf ersten DMX-Frame', patch } as const;
   if (output.state !== 'sending') return { source: 'missing', label: 'Ausgabe unterbrochen', patch } as const;
   if (output.frameStale) return { source: 'stale', label: 'DMX-Frame veraltet', patch } as const;
@@ -107,8 +110,8 @@ export function outputPreview(output: LightingOutputStatus | null | undefined) {
   }
   const values = new Map<string, Rgbw16>();
   for (const { id, startAddress } of patch) {
-    const spot = frame.find(item => item.startAddress === startAddress);
-    if (spot?.id !== id) return { source: 'missing', label: 'DMX-Patch stimmt nicht überein', patch } as const;
+    const spot = frame.find(item => item.id === id && item.startAddress === startAddress);
+    if (!spot) return { source: 'missing', label: 'DMX-Patch stimmt nicht überein', patch } as const;
     values.set(id, spot.values);
   }
   return { source: 'sent', label: output.transport === 'art-net' ? 'Art-Net · gesendet' : 'USB · gesendet', values, patch } as const;

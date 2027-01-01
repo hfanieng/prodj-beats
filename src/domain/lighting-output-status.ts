@@ -39,6 +39,7 @@ export interface LightingOutputStatus {
   device: string;
   address: string | null;
   universe: number;
+  secondaryTarget?: { device: string; address: string; universe: number };
   state: 'disabled' | 'ready' | 'sending' | 'error' | 'closed';
   sentFrames: number;
   lastSentMs: number | null;

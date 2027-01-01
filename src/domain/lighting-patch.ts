@@ -7,10 +7,16 @@ const channelsPerSpot = APE_LABS_RGBW_16.channelCount;
 export type LightingPatch = readonly Readonly<Pick<SentFixture, 'id' | 'startAddress'> & {
   sourceId?: typeof RIG_POSITIONS[number];
   positionName?: string;
+  universe?: number;
 }>[];
 export const MONITOR_PATCH: LightingPatch = Object.freeze(
   DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => Object.freeze({ id: positionId, startAddress }))
 );
+
+export function patchForUniverse(patch: LightingPatch, universe: number | undefined, includeUnassigned: boolean): LightingPatch {
+  if (includeUnassigned && patch.every(fixture => fixture.universe === undefined || fixture.universe === universe)) return patch;
+  return patch.filter(fixture => fixture.universe === undefined ? includeUnassigned : fixture.universe === universe);
+}
 
 /** Universe 0: twelve fixtures at 1, 9, …, 89. Unpatched channels stay dark. */
 export function encodeMonitorUniverse(frame: { spots: readonly (LightOutput & { id: string })[] }, masterDimmer = 1,

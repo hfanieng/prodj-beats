@@ -1,3 +1,7 @@
+import { z } from 'zod';
+
+export const artNetUniverseSchema = z.number().int().min(0).max(32767);
+
 export interface ArtNetPort {
   name: string;
   direction: 'input' | 'output';
@@ -31,7 +35,9 @@ export function artNetTargets(nodes: ArtNetNode[], configured?: ArtNetTarget | n
       address, universe, key: `${address}/${universe}`, name: name || address
     }));
   });
-  if (configured && !targets.some(target => target.address === configured.address && target.universe === configured.universe)) {
+  if (configured && !targets.some(target => target.address === configured.address && target.universe === configured.universe)
+      && !nodes.some(node => node.address === configured.address &&
+        node.ports.some(port => port.direction === 'input' && port.universe === configured.universe))) {
     targets.push({ ...configured, key: `${configured.address}/${configured.universe}`, configured: true });
   }
   return targets;
