@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import RigPatchTable from '../components/RigPatchTable';
 import ListView from '@hfanieng/ui/list-view';
 import DataTable from '@hfanieng/ui/data-table';
+import Disclosure from '@hfanieng/ui/disclosure';
 import '@hfanieng/ui/controls.css';
 import '../styles/compact-table.css';
 import '../styles/rig-patch.css';
@@ -11,11 +12,14 @@ import '../styles/drag-handle.css';
 
 <BaseLayout view="rigs" title="ProDJ Beats | Rigs"
   description="ApeLights-Patch in ProDJ Beats bearbeiten.">
+  <template id="rig-truss-disclosure-template">
+    <Disclosure title="Traverse" compact chevronPosition="start" open />
+  </template>
   <template id="rig-fixture-list-template">
     <ListView id="rig-list-template" title="Fixtures" showHeader={false} emptyMessage="Keine Fixtures platziert.">
       <DataTable slot="table" label="Fixtures" class="compact-table">
         <thead><tr>
-          <th scope="col" class="rig-drag-column"><span class="sr-only">Verschieben</span></th>
+          <th scope="col" class="rig-drag-column" data-no-column-resize><span class="sr-only">Verschieben</span></th>
           <th scope="col">Fixture</th>
           <th scope="col">Lichtposition</th>
           <th scope="col">DMX-Startadresse</th>

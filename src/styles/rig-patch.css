@@ -21,14 +21,14 @@
 .rig-patch-toolbar [role='status'] { color: var(--color-text-subtle); }
 .rigging-truss { padding: 0.75rem; }
 .rigging-truss + .rigging-truss { border-top: 1px solid var(--color-border); }
-.rigging-truss h2 { font-size: 1.15rem; }
+.rigging-truss h2, .rigging-truss .ui-disclosure__label { font-size: 1.15rem; }
 .rigging-area { margin: 0.5rem 0 0.5rem 0.3rem; padding-inline-start: 0.8rem; border-inline-start: 1px solid var(--color-border); }
 .rigging-area h3 { font-size: 1rem; }
 .rig-fixture-list { isolation: isolate; }
 .rig-fixture-list table { table-layout: fixed; }
 .rig-fixture-list .data-table :is(td, th) { vertical-align: middle; overflow-wrap: anywhere; }
 .rig-fixture-list .data-table tbody th { color: inherit; font-size: inherit; text-transform: none; letter-spacing: normal; }
-.rigging-truss summary {
+.rigging-settings > summary {
   min-height: 44px;
   padding: 0.45rem 0.25rem;
   cursor: pointer;

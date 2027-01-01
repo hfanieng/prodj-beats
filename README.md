@@ -853,6 +853,8 @@ In der Tabellenfußzeile stehen **Fixture hinzufügen** und die Markdown-Kopiera
 Sie kopiert die sichtbaren Fixtures in der aktuellen Sortierung ohne Aktionsspalte.
 Auf breiten Desktop-Ansichten nutzt **Rigs** die volle Breite des Inhaltsbereichs.
 Die Fixture-Listen für Links und Rechts stehen dort nebeneinander, bei Tablet-Breite untereinander.
+Klicke auf den Namen einer Traverse, um ihre Einstellungen und Fixture-Liste
+ein- oder auszuklappen.
 Lege unter **Rigs** zuerst die Traversen und ihre Lichtpositionen an und speichere
 den Entwurf. Ziehe ein Fixture am Ziehgriff auf eine Zielzeile. Alternativ
 wählst du den Ziehgriff per Klick oder Tastatur und dann **Hier ablegen**.
@@ -868,8 +870,10 @@ das Signal der ersten eigenen Position dieser Traverse oder ein Standardsignal.
 Patch erst über **Für DMX übernehmen**.
 Die Dropdowns in **Fixtures** verwenden den öffentlichen Export
 `@hfanieng/ui/searchable-select-enhancement`. Das MIT-lizenzierte Paket liegt als
-versioniertes Archiv unter `vendor/hfanieng-ui-0.7.8.tgz` vor. Die verwendeten
+versioniertes Archiv unter `vendor/hfanieng-ui-0.7.9.tgz` vor. Die verwendeten
 Dropdown-Dateien stimmen mit `packages/ui` in Compliance Tools überein.
+In **Library**, **Fixtures** und **Rigs** kannst du Datenspalten an der Kante des
+Spaltenkopfs ziehen oder die Breite am fokussierten Griff mit den Pfeiltasten ändern.
 
 In Connections weist du die Quelle über die Checkboxen **Decks** und
 **Lighting** getrennt zu. Replay steht in der Pro-DJ-Link-Karte unter Demo.
@@ -1620,6 +1624,7 @@ footer offers add and Markdown copy actions. Copy exports visible fixtures
 in the current order without the actions column.
 On wide desktops, **Rigs** fills the content area and shows the left and right
 fixture lists side by side. At tablet widths the lists are stacked.
+Select a truss name to expand or collapse its settings and fixture list.
 Create the trusses and their lighting positions in **Rigs**, then save the
 draft. Drag a fixture by its handle onto a target row, or select the handle
 with a click or the keyboard and choose the drop button. Fixtures retain their

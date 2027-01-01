@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
+import { initializeTableColumnResize } from '@hfanieng/ui/table-column-resize';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 interface Props {
@@ -31,6 +32,7 @@ export default function RigFixtureList({ label, empty, emptyMessage, children }:
     const emptyState = list.querySelector<HTMLElement>('[data-list-empty]')!;
     emptyState.hidden = !empty;
     emptyState.querySelector('strong')!.textContent = emptyMessage;
+    if (!empty) initializeTableColumnResize(list);
   }, [list, label, empty, emptyMessage]);
 
   return <div ref={host} class="rig-fixture-list">

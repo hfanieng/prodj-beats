@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
 import DragHandle, { useDragReordering } from './DragHandle';
 import RigFixtureList from './RigFixtureList';
+import RigTrussDisclosure from './RigTrussDisclosure';
 import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft, moveRigFixture,
   type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
@@ -54,14 +55,17 @@ export default function RigPatchTable() {
     return () => { active = false; };
   }, []);
 
-  useLayoutEffect(() => {
+  const focusPendingField = useCallback(() => {
     const field = nextFocus.current && document.getElementById(nextFocus.current);
     if (!field) return;
-    const details = field.closest('details');
-    if (details) details.open = true;
+    for (let details = field.closest('details'); details; details = details.parentElement?.closest('details') ?? null) {
+      details.open = true;
+    }
     field.focus({ preventScroll: field.classList.contains('drag-handle') });
     nextFocus.current = null;
-  }, [trusses, newPosition?.trussId, rows]);
+  }, []);
+
+  useLayoutEffect(focusPendingField, [focusPendingField, trusses, newPosition?.trussId, rows]);
 
   function addTruss() {
     let id = `truss-${nextTrussId.current++}`;
@@ -242,8 +246,7 @@ export default function RigPatchTable() {
       const saved = expectedSaved.current?.trusses.find(traverse => traverse.id === id);
       const changed = !saved || saved.name !== name.trim() ||
         JSON.stringify(saved.positions ?? []) !== JSON.stringify(truss.positions ?? []);
-      return <section key={id} class="rigging-truss" aria-labelledby={`rig-truss-heading-${id}`}>
-        <h2 id={`rig-truss-heading-${id}`}>{label}</h2>
+      return <RigTrussDisclosure key={id} id={id} label={label} onContentReady={focusPendingField}>
         <details class="rigging-settings">
           <summary>{`${label} bearbeiten`}{error && <span class="rig-patch-error"> · Name prüfen</span>}</summary>
           <form class="rigging-fields" aria-label={`Entwurf für ${label} bearbeiten`}
@@ -282,7 +285,7 @@ export default function RigPatchTable() {
           </section>)}
         </div>}
         {(groups.direct.length > 0 || !groups.areas.length) && renderPositions(groups.direct, id, label)}
-      </section>;
+      </RigTrussDisclosure>;
     })}
   </section>;
 }
