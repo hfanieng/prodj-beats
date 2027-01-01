@@ -172,7 +172,7 @@ function preparePhrase(music: MusicalDeck, energy: number, previous: LightingSna
     const colors = previous?.startBeat === startBeat && previous.target === target ? previous.colors : undefined;
     return { target, remaining, startBeat, fadeBeats, colors };
   }
-  const palette = phrasePalette(target, energy, music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot);
+  const palette = phrasePalette(target, energy, music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot, startBeat - 1);
   return { target, remaining, startBeat, fadeBeats, colors: rigColors(target, palette, energy) };
 }
 
@@ -320,7 +320,7 @@ export class LightingPreview {
           }
           this.profile = lightingProfile(music.mood, this.activePhrase, music.bank);
           const palette = phrasePalette(this.activePhrase, energy,
-            music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot);
+            music.bank, music.mood, music.playbackCamelot ?? music.originalCamelot, this.step);
           const colors = rigColors(this.activePhrase, palette, energy);
           // Keep the colour fade running across movement steps, even for temporarily dark spots.
           if (colors.some((color, i) => color.some((value, c) => value !== this.colors[i]![c]))) {
@@ -352,7 +352,7 @@ export class LightingPreview {
           ? { from: mix.from, to: mix.from === 1 ? 2 : 1, progress: mix.progress,
               partnerCamelot,
               partnerColors: rigColors(partner.patternKey, phrasePalette(partner.patternKey,
-                musicalEnergy(partner, event.ms).energy ?? 0.5, partner.bank, partner.mood, partnerCamelot)),
+                musicalEnergy(partner, event.ms).energy ?? 0.5, partner.bank, partner.mood, partnerCamelot, (partner.trackBeat ?? 1) - 1)),
               partnerGains: trussTarget(partner.patternKey, null, FRONT_TRUSS) }
           : undefined;
         const profileChanged = oldPhrase !== this.activePhrase || JSON.stringify(oldProfile) !== JSON.stringify(this.profile);

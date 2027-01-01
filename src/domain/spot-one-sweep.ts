@@ -65,16 +65,22 @@ export function sweepLook(aim: SpotOneAim, sweep: Sweep, master: number, playing
   return { ...wheelLook(travel, filters, master), pan, tilt };
 }
 
-/** One eased out-and-back cue at the first downbeat of an eligible section. */
+/** Shared cues for both universes. Only real downbeats advance the rest between sweeps. */
 export class SpotOneSweep {
   private active?: { at: number; axis: Sweep['axis']; filters?: Filters };
   private panNext = false;
+  private onDownbeat = false;
+  private idleDownbeats = 0;
+  private played = false;
   private phrase: string | null | undefined;
 
   reset() {
     this.active = undefined;
     this.phrase = undefined;
     this.panNext = false;
+    this.onDownbeat = false;
+    this.idleDownbeats = 0;
+    this.played = false;
   }
 
   sample(scene: SpotOneScene, at: number, axes: SweepAxes): LightingCue {
@@ -83,15 +89,27 @@ export class SpotOneSweep {
     // Finish the handoff for both universe renders before accepting another section.
     if (this.active && at - this.active.at >= 2 * fadeMs +
         (this.active.axis === 'pan' ? panSweepDurationMs : spotOneSweepDurationMs)) this.active = undefined;
-    if (this.active && scene.phrase !== this.phrase) this.phrase = undefined;
-    if (!this.active && scene.status === 'synced' && scene.beatWithinBar === 1 && scene.phrase !== this.phrase) {
+    const downbeat = scene.status === 'synced' && scene.beatWithinBar === 1;
+    const fresh = downbeat && !this.onDownbeat;
+    this.onDownbeat = downbeat;
+    if (scene.phrase !== this.phrase) {
       this.phrase = scene.phrase;
-      const chorus = scene.phrase?.startsWith('chorus');
-      const sideCue = scene.phrase?.startsWith('bridge') || scene.phrase === 'instrumental';
-      if ((axes.pan || axes.tilt) && (sideCue || chorus || scene.phrase === 'drop')) {
-        const pan = axes.pan && (!axes.tilt || sideCue || (chorus && this.panNext));
+      this.idleDownbeats = 0;
+      this.played = false;
+    }
+    if (!this.active && downbeat && (axes.pan || axes.tilt)) {
+      if (fresh || !this.idleDownbeats) this.idleDownbeats++;
+      const phrase = scene.phrase;
+      const sideCue = phrase?.startsWith('bridge') || phrase === 'instrumental';
+      const body = phrase?.startsWith('verse') || phrase === 'groove';
+      const alternating = body || phrase?.startsWith('chorus') || phrase === 'buildup' || phrase === 'prechorus';
+      const ready = this.played ? this.idleDownbeats >= 5 : !body || this.idleDownbeats >= 2;
+      if (ready && (sideCue || alternating || phrase === 'drop')) {
+        const pan = axes.pan && (!axes.tilt || sideCue || (alternating && this.panNext));
         this.active = { at, axis: pan ? 'pan' : 'tilt' };
-        if (chorus) this.panNext = !this.panNext;
+        this.panNext = !pan;
+        this.played = true;
+        this.idleDownbeats = 0;
       }
     }
     if (!this.active) return { gain: 1 };

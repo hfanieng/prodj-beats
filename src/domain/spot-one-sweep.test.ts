@@ -38,3 +38,33 @@ test('both heads alternate chorus axes, holding the same calibrated Pan path and
   at(60000, 'instrumental');
   assert.equal(at(67000, 'instrumental').sweep?.axis, 'pan');
 });
+
+test('verse starts on the second downbeat and repeats after four resting bars, once per pair', () => {
+  const control = new SpotOneSweep();
+  const axes = sweepAxes([both, both]);
+  const at = (ms: number, beatWithinBar = 1) =>
+    control.sample({ ...scene, phrase: 'verse-1', beatWithinBar }, ms, axes);
+  at(0);
+  assert.deepEqual(at(1100), { gain: 1 });
+  at(1500, 4);
+  at(2000);
+  assert.equal(at(3400).sweep?.axis, 'tilt');
+  for (let ms = 20000; ms < 28000; ms += 2000) {
+    at(ms, 1);
+    assert.deepEqual(at(ms + 100), { gain: 1 });
+    at(ms + 1500, 4);
+  }
+  at(28000);
+  assert.equal(at(34000).sweep?.axis, 'pan');
+});
+
+test('builds trigger both heads together, breaks and missing common axes stay quiet', () => {
+  for (const phrase of ['prechorus', 'buildup', 'break', 'intro']) {
+    for (const tilt of [true, false]) {
+      const control = new SpotOneSweep();
+      const at = (ms: number) => control.sample({ ...scene, phrase }, ms, { pan: false, tilt });
+      at(0);
+      assert.equal(at(2000).sweep?.axis, tilt && ['prechorus', 'buildup'].includes(phrase) ? 'tilt' : undefined);
+    }
+  }
+});

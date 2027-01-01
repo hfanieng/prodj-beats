@@ -34,8 +34,14 @@ function harmonicPair(camelot: string | null, peak: boolean): readonly [RGBW, RG
 
 /** Phrase colors; energy can shift each hue by at most eight degrees. */
 export function phrasePalette(phrase: string | null, energy = 0.5, bank: string | null = null, mood: string | null = null,
-  camelot: string | null = null): readonly [RGBW, RGBW] {
+  camelot: string | null = null, step = 0): readonly [RGBW, RGBW] {
   const style = lightingBankStyle(bank);
+  // Alternate four bars of harmonic colour with a saturated pair on the same wheel as the heads.
+  if (!style.palette && !phrase?.startsWith('break')) {
+    const block = Math.floor(step / 16) % 4;
+    if (block === 1) return [rgb(255, 0, 0), rgb(255, 255, 0)];
+    if (block === 3) return [rgb(0, 255, 0), rgb(0, 0, 255)];
+  }
   const chorus = phrase?.startsWith('chorus');
   const calm = phrase?.startsWith('intro') || phrase?.startsWith('outro');
   const breakPhrase = phrase?.startsWith('break');

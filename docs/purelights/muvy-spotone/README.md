@@ -109,8 +109,7 @@ Bei fest ausgerichteten Spots ohne Tilt-Ziel bestimmt der Mittelwert der vier h�
 Traverse) die Helligkeit beider Köpfe, skaliert auf maximal 35 % vor dem Master.
 Die Farbe folgt weiter der zugeordneten Lichtquelle. Bei konfiguriertem
 unterem Tilt-Ziel bleibt der Dimmer in der Startposition auch im manuellen
-Betrieb geschlossen. Am ersten erkannten
-Taktanfang des Abschnitts dimmt die Automatik die Traversen in einer
+Betrieb geschlossen. Zum Beginn einer Fahrt dimmt die Automatik die Traversen in einer
 Sekunde auf 15 % der laufenden Helligkeit. Erst danach beginnt die Bewegung. Die Lichtkegel blenden während
 der ersten und letzten Sekunde des sichtbaren Schwenks sanft ein und aus.
 Die gedimmten RGBW-Muster laufen auch beim Positionieren weiter. Nach der
@@ -118,8 +117,12 @@ Rückkehr zur Startposition gehen sie in einer Sekunde auf ihren regulären Pege
 Blackout bleibt vorrangig.
 
 Alle beweglichen Köpfe fahren zeitgleich auf derselben Achse. Bei zwei
-gemeinsam verfügbaren Achsen wechseln Refrains zwischen Tilt und Pan,
-beginnend mit Tilt. Drops nutzen Tilt, Bridges und Instrumentalpassagen Pan.
+gemeinsam verfügbaren Achsen wählen Refrains, Strophen, Grooves, Pre-Chorus
+und Aufbau jeweils die andere Achse als bei der letzten Fahrt, anfangs Tilt.
+Drops nutzen Tilt, Bridges und Instrumentalpassagen Pan.
+Strophen und Grooves warten auf den zweiten erkannten Taktanfang, die übrigen
+genannten Abschnitte auf den ersten verfügbaren Taktanfang. Im selben
+Abschnitt kann nach vier Takten Pause eine weitere Fahrt starten.
 Fehlt bei einem Kopf ein Ziel, nutzt die Gruppe die gemeinsam kalibrierte
 Achse. Ohne gemeinsame Achse entfällt die Fahrt. Ein neuer Abschnitt
 unterbricht eine laufende Fahrt nicht.

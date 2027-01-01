@@ -304,6 +304,11 @@ Die manuelle Signalzuordnung bleibt erhalten. Moving Heads zählen bei der
 Zuordnung nicht mit. Bei konfiguriertem Tilt-Ziel bleibt der Dimmer in der
 Startposition geschlossen. Während der gemeinsamen Pan- oder Tilt-Fahrt wechseln Farbe und Gobo
 alle vier Sekunden.
+Strophen und Grooves lösen ab dem zweiten erkannten Taktanfang Fahrten aus,
+Pre-Chorus und Aufbau bereits ab dem ersten. In langen Abschnitten sind
+nach vier Takten Pause weitere Fahrten möglich. Die Standardpalette wechselt
+alle vier Takte zwischen Grundpalette, Rot/Gelb, Grundpalette und Grün/Blau.
+Eigene Farbbänke und Breaks bleiben erhalten.
 Während der [Fahrten](docs/purelights/muvy-spotone/README.md#zusammenspiel-mit-den-traversen)
 laufen die Traversen mit 15 % ihrer jeweiligen Helligkeit weiter.
 Die Übergänge dauern jeweils eine Sekunde. Pan setzt ein bestätigtes Ziel
@@ -1201,6 +1206,10 @@ the latter runs a reverse chase. Patterns repeat every four fixtures in rig
 order. Both hold steady during a wash. Manual routing stays unchanged.
 Heads with a Tilt target stay dark at home. During synchronized sweeps, colours and
 fixed gobos change every four seconds.
+Verses and grooves trigger sweeps on the second observed downbeat,
+pre-choruses and builds on the first. Long sections can repeat after four bars of rest.
+Default colours cycle every four bars through base, red/yellow, base and green/blue.
+Named colour banks and breaks retain their palettes.
 RGBW patterns continue at 15% of their current level with one-second fades
 before and after each sweep. Pan requires a calibrated target on each participating head.
 The centre of the footer shows the current track as `Artist | Title`. If the artist is unavailable,
