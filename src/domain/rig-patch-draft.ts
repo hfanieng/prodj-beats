@@ -118,3 +118,42 @@ export function validateRigPatch(rows: readonly (RigPatchFields & { trussId?: st
     return errors;
   });
 }
+
+export function moveRigFixture(
+  rows: readonly AssignedRigPatchFields[],
+  trusses: readonly RigTrussFields[],
+  fixture: { id: string; startAddress?: string },
+  target: RigPositionRef & { fixtureId?: string }
+): { rows: AssignedRigPatchFields[] } | { error: string } {
+  const source = rows.find(row => row.fixtureId === fixture.id);
+  const anchor = target.fixtureId && rows.find(row =>
+    row.fixtureId === target.fixtureId && sameRigPosition(row, target));
+  const truss = trusses.find(item => item.id === target.trussId);
+  if (!truss || !configuredRigPositionIds(truss).includes(target.positionId) ||
+      (target.fixtureId && !anchor) || (source && anchor === source)) {
+    return { error: 'Wähle eine andere gültige Lichtposition oder Fixture-Zeile.' };
+  }
+
+  const startAddress = source?.startAddress ?? fixture.startAddress;
+  if (!startAddress) return { error: 'Trage unter Fixtures zuerst eine DMX-Startadresse ein.' };
+  const moved = { fixtureId: fixture.id, trussId: target.trussId, positionId: target.positionId, startAddress };
+  const occupied = isStandardRigPosition(target.positionId) && rows.find(row => sameRigPosition(row, target));
+  let next: AssignedRigPatchFields[];
+  if (occupied && occupied !== source) {
+    if (!source) return { error: 'Diese Lichtposition ist belegt. Wähle eine freie Position.' };
+    next = rows.map(row => row === source ? moved : row === occupied
+      ? { ...row, trussId: source.trussId, positionId: source.positionId } : row);
+  } else {
+    next = rows.filter(row => row !== source);
+    if (anchor) {
+      const insertAfter = source && sameRigPosition(source, target) && rows.indexOf(source) < rows.indexOf(anchor);
+      next.splice(next.indexOf(anchor) + (insertAfter ? 1 : 0), 0, moved);
+    } else {
+      next.push(moved);
+    }
+  }
+
+  const errors = validateRigPatch(next, trusses)[next.indexOf(moved)];
+  const error = errors?.startAddress ?? errors?.positionId ?? errors?.fixtureId;
+  return error ? { error } : { rows: next };
+}

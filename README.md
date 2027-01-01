@@ -838,8 +838,8 @@ lösen. Die Übernahme für DMX erfolgt weiterhin ausdrücklich in **Rigs**.
 Die Fixture-Liste nutzt die gemeinsamen Komponenten `ListView` und `DataTable`
 mit kompakten Zeilen wie in der Library auf breiten Desktop-Ansichten und den
 Aktionen in der ersten Spalte. Über **Bearbeiten** kannst du Namen und
-DMX-Startadresse direkt in der Zeile ändern. Bei freien Fixtures ist die Adresse
-optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
+DMX-Startadresse direkt in der Zeile ändern. Beim Anlegen und bei freien
+Fixtures ist die Adresse optional und wird bei der späteren Zuordnung verwendet. Bei platzierten
 Fixtures änderst du die Adresse im Rig-Entwurf. Für die Ausgabe wird sie erst
 wirksam, wenn du den Patch in **Rigs** für DMX übernimmst.
 Die Spalte **Venue** ist ein Platzhalter. Wähle zuerst **Truss**, dann eine
@@ -854,8 +854,13 @@ Sie kopiert die sichtbaren Fixtures in der aktuellen Sortierung ohne Aktionsspal
 Auf breiten Desktop-Ansichten nutzt **Rigs** die volle Breite des Inhaltsbereichs.
 Die Fixture-Listen für Links und Rechts stehen dort nebeneinander, bei Tablet-Breite untereinander.
 Lege unter **Rigs** zuerst die Traversen und ihre Lichtpositionen an und speichere
-den Entwurf. Über **Zuordnungen in Fixtures** wechselst du zu den Spalten
-**Truss** und **Position**, um Fixtures zu platzieren, umzuplatzieren oder zu lösen.
+den Entwurf. Ziehe ein Fixture am Ziehgriff auf eine Zielzeile. Alternativ
+wählst du den Ziehgriff per Klick oder Tastatur und dann **Hier ablegen**.
+Ein abgelegtes Fixture behält seine DMX-Startadresse. Bei belegten
+Standardpositionen tauschen zwei platzierte Fixtures ihre Positionen.
+Mehrere Fixtures an einer eigenen Position lassen sich umsortieren.
+Speichere die Änderungen über **Entwurf speichern**. Über die Spalten
+**Truss** und **Position** in **Fixtures** kannst du Zuordnungen auch ändern oder lösen.
 Eigene Positionsnamen wie „Mitte“ können auf mehreren Traversen vorkommen.
 Beim Anlegen einer Lichtposition genügt ihr Name. Rigs verwendet automatisch
 das Signal der ersten eigenen Position dieser Traverse oder ein Standardsignal.
@@ -1601,7 +1606,8 @@ On wide desktop screens the fixture list uses the same compact row spacing as
 the Library. The trash button for a placed fixture offers to clear its assignment in the
 saved draft. Apply the draft in **Rigs** explicitly to update DMX output.
 Use the edit action to change the fixture's name and DMX start address in the
-same row. Unplaced fixtures can store an optional address for later assignment.
+same row. You can enter an optional start address when creating a fixture or
+editing an unplaced fixture. The catalog uses it for later assignment.
 For placed fixtures, the address updates the saved rig draft.
 Apply the saved patch in **Rigs** to use it for DMX output.
 The **Venue** column is a placeholder. Choose a **Truss**, then a **Position**
@@ -1615,8 +1621,13 @@ in the current order without the actions column.
 On wide desktops, **Rigs** fills the content area and shows the left and right
 fixture lists side by side. At tablet widths the lists are stacked.
 Create the trusses and their lighting positions in **Rigs**, then save the
-draft. Use **Truss** and **Position** in **Fixtures** to create, change or clear
-assignments. Custom position names can be reused on different trusses. For a new
+draft. Drag a fixture by its handle onto a target row, or select the handle
+with a click or the keyboard and choose the drop button. Fixtures retain their
+DMX addresses when moved. Dropping onto an occupied standard position swaps two
+placed fixtures. Multiple fixtures at a custom position can be reordered.
+Save the draft to persist the changes. You can also change or clear placements
+with **Truss** and **Position** in **Fixtures**.
+Custom position names can be reused on different trusses. For a new
 position, Rigs uses the signal of the truss's first custom position or a default signal.
 **Rigs** displays saved assignments for review and has the explicit
 action to apply the patch for DMX.

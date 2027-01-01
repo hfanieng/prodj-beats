@@ -14,7 +14,7 @@
 .fixture-catalog #fixture-list-editor:empty { display: none; }
 .fixture-catalog-editor {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(10rem, 0.5fr);
   align-items: start;
   gap: 0.5rem 0.75rem;
   padding: 0.6rem 0.75rem;

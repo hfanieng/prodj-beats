@@ -339,6 +339,30 @@ test('saving and applying a layout-only change advances the preview revision eve
   assert.deepEqual(store.outputPatch(), activeOutput);
 });
 
+test('a fixture can be created with a start address without changing either patch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-create-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = {
+    id: 'f04b70c3-9c2d-44fc-b7e8-4977d0cf06fc',
+    name: 'Reserve',
+    profileId: APE_LABS_RGBW_16.id,
+    preferredStartAddress: 505
+  };
+  assert.equal((await request(store, control, {
+    action: 'create', fixture: { ...fixture, preferredStartAddress: 506 }
+  }, true)).status, 400);
+  assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
+  const after = rigPatchStateSchema.parse((await request(new RigPatchStore(path, warn), control)).body);
+  assert.deepEqual(after.catalog?.at(-1), fixture);
+  assert.deepEqual(after.saved, before.saved);
+  assert.deepEqual(after.active, before.active);
+});
+
 test('an unplaced fixture retains its optional start address and name across reloads without changing the patch', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-preferred-address-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

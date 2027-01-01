@@ -79,3 +79,7 @@
     padding-block: .125rem;
   }
 }
+
+.rig-fixture-list .rig-drag-column { width: 3.25rem; }
+.rig-fixture-list .drag-handle { min-width: 2rem; min-height: 2rem; }
+.rig-fixture-list td > button:not(.drag-handle) { margin-inline-start: .5rem; }

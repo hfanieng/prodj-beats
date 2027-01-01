@@ -1,16 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { riggingGroups } from '../domain/rig';
 import type { CatalogFixture } from '../domain/fixture-catalog';
+import DragHandle, { useDragReordering } from './DragHandle';
 import RigFixtureList from './RigFixtureList';
-import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft,
+import { configuredRigPositionIds, defaultRigPatchFields, rigFixtureNameLimit, rigPatchCommandSchema, rigPatchStateSchema, rigPositionIds, validateRigDraft, moveRigFixture,
   type AssignedRigPatchFields, type RigPatchState, type RigTrussFields } from '../domain/rig-patch-draft';
 
 const endpoint = '/api/rig-patch';
+type DropTarget = Parameters<typeof moveRigFixture>[3];
+
+function handleId(id: string) { return `rig-drag-${id}`; }
 
 export default function RigPatchTable() {
   const [rows, setRows] = useState<AssignedRigPatchFields[]>([]);
   const [trusses, setTrusses] = useState<RigTrussFields[]>(() => defaultRigPatchFields().trusses);
   const [catalog, setCatalog] = useState<readonly CatalogFixture[]>([]);
+  const [activeRows, setActiveRows] = useState<AssignedRigPatchFields[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('Lade den gespeicherten Patch …');
@@ -21,6 +26,7 @@ export default function RigPatchTable() {
   const expectedSaved = useRef<RigPatchState['saved']>();
   const errors = validateRigDraft(trusses, rows);
   const locked = !loaded || pending;
+  const drag = useDragReordering<DropTarget>(moveFixture);
   const invalid = errors.trusses.some(Boolean) || errors.fixtures.some(error => Object.keys(error).length > 0);
 
   useEffect(() => {
@@ -32,6 +38,7 @@ export default function RigPatchTable() {
         const state = rigPatchStateSchema.parse(await response.json());
         if (!active) return;
         setRows(state.saved.fixtures);
+        setActiveRows(state.active.fixtures);
         setTrusses(state.saved.trusses);
         setCatalog(state.catalog ?? []);
         expectedSaved.current = state.saved;
@@ -52,9 +59,9 @@ export default function RigPatchTable() {
     if (!field) return;
     const details = field.closest('details');
     if (details) details.open = true;
-    field.focus();
+    field.focus({ preventScroll: field.classList.contains('drag-handle') });
     nextFocus.current = null;
-  }, [trusses, newPosition?.trussId]);
+  }, [trusses, newPosition?.trussId, rows]);
 
   function addTruss() {
     let id = `truss-${nextTrussId.current++}`;
@@ -111,6 +118,7 @@ export default function RigPatchTable() {
       }
       if (!response.ok) throw new Error('Patch request failed');
       expectedSaved.current = command.data.patch;
+      if (action === 'apply') setActiveRows(command.data.patch.fixtures);
       setNotice(action === 'apply' ? 'Patch gespeichert und für DMX übernommen.' : 'Entwurf gespeichert. Für DMX gilt der zuletzt übernommene Patch.');
     } catch {
       setFailure('Der Dev-Server hat die Änderung nicht bestätigt. Lade die Seite neu, um den gespeicherten Stand zu prüfen.');
@@ -145,35 +153,92 @@ export default function RigPatchTable() {
     </form>;
   }
 
-  function renderFixtures(fixtures: readonly AssignedRigPatchFields[], label: string, emptyMessage = 'Keine Fixtures zugeordnet.') {
-    return <RigFixtureList label={label} empty={!fixtures.length} emptyMessage={emptyMessage}>
-      {fixtures.map(row => (
-        <tr key={row.fixtureId ?? row.positionId}>
-          <th scope="row">{fixtureName(row)}</th>
-          <td>{row.positionId}</td>
-          <td>{row.startAddress}</td>
-        </tr>
-      ))}
+  function catalogAddress(fixture: CatalogFixture) {
+    return fixture.preferredStartAddress === undefined
+      ? activeRows.find(row => row.fixtureId === fixture.id)?.startAddress
+      : String(fixture.preferredStartAddress);
+  }
+
+  function moveFixture(id: string, target: DropTarget) {
+    const fixture = catalog.find(item => item.id === id);
+    if (!fixture || locked) return;
+    const result = moveRigFixture(rows, trusses, { id, startAddress: catalogAddress(fixture) }, target);
+    if ('error' in result) {
+      setFailure(result.error);
+      document.getElementById(handleId(id))?.focus();
+      return;
+    }
+    setFailure('');
+    nextFocus.current = handleId(id);
+    setRows(result.rows);
+    const truss = trusses.find(item => item.id === target.trussId);
+    setNotice(`${fixture.name} · ${truss?.name} / ${target.positionId}. Speichere den Entwurf.`);
+  }
+
+  function renderHandle(id: string, name: string) {
+    return <DragHandle id={handleId(id)} label={`${name} verschieben`} disabled={locked} {...drag.handle(id)} />;
+  }
+
+  function renderPositions(positions: readonly { positionId: string; fixtures: AssignedRigPatchFields[] }[],
+    trussId: string, label: string) {
+    return <RigFixtureList label={label} empty={!positions.length} emptyMessage="Lege zuerst eine Lichtposition an.">
+      {positions.flatMap(({ positionId, fixtures }) => (fixtures.length ? fixtures : [undefined]).map(row => {
+        const fixtureId = row?.fixtureId;
+        const name = row ? fixtureName(row) : 'Frei';
+        const target = { positionId, trussId, fixtureId };
+        const targetId = JSON.stringify([trussId, positionId, fixtureId]);
+        const targetLabel = `${label} / ${positionId}${row ? ` · ${name}` : ''}`;
+        const enabled = !locked && (!fixtureId || drag.picked !== fixtureId);
+        return <tr key={fixtureId ?? positionId} {...drag.target(targetId, target, enabled)}>
+          <td>{fixtureId && renderHandle(fixtureId, name)}</td>
+          <th scope="row">{name}</th>
+          <td>{positionId}{drag.showDropButtons && enabled && <button type="button" class="button button--secondary button--compact"
+            aria-label={`Hier ablegen: ${targetLabel}`} onClick={() => drag.move(target)}>Hier ablegen</button>}</td>
+          <td>{row?.startAddress ?? '–'}</td>
+        </tr>;
+      }))}
     </RigFixtureList>;
   }
 
-  return <section class="rig-patch" aria-label="Rigging">
+  const unplaced = catalog.filter(fixture => !rows.some(row => row.fixtureId === fixture.id));
+  const pickedName = catalog.find(fixture => fixture.id === drag.picked)?.name;
+  return <section class="rig-patch" aria-label="Rigging" onKeyDown={event => {
+    if (event.key !== 'Escape' || !drag.picked) return;
+    document.getElementById(handleId(drag.picked))?.focus();
+    drag.cancel();
+  }}>
     <div class="rig-patch-toolbar">
       <button id="rig-add-truss" type="button" disabled={locked} onClick={addTruss}>Traverse hinzufügen</button>
       <button type="button" disabled={locked || invalid} onClick={() => void submit('save')}>Entwurf speichern</button>
       <button type="button" disabled={locked || invalid} onClick={() => void submit('apply')}>Für DMX übernehmen</button>
-      <a class="button button--secondary" href="/fixtures/">Zuordnungen in Fixtures</a>
-      <p role="status">{notice}</p>
+      <a class="button button--secondary" href="/fixtures/">Fixture-Katalog</a>
+      <p role="status">{pickedName ? `${pickedName} ausgewählt. Lege es auf einer Zielzeile ab.` : notice}</p>
       {failure && <p class="rig-patch-error" role="alert">{failure}</p>}
     </div>
+    {unplaced.length > 0 && <section class="rigging-truss" aria-label="Unplatzierte Fixtures">
+      <h2>Unplatzierte Fixtures</h2>
+      <RigFixtureList label="Unplatzierte Fixtures" empty={false} emptyMessage="">
+        {unplaced.map(fixture => {
+          const address = catalogAddress(fixture);
+          return <tr key={fixture.id}>
+            <td>{address && renderHandle(fixture.id, fixture.name)}</td>
+            <th scope="row">{fixture.name}</th>
+            <td>{address ? '–' : <a href="/fixtures/">Startadresse eintragen</a>}</td>
+            <td>{address ?? '–'}</td>
+          </tr>;
+        })}
+      </RigFixtureList>
+    </section>}
     {!trusses.length && loaded && <p class="rigging-empty">Lege eine Traverse an und speichere den Entwurf.</p>}
     {trusses.map((truss, index) => {
       const { id, name } = truss;
       const fixtures = rows.filter(row => row.trussId === id);
-      const groups = riggingGroups(id, fixtures);
+
       const error = errors.trusses[index];
       const label = name.trim() || `Traverse ${index + 1}`;
       const positions = configuredRigPositionIds(truss);
+      const groups = riggingGroups(id, [...new Set([...positions, ...fixtures.map(row => row.positionId)])]
+        .map(positionId => ({ positionId, fixtures: fixtures.filter(row => row.positionId === positionId) })));
       const saved = expectedSaved.current?.trusses.find(traverse => traverse.id === id);
       const changed = !saved || saved.name !== name.trim() ||
         JSON.stringify(saved.positions ?? []) !== JSON.stringify(truss.positions ?? []);
@@ -198,7 +263,7 @@ export default function RigPatchTable() {
               <button type="button" disabled={locked || fixtures.length > 0}
                 aria-describedby={fixtures.length ? `rig-truss-remove-hint-${id}` : undefined}
                 aria-label={`Traverse ${label} entfernen`} onClick={() => removeTruss(id)}>Entfernen</button>
-              {fixtures.length > 0 && <p id={`rig-truss-remove-hint-${id}`}>Löse oder ändere die Zuordnungen zuerst unter Fixtures.</p>}
+              {fixtures.length > 0 && <p id={`rig-truss-remove-hint-${id}`}>Ordne die Fixtures zuerst einer anderen Traverse zu oder löse die Zuordnung unter Fixtures.</p>}
             </div>
             <button type="button" id={`rig-add-position-${id}`} disabled={locked || Boolean(error)}
               aria-label={`Lichtposition auf ${label} hinzufügen`}
@@ -213,11 +278,10 @@ export default function RigPatchTable() {
         {groups.areas.length > 0 && <div class="rigging-areas">
           {groups.areas.map(area => <section key={area.label} class="rigging-area" aria-labelledby={`rig-area-${id}-${area.label}`}>
             <h3 id={`rig-area-${id}-${area.label}`}>{area.label}</h3>
-            {renderFixtures(area.fixtures, `${label} · ${area.label}`)}
+            {renderPositions(area.fixtures, id, `${label} · ${area.label}`)}
           </section>)}
         </div>}
-        {(groups.direct.length > 0 || !groups.areas.length) && renderFixtures(groups.direct, label,
-          'Keine Fixtures zugeordnet. Die Zuordnung erfolgt unter Fixtures.')}
+        {(groups.direct.length > 0 || !groups.areas.length) && renderPositions(groups.direct, id, label)}
       </section>;
     })}
   </section>;

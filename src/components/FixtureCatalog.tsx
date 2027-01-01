@@ -63,7 +63,9 @@ export default function FixtureCatalog() {
   const unlinkPlacement = unlinkFixture && savedPlacements.find(row => row.fixtureId === unlinkFixture.id);
   const unlinkActive = unlinkFixture && activePlacements.some(row => row.fixtureId === unlinkFixture.id);
   const placementIndex = savedPlacements.findIndex(row => row.fixtureId === editor?.id);
+  const editedFixture = fixtures.find(fixture => fixture.id === editor?.id);
   const editedAddress = editor?.startAddress;
+  const addressInputId = editor?.id ? `fixture-address-${editor.id}` : 'fixture-address-new';
   const parsedAddress = editedAddress === undefined ? null : parseApeLabsStartAddress(editedAddress);
   const invalidAddress = editedAddress === undefined ? undefined : placementIndex >= 0
     ? validateRigPatch(savedPlacements.map((row, index) => index === placementIndex ? { ...row, startAddress: editedAddress } : row),
@@ -120,7 +122,7 @@ export default function FixtureCatalog() {
     setAddressFailure('');
     setPlacementFailure(undefined);
     setEditor(fixture ? { ...fixture, startAddress: startAddress === undefined ? '' : String(startAddress) }
-      : { name: '', profileId: '' });
+      : { name: '', profileId: '', startAddress: '' });
   }
 
   function cancel() {
@@ -178,17 +180,17 @@ export default function FixtureCatalog() {
     if (!editor || pending) return;
     if (!validation.success || invalidAddress) {
       setShowErrors(true);
-      const field = validation.success ? `fixture-address-${editor.id}`
+      const field = validation.success ? addressInputId
         : z.flattenError(validation.error).fieldErrors.name ? 'fixture-name' : 'fixture-profile';
       document.getElementById(field)?.focus();
       return;
     }
 
-    const original = fixtures.find(item => item.id === editor.id);
+    const original = editedFixture;
     const previousPreference = original?.preferredStartAddress ?? null;
     const previous = savedPlacements[placementIndex]?.startAddress;
     const preferenceChanged = Boolean(editor.id) && previous === undefined && parsedAddress !== previousPreference;
-    const preferredStartAddress = (preferenceChanged ? parsedAddress : previousPreference) ?? undefined;
+    const preferredStartAddress = (previous === undefined ? parsedAddress : previousPreference) ?? undefined;
     const fixture = { id: editor.id ?? newCatalogFixtureId(), ...validation.data, preferredStartAddress };
     const address = previous !== undefined && parsedAddress !== null && previous !== String(parsedAddress)
       ? { previous, value: String(parsedAddress) } : undefined;
@@ -287,6 +289,15 @@ export default function FixtureCatalog() {
     </CatalogSelect>
     {errors.profileId && <span id="fixture-profile-error" class="fixture-catalog-error">{errors.profileId[0]}</span>}
   </>;
+  const addressError = (showErrors && invalidAddress) || addressFailure;
+  const addressInput = editor && <>
+    <input id={addressInputId} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
+      placeholder={editor.id ? 'Startadresse' : 'Optional'}
+      aria-label={editedFixture ? `DMX-Startadresse für ${editedFixture.name}` : 'DMX-Startadresse'}
+      aria-invalid={Boolean(addressError)} aria-describedby={addressError ? 'fixture-address-error' : undefined}
+      onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
+    {addressError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{addressError}</span>}
+  </>;
 
   return <>
     <div class="fixture-catalog-toolbar" data-catalog-loaded={loaded ? '' : undefined}>
@@ -332,6 +343,7 @@ export default function FixtureCatalog() {
       {!editor.id && <>
         <label>Name{nameInput}</label>
         <label>Geräteprofil{profileInput}</label>
+        <label>DMX-Startadresse{addressInput}</label>
         <div class="fixture-catalog-actions">
           <button type="submit" disabled={pending}>Anlegen</button>
           <button type="button" disabled={pending} onClick={cancel}>Abbrechen</button>
@@ -354,7 +366,6 @@ export default function FixtureCatalog() {
       const savedPositionLabel = saved ? positionLabel(saved) : '';
       const positionError = placementFailure?.id === fixture.id ? placementFailure.message : undefined;
       const editing = editor?.id === fixture.id;
-      const rowError = (showErrors && invalidAddress) || addressFailure;
       const editLabel = `${fixture.name} bearbeiten, Zeile ${index + 1}`;
       const removeLabel = placed ? `Löschoptionen für ${fixture.name}, Zeile ${index + 1}` : `${fixture.name} entfernen, Zeile ${index + 1}`;
       const saveLabel = `Änderungen für ${fixture.name} speichern`;
@@ -381,12 +392,7 @@ export default function FixtureCatalog() {
         <td class="fixture-catalog-address" data-sort-value={startAddress ?? ''}>
           {editing && editedAddress !== undefined ? <>
             <span hidden>{startAddress}</span>
-            <input id={`fixture-address-${fixture.id}`} form="fixture-editor" value={editedAddress} inputMode="numeric" disabled={pending}
-              placeholder="Startadresse"
-              aria-label={`DMX-Startadresse für ${fixture.name}`} aria-invalid={Boolean(rowError)}
-              aria-describedby={rowError ? 'fixture-address-error' : undefined}
-              onInput={event => { setAddressFailure(''); setEditor({ ...editor, startAddress: event.currentTarget.value }); }} />
-            {rowError && <span id="fixture-address-error" role="alert" class="fixture-catalog-error">{rowError}</span>}
+            {addressInput}
           </> : <>
             {startAddress ?? '–'}
             {saved && !active && <small class="fixture-catalog-address-draft">{' | Nur im Entwurf'}</small>}

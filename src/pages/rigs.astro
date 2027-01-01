@@ -6,6 +6,7 @@ import DataTable from '@hfanieng/ui/data-table';
 import '@hfanieng/ui/controls.css';
 import '../styles/compact-table.css';
 import '../styles/rig-patch.css';
+import '../styles/drag-handle.css';
 ---
 
 <BaseLayout view="rigs" title="ProDJ Beats | Rigs"
@@ -14,6 +15,7 @@ import '../styles/rig-patch.css';
     <ListView id="rig-list-template" title="Fixtures" showHeader={false} emptyMessage="Keine Fixtures platziert.">
       <DataTable slot="table" label="Fixtures" class="compact-table">
         <thead><tr>
+          <th scope="col" class="rig-drag-column"><span class="sr-only">Verschieben</span></th>
           <th scope="col">Fixture</th>
           <th scope="col">Lichtposition</th>
           <th scope="col">DMX-Startadresse</th>
