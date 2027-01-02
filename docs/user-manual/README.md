@@ -181,7 +181,8 @@ als Standard). Bei Bedarf kann `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
 gesetzt werden.
 Für fehlende Library-IDs zeigt `npm run library:lrclib:backfill -- --limit 20`
 einen Dry-Run für bis zu 20 aktive Tracks. Der Metadatenabgleich prüft Titel,
-Interpret, Album und exakte Laufzeit. Mit `--write` speichert der Befehl
+Interpret und Album. Die exakte Library-Laufzeit hat Vorrang. Gibt es
+keinen exakten Treffer, gilt ±1 Sekunde. Mit `--write` speichert der Befehl
 eindeutige IDs. Er ruft keine Lyrics ab.
 
 Ohne passende LRC-Datei liest `/lyrics/` SYLT aus einer MP3 im selben Ordner
@@ -843,9 +844,10 @@ The import sends a `User-Agent` header (`ProDJ Beats Lyrics/0.1 ...`
 by default). Override it with `PRODJ_LRCLIB_USER_AGENT` in `.env.local`
 when needed.
 For missing Library IDs, `npm run library:lrclib:backfill -- --limit 20` previews
-results for up to 20 active tracks. The metadata lookup checks title, artist,
-album and exact duration. Add `--write` to save unique IDs. The command does
-not fetch lyrics.
+results for up to 20 active tracks. The metadata lookup checks title, artist
+and album. Exact duration takes priority, with a one-second tolerance if
+there is no exact match. Add `--write` to save unique IDs. The command does not
+fetch lyrics.
 
 When no LRC file matches, `/lyrics/` reads SYLT from an MP3 in the same folder
 or from the uniquely identified local rekordbox file. ID3v2.3 and ID3v2.4

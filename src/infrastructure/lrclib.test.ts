@@ -26,6 +26,17 @@ test('metadata search returns only a unique ID for an exact release and duration
   }), { status: 'unavailable', retryAfterMs: 8000 });
 });
 
+test('metadata lookup falls back to one unique ID within one second', async () => {
+  const track = { title: 'Probe', artist: 'Example', album: 'Album', duration: 231000 };
+  const nearby = { id: 123, trackName: 'Probe', artistName: 'Example', albumName: 'Album', duration: 232 };
+  const lookup = (...rows: (typeof nearby)[]) => matchLrclibId(track, { fetch: async () => Response.json(rows) });
+  assert.deepEqual(await lookup(nearby, { ...nearby, id: 2, duration: 229.999 },
+    { ...nearby, id: 3, albumName: 'Album (Live)' }), { status: 'matched', id: 123 });
+  assert.deepEqual(await lookup({ ...nearby, duration: 230 }), { status: 'matched', id: 123 });
+  assert.deepEqual(await lookup(nearby, { ...nearby, id: 2, duration: 230.8 }), { status: 'ambiguous' });
+  assert.deepEqual(await lookup({ ...nearby, duration: 232.001 }), { status: 'not-found' });
+});
+
 test('queries LRCLIB with User-Agent and matches synced lyrics', async () => {
   let url = '';
   let userAgent = '';

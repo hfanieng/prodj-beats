@@ -330,7 +330,7 @@ test('automatic LRCLIB lookup saves only the ID and preserves an existing link',
   assert.equal(candidate.status, 'not-linked');
   const row = { id: 123, trackName: identity.title, artistName: identity.artist, albumName: identity.album, duration: 123 };
   const resolve = resolveOscLrclibId(target, { fetch: async () => Response.json([row]) });
-  assert.deepEqual(await resolve({ ...candidate, track: { ...identity, duration: 124000 } }), { status: 'not-found' });
+  assert.deepEqual(await resolve({ ...candidate, track: { ...identity, duration: 124000 } }), { status: 'changed' });
   assert.deepEqual(await resolve({ ...candidate, trackId: candidate.trackId + 999 }), { status: 'changed' });
   assert.deepEqual(await resolve(candidate), { status: 'matched', id: 123 });
   assert.deepEqual(playback.findLyricsLink(identity), { status: 'linked', id: 123, track: identity });

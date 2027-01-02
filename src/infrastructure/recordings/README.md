@@ -42,7 +42,8 @@ appears on its own line. An album from a unique library match is labeled
 `(Library)`.
 The Vite log reports a track's LRCLIB ID when its metadata matches a unique
 Library entry. If the ID is missing, a metadata-only lookup uses the Library
-title, artist, album and exact duration. A unique hit adds the ID to the
+title, artist and album. Exact duration takes priority, with a one-second
+tolerance when there is no exact match. A unique hit adds the ID to the
 Library link table. Late metadata can update the result without starting
 playback. Lyrics retrieval and import belong to the Lyrics module.
 Every five seconds and at shutdown the recorder saves changes to the known

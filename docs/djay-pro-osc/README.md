@@ -71,9 +71,11 @@ automatisch übernommen.
   Einträge der Wiedergabehistorie erhalten dieselben dekodierten Werte.
 - **LRCLIB-ID:** Beim Laden übernimmt ProDJ Beats die vorhandene ID eines
   eindeutigen Library-Treffers. Fehlt der Link, startet eine Metadatensuche
-  mit Titel, Interpret und Album. Eine ID wird nur gespeichert, wenn genau
-  ein Ergebnis zu Titel, Interpret, Album und exakter Library-Laufzeit passt.
-  Unterschiede in Großschreibung und in Album-Trennzeichen sind zulässig.
+  mit Titel, Interpret und Album. Die exakte Library-Laufzeit hat Vorrang.
+  Gibt es keinen exakten Treffer, darf die Dauer um bis zu eine Sekunde
+  abweichen. Eine ID wird nur bei genau einem Treffer in der jeweiligen
+  Stufe gespeichert. Unterschiede in Großschreibung und Album-Trennzeichen
+  sind zulässig.
   Das Vite-Log zeigt die ID oder den offenen Status. Abruf und Import der Lyrics
   erfolgen im Lyrics-Modul.
   [LRCLIB-Metadatensuche](https://lrclib.net/docs)

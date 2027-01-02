@@ -16,7 +16,7 @@ const linkLabels = {
 };
 const lookupLabels = {
   ambiguous: 'mehrere passend lange LRCLIB-Fassungen',
-  'not-found': 'keine exakt passende LRCLIB-Fassung',
+  'not-found': 'keine passende LRCLIB-Fassung',
   unavailable: 'LRCLIB-Suche nicht verfügbar',
   changed: 'Library-Eintrag oder LRCLIB-Link wurde zwischenzeitlich geändert',
 };

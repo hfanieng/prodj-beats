@@ -58,7 +58,7 @@ export async function backfillLrclibIds(path: string, { limit, write, lookup, lo
       break;
     }
     if (result.status !== 'matched') {
-      report(result.status === 'ambiguous' ? 'LRCLIB-Treffer mehrdeutig' : 'kein exakt passender LRCLIB-Treffer');
+      report(result.status === 'ambiguous' ? 'LRCLIB-Treffer mehrdeutig' : 'kein passender LRCLIB-Treffer');
       summary.open++;
       continue;
     }

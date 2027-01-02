@@ -1,5 +1,5 @@
 import { parseLrc, type LrcLine, type LrcParseResult } from '../domain/lrc';
-import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../domain/lrc-match';
+import { lrcDurationToleranceMs, matchLrc, normalizeLyricsField, type TrackIdentity } from '../domain/lrc-match';
 
 type FetchLike = typeof fetch;
 type LrcCandidate = Extract<LrcParseResult, { status: 'ready' }>;
@@ -102,18 +102,24 @@ export async function matchLrclibId(track: TrackIdentity, options: LrclibOptions
   } catch { return { status: 'unavailable' }; }
   if (!Array.isArray(payload)) return { status: 'unavailable' };
 
-  const ids = new Set<number>();
+  const exact = new Set<number>();
+  const nearby = new Set<number>();
   const titleKey = normalizeLyricsField(title);
   const artistKey = normalizeLyricsField(artist);
   const albumKey = releaseKey(album);
   for (const row of payload) {
     if (!row || typeof row !== 'object') continue;
     const id = sanitizeId(row.id);
-    if (id && normalizeLyricsField(normalizeString(row.trackName)) === titleKey &&
-        normalizeLyricsField(normalizeString(row.artistName)) === artistKey &&
-        releaseKey(normalizeString(row.albumName)) === albumKey &&
-        typeof row.duration === 'number' && durationToMs(row.duration) === track.duration) ids.add(id);
+    const duration = typeof row.duration === 'number' ? durationToMs(row.duration) : undefined;
+    if (!id || duration === undefined || normalizeLyricsField(normalizeString(row.trackName)) !== titleKey ||
+        normalizeLyricsField(normalizeString(row.artistName)) !== artistKey ||
+        releaseKey(normalizeString(row.albumName)) !== albumKey) continue;
+
+    const difference = Math.abs(duration - track.duration);
+    if (difference === 0) exact.add(id);
+    else if (difference <= lrcDurationToleranceMs) nearby.add(id);
   }
+  const ids = exact.size > 0 ? exact : nearby;
   if (ids.size > 1) return { status: 'ambiguous' };
   const [id] = ids;
   return id === undefined ? { status: 'not-found' } : { status: 'matched', id };
