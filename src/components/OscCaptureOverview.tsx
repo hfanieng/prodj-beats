@@ -162,7 +162,7 @@ export default function OscCaptureOverview() {
       {error && <p role="alert">{error}</p>}
     </section>
     <div class="connections-inputs osc-capture-decks">
-      {[1, 2, 3, 4].map(deck => {
+      {[1, 2].map(deck => {
         const live = input?.decks.find(item => item.player === deck);
         const playback = playbacks.find(item => item.deck === deck);
         return <section key={deck} class="connections-card" aria-labelledby={`osc-deck-${deck}`}>
