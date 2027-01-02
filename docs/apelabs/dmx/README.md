@@ -209,7 +209,7 @@ Warmweiß verwenden jeweils zuerst den Grobwert und dann den Feinwert.
 Bei R1 liegen beispielsweise Rot und Rot fein auf den Kanälen 33 und 34.
 
 Quellen: [ApeCoin – DMX-Kanalbelegung](https://apelabs.com/en/manual/apecoin/dmx.html),
-[ProDJ Beats – vollständige Adresstabelle](../../../README.md#lokales-art-net-monitoring-mit-protokol)
+[ProDJ Beats – vollständige Adresstabelle](../../user-manual/README.md#lokales-art-net-monitoring-mit-protokol)
 
 ## Sender aktivieren und Ausgabe prüfen
 
@@ -234,7 +234,7 @@ herunter. Sobald alle einmal gemeinsam blinken, den Taster loslassen.
 Bei gespeichertem Startmodus **App-Steuerung** genügt ein normaler Neustart.
 
 Quellen: [CONNECT – Betriebsmodus wechseln](https://apelabs.com/de/manual/connect/operation.html),
-[ProDJ Beats – physische Art-Net-Ausgabe](../../../README.md#physische-art-net-ausgabe)
+[ProDJ Beats – physische Art-Net-Ausgabe](../../user-manual/README.md#physische-art-net-ausgabe)
 
 Stand der Handbuchprüfung: 12. Dezember 2026.
 
