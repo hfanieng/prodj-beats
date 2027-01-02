@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { formatTime } from '../domain/playback-time';
 import { receptionLabel } from './DeckReception';
 import { PacketLine } from './PacketLine';
@@ -25,6 +26,20 @@ type CaptureStatus = {
   stoppedAt: number | null;
   pending: number;
   playbacks: CapturePlayback[];
+  preview?: CapturePreviewEvent[];
+};
+
+type CapturePreviewEvent = {
+  trackId: number;
+  playbackId: number | null;
+  receivedMs: number;
+  positionMs: number | null;
+  kind: string;
+  bar: number | null;
+  beatInBar: number | null;
+  value: string | null;
+  deck: number;
+  title: string | null;
 };
 
 const endpoint = '/api/djay-osc/capture';
@@ -50,6 +65,31 @@ function CaptureProgress({ playback }: { playback: CapturePlayback }) {
       {interruptions > 0 && ` · ${interruptions} Sprünge oder Lücken`}</p>
     <p>{coverageLabel[playback.coverage]}</p>
   </>;
+}
+
+const packetTime = new Intl.DateTimeFormat('de-DE', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3
+});
+const milliseconds = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
+function CapturePreviewRows({ status }: { status: CaptureStatus | null }) {
+  const [target, setTarget] = useState<HTMLTableSectionElement | null>(null);
+  useEffect(() => setTarget(document.querySelector<HTMLTableSectionElement>('#osc-preview-rows')), []);
+  if (!target) return null;
+  const rows = status?.preview ?? [];
+  const empty = !status ? 'OSC-Vorschau nicht verfügbar'
+    : status.enabled ? 'Vorschau pausiert, Aufnahme aktiv'
+      : !status.preview ? 'OSC-Vorschau nach einem Dev-Neustart verfügbar'
+      : 'Warte auf OSC-Ereignisse. Lade oder spiele einen Track in djay Pro.';
+  return createPortal(rows.length ? rows.map((row, index) => <tr key={index}>
+    <td>{packetTime.format(row.receivedMs)}</td><td>{row.deck}</td>
+    <td>#{row.trackId}{row.title && ` · ${row.title}`}</td>
+    <td>{row.playbackId == null ? '–' : `#${row.playbackId}`}</td>
+    <td><code>{row.kind}</code></td>
+    <td>{row.positionMs == null ? '–' : `${milliseconds.format(row.positionMs)} ms`}</td>
+    <td>{row.bar ?? '–'}</td><td>{row.beatInBar ?? '–'}</td><td>{row.value ?? '–'}</td>
+    <td><code>track_events</code></td>
+  </tr>) : <tr><td colSpan={10}>{empty}</td></tr>, target);
 }
 
 export default function OscCaptureOverview() {
@@ -154,5 +194,6 @@ export default function OscCaptureOverview() {
         </tr>)}</tbody>
       </table>
     </div>}
+    <CapturePreviewRows status={status} />
   </div>;
 }

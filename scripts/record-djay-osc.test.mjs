@@ -672,7 +672,15 @@ test('capture controls keep the OSC receiver and existing playback history indep
   assert.equal(recorder.captureStatus().enabled, false);
   await send(field('song/loaded', 1), field('song/duration', 2), field('playback/playing', 1), ...beat(1, 0));
   assert.deepEqual(recorder.captureStatus().playbacks, []);
+  const previewBeat = recorder.captureStatus().preview.find(row => row.kind === 'beat');
+  assert.equal(previewBeat.deck, 1);
+  assert.equal(previewBeat.beatInBar, 1);
+  assert.equal(previewBeat.positionMs, 0);
+  const db = new DatabaseSync(join(root, '.local', 'djay-osc-analysis.sqlite'), { readOnly: true });
+  t.after(() => db.close());
+  assert.equal(db.prepare('SELECT count(*) n FROM track_events').get().n, 0);
   assert.equal(recorder.setCapture(true), true);
+  assert.deepEqual(recorder.captureStatus().preview, []);
   await send(...beat(2, 0.5));
   await send(...beat(2, 0.51));
   assert.equal(recorder.captureStatus().playbacks[0].beats, 1);
@@ -686,11 +694,28 @@ test('capture controls keep the OSC receiver and existing playback history indep
   assert.equal(stopped.playbacks[0].coverage, 'partial');
   assert.equal(recorder.setCapture(true), true);
   assert.deepEqual(recorder.captureStatus().playbacks, []);
-  const db = new DatabaseSync(join(root, '.local', 'djay-osc-analysis.sqlite'), { readOnly: true });
-  try {
-    assert.equal(db.prepare('SELECT end_reason FROM playback').get().end_reason, 'stop');
-    assert.equal(db.prepare("SELECT count(*) n FROM track_events WHERE kind='beat'").get().n, 1);
-  } finally { db.close(); }
+  assert.equal(db.prepare('SELECT end_reason FROM playback').get().end_reason, 'stop');
+  assert.equal(db.prepare("SELECT count(*) n FROM track_events WHERE kind='beat'").get().n, 1);
+  const positionStarts = db.prepare("SELECT count(*) n FROM track_events WHERE kind='position-start'").get().n;
+  assert.equal(positionStarts, 1);
+});
+
+test('capture preview retains only the last twenty events without saving them', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-osc-preview-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const history = openHistory(root, undefined, { info() {}, warn: assert.fail }, false);
+  for (let i = 0; i < 24; i++) {
+    const ms = i * 100;
+    history.observe(1, { playing: 1, time: i / 10, bar: Math.floor(i / 4) + 1, beat: i % 4 + 1 },
+      undefined, 'private', ms, ms, i);
+  }
+  const preview = history.captureStatus().preview;
+  assert.equal(preview.length, 20);
+  assert.deepEqual(preview.map(row => row.receivedMs), Array.from({ length: 20 }, (_, i) => (23 - i) * 100));
+  await history.close(2400, 24);
+  const db = new DatabaseSync(join(root, 'djay-osc-analysis.sqlite'), { readOnly: true });
+  try { assert.equal(db.prepare('SELECT count(*) n FROM track_events').get().n, 0); }
+  finally { db.close(); }
 });
 
 function movingSample(i) {

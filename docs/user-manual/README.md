@@ -96,6 +96,9 @@ gespeicherten Beats, Abschnitte und Positionen. Unter den Decks stehen die
 letzten Durchläufe der Aufnahme mit ihrer Track-Abdeckung.
 **Aufnahme stoppen** beendet die kompakte Erfassung. Decks und Lighting
 empfangen OSC weiter. Den OSC-Absender wählst du in **Connections**.
+Bei ausgeschalteter Aufnahme zeigt die Vorschau unter den Decks bis zu 20
+Live-Ereignisse mit dem SQLite-Ziel `track_events`. Diese Vorschau bleibt im
+Arbeitsspeicher. Die bisherige OSC-Historie läuft separat weiter.
 
 ### Library bedienen
 
@@ -754,6 +757,9 @@ playing tracks in djay Pro. The page shows reception, saved beats, sections
 and positions per deck. The table lists recent playbacks in the capture and
 their track coverage. **Aufnahme stoppen** ends compact capture. Decks and
 Lighting continue to receive OSC. Select the OSC sender in **Connections**.
+While capture is off, the preview below the decks shows up to 20 live events
+and their SQLite destination, `track_events`. Preview entries stay in memory.
+The existing OSC history continues separately.
 
 ### Library browsing
 

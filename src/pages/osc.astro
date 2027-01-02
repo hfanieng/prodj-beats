@@ -1,16 +1,32 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import OscCaptureOverview from '../components/OscCaptureOverview';
+import ListView from '@hfanieng/ui/list-view';
+import DataTable from '@hfanieng/ui/data-table';
 import '@hfanieng/ui/controls.css';
 import '@hfanieng/ui/tables.css';
 import '../styles/compact-table.css';
 import '../styles/connections.css';
+
+const previewColumns = ['Empfang', 'Deck', 'Track', 'Durchlauf', 'Ereignis', 'Position', 'Takt', 'Beat', 'Wert', 'Zieltabelle'];
 ---
 
 <BaseLayout view="osc" title="ProDJ Beats | OSC"
   description="Track-Aufzeichnung und Empfangsstatus für djay Pro OSC.">
   <h1 class="sr-only">OSC</h1>
   <OscCaptureOverview client:load />
+  <section class="osc-preview" aria-labelledby="osc-preview-title">
+    <h2 id="osc-preview-title">Aufnahmevorschau</h2>
+    <p>Bis zu 20 Live-Ereignisse. Ziel der kompakten Aufnahme ist <code>.local/djay-osc-analysis.sqlite</code>.
+      Die Vorschau schreibt keine Zeilen in <code>track_events</code>. Die bisherige OSC-Historie läuft separat weiter.</p>
+    <ListView id="osc-preview-list" title="Aufnahmevorschau" showHeader={false}>
+      <DataTable slot="table" label="OSC-Aufnahmevorschau" class="compact-table">
+        <thead><tr>{previewColumns.map(column => <th scope="col" data-no-sort>{column}</th>)}</tr></thead>
+        <tbody id="osc-preview-rows"></tbody>
+      </DataTable>
+      <Fragment slot="pagination" />
+    </ListView>
+  </section>
 </BaseLayout>
 
 <style is:global>
@@ -29,4 +45,7 @@ import '../styles/connections.css';
   .osc-capture-decks h2 { font-size: 1.1rem; margin-block-end: .4rem; }
   .osc-capture-decks progress { width: 100%; accent-color: var(--color-accent); }
   .osc-capture caption { text-align: start; padding: .35rem 0; font-weight: 600; }
+  .osc-preview { display: grid; gap: .35rem; margin-block-start: .75rem; }
+  .osc-preview > p { font-size: .85rem; color: var(--color-text-subtle); }
+  .osc-preview td { font-variant-numeric: tabular-nums; }
 </style>

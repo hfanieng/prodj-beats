@@ -163,13 +163,21 @@ function connectHistory(directory, libraryPath, captureInitially) {
   catch { /* The recorder also works without a library. */ }
   let decks = new Map();
   let recording = { enabled: captureInitially, sinceId: null, startedAt: null, stoppedAt: null };
+  let preview = [];
   const insertEvent = db.prepare(`INSERT INTO track_events
     (track_id, playback_id, received_ms, position_ms, kind, bar, beat_in_bar, value)
     VALUES (?,?,?,?,?,?,?,?)`);
 
   function event(t, kind, ms, position = null, value = null, bar = null, beat = null) {
-    if (!recording.enabled) return;
-    insertEvent.run(t.id, t.span ?? null, ms, position, kind, bar, beat, value);
+    const playbackId = t.span ?? null;
+    if (recording.enabled) {
+      insertEvent.run(t.id, playbackId, ms, position, kind, bar, beat, value);
+    } else {
+      preview = [...preview.slice(-19), {
+        trackId: t.id, playbackId, receivedMs: ms, positionMs: position, kind, bar, beatInBar: beat, value,
+        deck: t.player, title: t.title ?? null
+      }];
+    }
   }
 
   function endCapture(t, ms, reason) {
@@ -181,11 +189,14 @@ function connectHistory(directory, libraryPath, captureInitially) {
 
   function changeCapture(enabled, ms) {
     if (recording.enabled === enabled) return;
+    preview = [];
     if (enabled) {
       const { id } = db.prepare('SELECT coalesce(max(id),0) AS id FROM track_events').get();
       recording = { enabled, sinceId: id, startedAt: ms, stoppedAt: null };
       for (const t of decks.values()) {
         if (!t.span) continue;
+        // The first saved sample must belong to this recording, not its preview.
+        t.capturePosition = t.captureBeat = undefined;
         event(t, 'start', ms, null, 'capture-start');
         if (t.section) event(t, 'section', ms, null, t.section);
       }
@@ -212,6 +223,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
       GROUP BY e.playback_id ORDER BY max(e.id) DESC LIMIT 20`).all(recording.sinceId);
     return {
       enabled: recording.enabled, startedAt: recording.startedAt, stoppedAt: recording.stoppedAt,
+      preview: preview.slice().reverse(),
       playbacks: rows.map(({ stopReason, startedDuringPlayback, ...row }) => {
         const complete = !startedDuringPlayback && (stopReason === 'stop' || stopReason === 'unload') &&
           row.beats > 0 && row.interruptions === 0 && row.startMs != null && row.startMs <= OSC_SAMPLE_GAP_MS &&
@@ -346,6 +358,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
     if (!t.id && loaded !== 1 && !restored && !title && !artist && !moving && t.playing !== 1) return;
     const fresh = !t.id;
     if (fresh) {
+      t.player = player;
       const first = moving ?? { ms, elapsed, offset };
       if (!session) {
         session = db.prepare('INSERT INTO sessions(sender,started_ms,first_byte) VALUES(?,?,?)')
@@ -389,7 +402,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
     else if (t.span && sectionChanged) {
       event(t, 'section', ms, positionMs(u), section);
     }
-    if (t.span && recording.enabled) capture(t, u, ms, elapsed);
+    if (t.span) capture(t, u, ms, elapsed);
   }
 
   return {
@@ -397,6 +410,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
       // SQLite rollback alone cannot restore generated IDs or the last deck state.
       const before = new Map([...decks].map(([player, track]) => [player, { ...track }]));
       const previousSession = session, previousSender = sender, previousRecording = recording;
+      const previousPreview = preview;
       db.exec('BEGIN');
       try {
         for (const event of batch) {
@@ -410,6 +424,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
         session = previousSession;
         sender = previousSender;
         recording = previousRecording;
+        preview = previousPreview;
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
