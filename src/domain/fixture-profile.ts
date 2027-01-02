@@ -16,12 +16,17 @@ export const APE_LABS_RGBW_16 = Object.freeze({
 });
 
 export const apeLabsLastStartAddress = 512 - APE_LABS_RGBW_16.channelCount + 1;
-export const apeLabsStartAddressError = `Gib eine ganze Zahl von 1 bis ${apeLabsLastStartAddress} ein.`;
+export const dmxStartAddressError = (channelCount: number) => `Gib eine ganze Zahl von 1 bis ${512 - channelCount + 1} ein.`;
+export const apeLabsStartAddressError = dmxStartAddressError(APE_LABS_RGBW_16.channelCount);
 
-export function parseApeLabsStartAddress(value: string): number | null {
+export function parseDmxStartAddress(value: string, channelCount: number): number | null {
   const text = value.trim();
   const address = Number(text);
-  return /^\d+$/.test(text) && address >= 1 && address <= apeLabsLastStartAddress ? address : null;
+  return /^\d+$/.test(text) && address >= 1 && address <= 512 - channelCount + 1 ? address : null;
+}
+
+export function parseApeLabsStartAddress(value: string): number | null {
+  return parseDmxStartAddress(value, APE_LABS_RGBW_16.channelCount);
 }
 
 export type Rgbw16 = readonly [red: number, green: number, blue: number, warmWhite: number];

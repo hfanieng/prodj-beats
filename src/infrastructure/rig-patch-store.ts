@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname } from 'node:path';
-import { defaultRigPatchFields, rigPatchCommandSchema, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
+import { automaticBanks, defaultRigPatchFields, rigFixtureAddressing, rigPatchCommandSchema, rigPatchForDmx, rigPatchStateSchema, type RigPatchState } from '../domain/rig-patch-draft';
 import { fixtureCatalogCommandSchema, fixtureCatalogSchema, type CatalogFixture } from '../domain/fixture-catalog';
+import { PURELIGHT_MUVY_SPOTONE_11, sameSpotOneAim } from '../domain/purelight-muvy-spotone';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
 import type { LightingPatch } from '../domain/lighting-patch';
 import { RIG_POSITIONS } from '../domain/rig';
@@ -36,6 +37,19 @@ function migrateState(state: RigPatchState): StoredState {
   return { saved, active, catalog: fixtureCatalogSchema.parse([...catalog.values()]) };
 }
 
+function spotOneRouting(patch: Patch) {
+  return JSON.stringify(patch.fixtures.filter(row => row.profileId === PURELIGHT_MUVY_SPOTONE_11.id && row.frontAim)
+    .map(row => [row.fixtureId, row.universe, row.startAddress, row.frontAim?.pan, row.frontAim?.tilt, row.frontAim?.lowerTilt, row.frontAim?.panTarget, row.frontAim?.panTilt])
+    .sort(([first], [second]) => String(first).localeCompare(String(second))));
+}
+
+function outputAddressing(row: Patch['fixtures'][number]) {
+  return {
+    ...(row.universe === undefined ? {} : { universe: row.universe }),
+    ...(row.profileId === PURELIGHT_MUVY_SPOTONE_11.id && row.frontAim ? { spotOneAim: row.frontAim } : {})
+  };
+}
+
 export class RigPatchStore {
   private state: StoredState;
   private savedContent?: string;
@@ -55,15 +69,19 @@ export class RigPatchStore {
   }
 
   outputPatch(): LightingPatch {
-    const { trusses, fixtures } = this.state.active;
+    const { trusses, fixtures } = rigPatchForDmx(this.state.active);
     const standard: LightingPatch = RIG_POSITIONS.flatMap(id => {
       const fixture = fixtures.find(row => row.positionId === id);
-      return fixture ? [{ id, startAddress: Number(fixture.startAddress) }] : [];
+      return fixture ? [{ id, startAddress: Number(fixture.startAddress),
+        ...outputAddressing(fixture) }] : [];
     });
+    const slots = automaticBanks({ trusses, fixtures });
     const custom = fixtures.flatMap(row => {
       const position = trusses.find(truss => truss.id === row.trussId)?.positions?.find(item => item.id === row.positionId);
       return position && row.fixtureId ? [{ id: row.fixtureId, sourceId: position.sourceId,
-        positionName: position.id, startAddress: Number(row.startAddress) }] : [];
+        ...(slots.has(row.fixtureId) ? { automaticSlot: slots.get(row.fixtureId) } : {}),
+        positionName: position.id, startAddress: Number(row.startAddress),
+        ...outputAddressing(row) }] : [];
     });
     return [...standard, ...custom];
   }
@@ -99,21 +117,28 @@ export class RigPatchStore {
     return true;
   }
 
-  handle(request: IncomingMessage, response: ServerResponse, applyPatch: (patch: LightingPatch) => void) {
+  handle(request: IncomingMessage, response: ServerResponse, applyPatch: (patch: LightingPatch) => void,
+    canChangeSpotOneRouting = () => true) {
     if (request.method === 'GET') return this.sendJson(response, this.state);
 
     return handleJsonCommand(request, response, rigPatchCommandSchema, ({ action, patch, expectedSaved }) => {
       if (expectedSaved && JSON.stringify(expectedSaved) !== JSON.stringify(rigPatchStateSchema.parse(this.state).saved)) return 409;
-      const fixtures = patch.fixtures.map(({ name: _legacyName, ...placement }) => ({
-        ...placement,
-        fixtureId: placement.fixtureId ?? this.state.saved.fixtures.find(row =>
-          row.positionId === placement.positionId)?.fixtureId ?? legacyFixtureId(placement.positionId)
-      }));
+      const catalog = new Map(this.state.catalog.map(fixture => [fixture.id, fixture]));
+      const fixtures = patch.fixtures.map(({ name: _legacyName, universe: _untrustedUniverse, profileId: _untrustedProfile, frontAim: _untrustedAim, ...placement }) => {
+        const fixtureId = placement.fixtureId ?? this.state.saved.fixtures.find(row =>
+          row.positionId === placement.positionId)?.fixtureId ?? legacyFixtureId(placement.positionId);
+        const fixture = catalog.get(fixtureId);
+        return { ...placement, fixtureId, ...(fixture ? rigFixtureAddressing(fixture) : {}) };
+      });
       const ids = new Set(fixtures.map(row => row.fixtureId));
-      if (ids.size !== fixtures.length || [...ids].some(id => !this.state.catalog.some(fixture => fixture.id === id))) return 409;
-      const saved = { trusses: patch.trusses, fixtures };
+      if (ids.size !== fixtures.length || [...ids].some(id => !catalog.has(id))) return 409;
+      const validated = rigPatchCommandSchema.safeParse({ action, patch: { trusses: patch.trusses, fixtures } });
+      if (!validated.success) return 422;
+      const saved = validated.data.patch;
       const applying = action === 'apply';
-      if (!this.save({ ...this.state, saved, active: applying ? saved : this.state.active })) return 500;
+      const active = applying ? rigPatchForDmx(saved) : this.state.active;
+      if (applying && spotOneRouting(active) !== spotOneRouting(this.state.active) && !canChangeSpotOneRouting()) return 423;
+      if (!this.save({ ...this.state, saved, active })) return 500;
       if (applying) applyPatch(this.outputPatch());
       return 204;
     }, 32768);
@@ -131,14 +156,27 @@ export class RigPatchStore {
       if (command.action === 'create' ? existing : !existing) return 409;
       if (command.action === 'remove' && this.placedIds().has(id)) return 409;
       if ('expectedFields' in command && (existing?.name !== command.expectedFields.name
-        || existing.profileId !== command.expectedFields.profileId)) return 409;
+        || existing.profileId !== command.expectedFields.profileId
+        || existing.universe !== command.expectedFields.universe
+        || !sameSpotOneAim(existing.frontAim, command.expectedFields.frontAim))) return 409;
+      if ('expectedFields' in command && existing?.profileId !== command.fixture.profileId && this.placedIds().has(id)) return 409;
 
       let saved = this.state.saved;
+      const placement = saved.fixtures.find(row => row.fixtureId === id);
+      let updatedAddress = placement?.startAddress;
       if (command.action === 'update-address') {
         const { previous, value } = command.address;
-        const placement = saved.fixtures.find(row => row.fixtureId === id);
         if (!placement || placement.startAddress !== previous) return 409;
-        const fixtures = saved.fixtures.map(row => row === placement ? { ...row, startAddress: value } : row);
+        updatedAddress = value;
+      }
+      if (placement && updatedAddress !== undefined && command.action !== 'remove' &&
+          (placement.startAddress !== updatedAddress || placement.universe !== command.fixture.universe
+            || !sameSpotOneAim(placement.frontAim, command.fixture.frontAim))) {
+        const fixtures = saved.fixtures.map(row => {
+          if (row !== placement) return row;
+          const { universe: _previousUniverse, frontAim: _previousAim, ...fields } = row;
+          return { ...fields, startAddress: updatedAddress, ...rigFixtureAddressing(command.fixture) };
+        });
         const parsed = rigPatchCommandSchema.safeParse({ action: 'save', patch: { ...saved, fixtures } });
         if (!parsed.success) return 422;
         saved = parsed.data.patch;
@@ -154,7 +192,9 @@ export class RigPatchStore {
               ...command.fixture, preferredStartAddress: fixture.preferredStartAddress
             };
           });
-      return this.save({ ...this.state, saved, catalog }) ? 204 : 500;
+      const validatedCatalog = fixtureCatalogSchema.safeParse(catalog);
+      if (!validatedCatalog.success) return 422;
+      return this.save({ ...this.state, saved, catalog: validatedCatalog.data }) ? 204 : 500;
     }, 32768);
   }
 }

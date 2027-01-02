@@ -9,6 +9,7 @@ import ListView from '@hfanieng/ui/list-view';
 import LinkButton from '@hfanieng/ui/link-button';
 import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
+import '../styles/compact-table.css';
 
 const filters = [
   ['title', 'Titel'], ['artist', 'Interpret'], ['album', 'Album'], ['key', 'Tonart'],
@@ -37,7 +38,7 @@ const columns = [
         </ActionButton>
       </FilterBar>
     </div>
-    <DataTable slot="table" label="Library" scrollable>
+    <DataTable slot="table" label="Library" class="compact-table" scrollable>
       <thead><tr>
         <th scope="col" class="data-table__actions">Aktionen</th>
         {columns.map(([key, label, sortable = true, fullLabel]) => (
@@ -74,9 +75,11 @@ const columns = [
       <span class="library-lyrics-status" data-library-lyrics-status role="status"></span>
     </div>
   </ListView>
-  <template id="library-view-action">
-    <LinkButton href="/library/" size="compact"><Icon name="view" size={16} /><span></span></LinkButton>
-  </template>
+  {(['lyrics', 'lighting'] as const).map(detail => (
+    <template id={`library-view-${detail}`}>
+      <LinkButton href="/library/" size="compact" iconOnly><Icon name={detail} size={16} /></LinkButton>
+    </template>
+  ))}
   <template id="library-lyrics-refresh">
     <ActionButton type="button" variant="secondary" size="compact" iconOnly><Icon name="reset" size={16} /></ActionButton>
   </template>
@@ -84,6 +87,7 @@ const columns = [
 
 <script>
   import { paginationRange } from '@hfanieng/ui/pagination-state';
+  import { copyMarkdownTable } from '../components/copy-markdown-table';
   import { normalizeMusicalKey } from '../domain/djay-key';
   import type { CatalogPage, CatalogTrack } from '../infrastructure/library/catalog';
 
@@ -100,7 +104,10 @@ const columns = [
   const previous = list.querySelector<HTMLButtonElement>('[data-library-previous]')!;
   const next = list.querySelector<HTMLButtonElement>('[data-library-next]')!;
   const sortButtons = list.querySelectorAll<HTMLButtonElement>('[data-library-sort]');
-  const actionTemplate = document.querySelector<HTMLTemplateElement>('#library-view-action')!;
+  const viewTemplates = {
+    lyrics: document.querySelector<HTMLTemplateElement>('#library-view-lyrics')!,
+    lighting: document.querySelector<HTMLTemplateElement>('#library-view-lighting')!,
+  };
   const refreshTemplate = document.querySelector<HTMLTemplateElement>('#library-lyrics-refresh')!;
   const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
   let search = new URLSearchParams(location.search);
@@ -129,9 +136,9 @@ const columns = [
     actions.className = 'data-table__actions';
     const links = document.createElement('div');
     links.className = 'library-actions';
-    if (track.hasLyrics) links.append(viewAction(track, 'lyrics', 'Lyrics'));
+    if (track.hasLyrics) links.append(viewAction(track, 'lyrics'));
     else if (track.lrclibId) links.append(refreshAction(track));
-    if (track.hasLighting) links.append(viewAction(track, 'lighting', 'Lighting'));
+    if (track.hasLighting) links.append(viewAction(track, 'lighting'));
     if (links.childElementCount) actions.append(links);
     else actions.textContent = '–';
     for (const [column, value] of columns) {
@@ -165,56 +172,28 @@ const columns = [
     cell.append(symbol, label);
   }
 
-  function markdownRow(values: string[]) {
-    const cells = values.map(value => value.trim().replace(/\s+/gu, ' ').replace(/[\\|*`_[\]<>&]/gu, '\\$&'));
-    return `| ${cells.join(' | ')} |`;
-  }
-
-  function copyOnLan(text: string) {
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.readOnly = true;
-    field.style.cssText = 'position:fixed;inset:0 auto auto 0;opacity:0;pointer-events:none';
-    const focused = document.activeElement;
-    document.body.append(field);
-    try {
-      field.focus({ preventScroll: true });
-      field.select();
-      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
-    } finally {
-      field.remove();
-      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-    }
-  }
-
   copyButton.addEventListener('click', async () => {
     const headers = Array.from(dataHeaders, header => header.textContent ?? '');
     const data = Array.from(rows.rows, row => Array.from(row.querySelectorAll<HTMLTableCellElement>('td[data-column]'),
       cell => cell.dataset.column === 'osc' ? cell.title : cell.textContent ?? ''));
     if (!data.length) return;
-    const text = [
-      markdownRow(headers),
-      markdownRow(headers.map(() => '---')),
-      ...data.map(markdownRow),
-    ].join('\n');
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-      else copyOnLan(text);
+      await copyMarkdownTable(headers, data);
       copyStatus.textContent = `${data.length} ${data.length === 1 ? 'Track kopiert' : 'Tracks kopiert'}.`;
     } catch {
       copyStatus.textContent = 'Kopieren in die Zwischenablage war nicht möglich.';
     }
   });
 
-  function viewAction(track: CatalogTrack, detail: 'lyrics' | 'lighting', label: string) {
-    const link = actionTemplate.content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
+  function viewAction(track: CatalogTrack, detail: keyof typeof viewTemplates) {
+    const link = viewTemplates[detail].content.firstElementChild!.cloneNode(true) as HTMLAnchorElement;
     const params = new URLSearchParams({ track: String(track.id) });
     link.href = `/library/${detail}/?${params}`;
     link.dataset.detail = detail;
+    const label = detail === 'lyrics' ? 'Lyrics' : 'Lighting';
     const description = `${label} für ${track.title || 'Track ' + track.id} anzeigen`;
     link.title = description;
     link.setAttribute('aria-label', description);
-    link.querySelector('span')!.textContent = label;
     return link;
   }
 
@@ -410,13 +389,9 @@ const columns = [
   @media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
     :global(#library-list) {
       --data-table-max-height: calc(100dvh - 11.5rem);
-      --data-table-actions-width: 10.5rem;
+      --data-table-actions-width: 5rem;
     }
     :global(#library-list table) { table-layout: fixed; }
-    :global(#library-list .data-table :is(th, td)) {
-      padding: 2px .5rem;
-      vertical-align: middle;
-    }
     :global(#library-list td) {
       overflow: hidden;
       text-overflow: ellipsis;
@@ -435,17 +410,8 @@ const columns = [
     :global(#library-list th[data-column="bpm"]) { width: 4.75rem; }
     :global(#library-list th[data-column="analysis"]) { width: 15%; }
     :global(#library-list th[data-column="osc"]) { width: 3.5rem; }
-    .table-sort { gap: .3rem; }
     .table-sort__indicator { flex-direction: column; }
     .table-sort__indicator :global(svg) { width: 12px; height: 12px; }
     :global(#library-list .library-actions) { gap: .3rem; }
-    :global(#library-list .library-actions .button) {
-      min-height: 1.75rem;
-      min-width: 1.75rem;
-      padding: .125rem .375rem;
-      font-size: .85rem;
-      line-height: 1.2;
-    }
-    :global(#library-list .library-actions .button--icon) { width: 1.75rem; }
   }
 </style>

@@ -357,8 +357,10 @@ The normal two-beat fade remains available for unprepared changes.
 
 The OSC adapter maps `song/key` to the v2 track field `keyName` while
 `playback/key` remains a separate numeric position field. The latter takes
-priority. Pro DJ Link uses the player or matched library key. The palette
-order is an explicit bank, a recognized key, then the existing phrase colors.
+priority. Pro DJ Link uses the player or matched library key. The lighting
+calculation uses a named bank when set. The default base palette uses a recognized key
+or falls back to phrase colors. In the default scheme, four-bar blocks cycle
+through base, red/yellow, base and green/blue. Breaks retain their warm-white look.
 
 The design maps Camelot number N to (N − 1) × 30° with base saturation
 88% for A and 72% for B. Accents advance 60° for chorus and drop, otherwise
@@ -539,3 +541,389 @@ means the state is unknown. The UI shows `None` and `-` respectively.
 Deck status supplies tempo-master information. The TypeScript receiver does
 not publish separate v2 `mixer` status or target-deck handoffs. The parser and
 session still support these fields for existing recordings.
+
+## Hardware test records and operational diagnostics
+
+[User manual](../../../../docs/user-manual/README.md) · [Local lighting cache and import](../../../../data/README.md)
+
+### Deutsch
+
+#### TypeScript-Empfang am XDJ-XZ
+
+Beide Decks, Mixer-On-Air, Beats, Beatgrid-Position und Track-Assets wurden im
+TypeScript-Pfad über `/events` beobachtet. Die Hardware-Abnahme für USB 2,
+Cue-Sprünge, Loops, Trackwechsel und Wiederverbindung steht noch aus. Separate
+Mixer-Statusdaten und Masterübergaben bleiben für diesen Empfänger unbekannt.
+Der [Prüfstand in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
+enthält die Messungen und den Beschluss zur Umstellung.
+
+Beim XDJ-XZ zeigen die Logs die physischen Anschlüsse USB 1 und USB 2.
+Intern bleiben die Protokollwerte `SD_SLOT` und `USB_SLOT` erhalten.
+Beide Decks warten pro Verbindung auf dieselbe Anmeldung des virtuellen
+Players. Sobald sie abgeschlossen ist, können beide ihre Tracks abfragen.
+Das Vite-Log zeigt pro Deck Track-ID, USB-Port, Interpret und Titel sowie
+Änderungen von Wiedergabestatus, Master und Tempo aus dem Sitzungszustand.
+Der Empfänger meldet im selben Terminal SQLite-Treffer oder Live-Abfrage
+und misst Anmeldung, Abfrage einschließlich Medienprüfung und Beatgrid sowie
+die Datenbankübertragung ab dem ersten Datenblock.
+
+Deckanzeige und Log verwenden die Live-BPM inklusive Pitch aus dem Status,
+ersatzweise die Beat-BPM und zuletzt das Basistempo des Tracks. Beim Wechsel
+wartet der Empfänger bei identischem Tempo auf eine Bestätigung außerhalb
+des Lade- und Endzustands. Nach 1,5 s mit weiterlaufenden Statuspaketen
+fragt er den Track auch ohne bestätigten BPM-Wert ab.
+
+Der [lokale Track-Cache](../../../../data/README.md#track-cache) kann bei bekannten Tracks
+die Übertragung der Exportdatenbank überspringen. Gleichzeitig angeforderte
+identische Tracks teilen sich eine Abfrage. Ein kurzer Ladezustand mit derselben
+Quelle startet keine zweite Abfrage. Bei Fehler oder nach 20 Sekunden Zeitlimit
+sind bei fortlaufendem Status bis zu zwei Wiederholungen möglich.
+
+Der Empfänger verwendet standardmäßig **Player 5** und startet mit
+`fullStartup: false` direkt im Keep-Alive-Modus. Für einen Vergleich mit
+Player 3 starte mit `PRODJ_LINK_PLAYER=3 npm run dev`. Die Bibliothek ändert
+dabei auch die Anmeldepakete. Ein belegter Player ist nicht verfügbar.
+
+Wenn Node die lokale MAC-Adresse maskiert, liest der Empfänger unter macOS
+beim Verbinden einmalig die Adresse des gewählten Ethernet-Adapters mit
+`ifconfig` aus. Die Meldung `player MAC: ifconfig` bestätigt das. Eine explizite
+Angabe über `PRODJ_LINK_MAC` im Format `Interface=MAC` hat Vorrang.
+Bei `placeholder` ist weiterhin eine Ersatzadresse im Einsatz. Ohne Deckstatus
+erscheint nach 15 Sekunden eine Warnung.
+
+Das Vite-Log zeigt für Pro DJ Link und Art-Net zuerst den Gerätenamen,
+dann die MAC-Adresse (wenn bekannt), die IP und die Geräte-IDs bzw. Ports.
+Die XDJ-XZ-MAC stammt aus der Ankündigung von Player 1. Player 2 und Mixer 33 melden eigene logische Adressen.
+Der aktuelle Tempo-Master spielt für diese Zuordnung keine Rolle.
+
+#### Entwicklungsstand · 14. November 2026
+
+- **Musikalische Übergänge:** Bei bekannter, direkt anschließender Phrase wird
+  das Licht auf den letzten vier Beats schrittweise zurückgenommen. Taktakzente
+  unterscheiden ruhige Abschnitte, Strophe und Chorus; sie erkennen keine Drums.
+- **Waveform und Farben:** Eine langsam geglättete Waveform-Energie moduliert
+  Helligkeit und Farbwirkung. Die Standardpalette verteilt Rot, Grün und Blau
+  über mehrere Phrasentypen; andere Lighting-Banken behalten ihre Farbwelt.
+- **Replay und Prüfung:** Das synthetische Replay zeigt drei Phrasenwechsel in
+  Echtzeit. 44 gezielte Farb-, Lighting- und Replay-Tests sowie Typprüfung und
+  Diff-Prüfung bestanden lokal. Die neue Farbwirkung und Übergänge sind noch
+  nicht visuell in Chrome oder an der Hardware bestätigt; Remote-CI wurde nicht
+  geprüft. UDP-Versand bestätigt keinen Empfang.
+
+#### Zuvor bestätigt · 20. Oktober 2026
+
+- **Automatische Bank beim Laden:** Ein lesender Abgleich mit der lokalen
+  rekordbox-Bibliothek und den zugehörigen Analysedateien ergänzt den SQLite-Cache.
+  Bibliotheks-/Song-ID, exakte Metadaten und der vollständige Phrasen-Fingerabdruck
+  sichern die Zuordnung. Nur eindeutige Treffer werden übernommen. Private
+  Bibliotheks- und Cache-Dateien werden nicht mit dem Repository veröffentlicht.
+- **Live-Übernahme bestätigt:** Nach einem automatischen Trackwechsel wurde
+  `cool · SQLite cache (Player: default)` korrekt angezeigt. Ohne eindeutigen
+  Treffer bleiben die vom Player gelieferten Daten maßgeblich.
+- **Bankbasierte Lichtstimmungen:** Die Bank bestimmt jetzt die Grundpalette,
+  Mood die Geschwindigkeit und Phrase die Inszenierung innerhalb dieser Farbwelt.
+  Bei `mid · chorus · cool` bleibt der Refrain blau/violett, nutzt alle acht Spots
+  und Gruppenwechsel. Ruhige Passagen erhalten weichere Akzente. Waveform-Energie
+  verfeinert Helligkeit und Sättigung; Farbverschiebungen bleiben auf ±8 Grad
+  begrenzt. Stilwechsel greifen auf Beat 1 und werden weich überblendet.
+  Die Funktion wurde im lokalen Live-Aufbau bestätigt.
+- **Hardwarepfad erprobt:** RGBW-16-Bit-Ausgabe über Showtec NET-2 und Ape Labs
+  Connect funktioniert im lokalen Aufbau. Bildschirmfarben sind eine Annäherung;
+  ein erfolgreicher UDP-Versand allein ist keine Empfangsbestätigung des Geräts.
+- **Gemeinsame Verarbeitung geprüft:** Live, Replay, Vorschau und Ausgabe nutzen
+  dieselbe Lighting-Logik. Letzter lokaler Prüfstand: **111 bestandene Node-/
+  TypeScript-Tests**, erfolgreiche Java-Regression, Typprüfung und Build.
+  Das ist ein lokaler Nachweis, keine Aussage über Remote-CI oder weitere Geräte.
+
+**Grenzen:** Andere Gerätemodelle sind durch die XDJ-XZ-Tests nicht automatisch
+validiert. Master-Level-Regler, Audiopegel und Beat-FX-Einstellungen werden am
+XDJ-XZ derzeit nicht ausgelesen. On-Air bezeichnet den gemeldeten Kanalzustand,
+keine Audiopegelmessung.
+
+Die Ausgabe über den [RB-DMX1](../../../../docs/rb-dmx1/README.md) ruht. Connections
+zeigt den USB-Status und den letzten Empfang einer HID-Anfrage an.
+Der automatische Lesetest sendet keine Daten. `npm run rb-dmx1:check` bleibt ein separater
+Test der DMX-Daten im Speicher.
+
+#### Waveform-Empfang
+
+Der TypeScript-Empfänger liest die Detail-Waveform aus den rekordbox-Analysedaten.
+Er überträgt pro geladenem Track ein `waveformData`-Ereignis v2 mit
+Track-Identität, `sampleMs: 50` und Höhenwerten von 0 bis 31. Waveform und
+Position werden über dieselbe Track-Identität `{id, player, slot}` zugeordnet.
+
+Die gemeinsame Live-/Replay-Verarbeitung erzeugt daraus eine positionsabhängige
+Helligkeit: 80 ms Aufhell- und 350 ms Abklingzeit, feste Normalisierung auf die
+Waveform-Skala und maximal 15 Prozentpunkte zusätzlicher Peak-Akzent. Der Faktor
+liegt zwischen 20 und 100 Prozent und wird mit der bestehenden Spot-Intensität
+multipliziert. Fehlende, fremde oder nicht unterstützte Waveforms sowie unbekannte
+Positionen lassen das bisherige Lighting unverändert. Trackwechsel, Entladen und
+Verbindungsverlust entfernen die zugehörigen Daten. Suchen im Track liest dieselbe
+vorberechnete Hüllkurve; Tempoänderungen werden über die Positionsfortschreibung
+berücksichtigt. Drei-Band-Waveforms sind für diese Helligkeitssteuerung noch nicht
+unterstützt. Diese Werte beschreiben Track-Dynamik, keine Mixer-Ausgangspegel.
+Die Ergänzung startet oder aktiviert keine Hardware-Ausgabe.
+
+#### OSC-Aufzeichnung und Auswertung
+
+Die folgenden Angaben beziehen sich auf den aufgezeichneten OSC-Datenstrom.
+
+`.local/djay-osc.ndjson` enthält die redigierten OSC-Daten. Die private
+`.local/djay-osc-analysis.sqlite` speichert Tracknamen, Metadaten und
+Wiedergabezeiten je Deck im Klartext. Beide Dateien lokal halten.
+Nach einem Neustart erkennt der Recorder eine bereits laufende Wiedergabe
+an fortlaufender Position und passenden Beatwechseln. Er kennzeichnet den
+beobachteten Beginn und lässt fehlende Trackdaten offen.
+Die Ansicht `v_track_metadata` ergänzt fehlende Künstler- und Albumangaben
+für neue Aufzeichnungen aus der lokalen Bibliothek und zeigt die Herkunft
+je Feld. Die Live-Diagnose und `npm run osc:compare -- --matches` kennzeichnen
+eindeutig bestätigte Ergänzungen als `supplemented`. Dafür müssen unter anderem
+Originaltonart, Dauer und Originaltempo zum selben Eintrag passen.
+Bei abweichendem Originaltempo kann ein eindeutiger Kandidat nach mindestens
+32 zusammenhängenden Beatpaaren die Stufe `grid-verified` erreichen.
+Die Freigabe gilt pro Deck und erlischt bei einer Unterbrechung oder
+unzureichender Übereinstimmung. Für alle drei Stufen nutzt das Lighting die drei Frequenzbänder
+und ihre relative Energie aus der PWV7-Analyse an der aktuellen OSC-Position.
+Fehlen Analyse oder Position, bleibt die Frequenzanpassung neutral.
+Der Server vergleicht je Deck die laufenden OSC-Beats mit
+dem Beatgrid der Bibliothek. Unter `/api/lighting-output` zeigt
+`djayInput.decks[].beatgrid` die driftkorrigierte Position und bei stabiler
+1:1-Zuordnung den Taktversatz. Takt und Phrasen für das Licht kommen weiterhin
+von djay.
+Bei SQLite-Sperren puffert der Recorder bis zu 8.192 Deck-Aktualisierungen
+und versucht automatisch erneut zu schreiben. Details stehen
+bei den [OSC-Aufzeichnungen](../../../../src/infrastructure/recordings/README.md#djay-pro-osc).
+Mit `npm run osc:compare` vergleichst du abgeschlossene Wiedergaben offline
+mit Beatgrids und Phrasen der lokalen Bibliothek. Der Bericht vergleicht die
+einmalige und die fortlaufende Driftkorrektur an denselben Beatpaaren.
+Er zeigt getrennt, wie oft Phrasenklassen und mögliche Lichtrollen übereinstimmen.
+Bei ungeklärten Wiedergaben prüft der Bericht zusätzlich, ob nach einer
+BPM-Normalisierung ein eindeutiger Kandidat zum Beatgrid passt. Das Ergebnis
+ändert weder die Zuordnung noch die Lichtsteuerung.
+Für den privaten Detailbericht
+verwende `npm run --silent osc:compare -- --json`.
+Mit `npm run osc:compare -- --matches` prüfst du alle erfassten Tracks auf
+eindeutige Kandidaten, vorläufige Zuordnungen und Konflikte.
+Mit `npm run osc:compare -- --transitions` untersuchst du Überlappungen
+und Crossfades der beiden Automix-Decks.
+
+#### Entwicklungsbetrieb
+
+Die Bridge bleibt auf den lokalen Rechner beschränkt und nutzt Port **8787**.
+Der Browser verbindet sich über `/events`. Der Dev-Server leitet die
+WebSocket-Verbindung an die Bridge weiter. Ein statischer Web-Build allein
+liefert keine Live-Daten; ein Deployment benötigt zusätzlich die laufende Bridge
+und einen entsprechenden WebSocket-Proxy.
+
+Änderungen am Empfänger benötigen einen Neustart von `npm run dev`. Änderungen an der
+Weboberfläche werden während der Entwicklung über HMR aktualisiert. Mehrere
+Netzwerkadapter im selben Subnetz können die Adapterwahl und den Empfang
+beeinflussen; die Bridge protokolliert ihre gewählte Adresse und Playernummer.
+
+#### Entwicklung und Prüfung
+
+```bash
+npm test
+npm run check
+npm run fixture:replay
+npm run build
+```
+
+Die Tests prüfen Eventvalidierung, Zustandswechsel, Live-/Replay-Verarbeitung
+und den TypeScript-Empfänger. Anonymisierte Hardware-Aufzeichnungen mit dokumentierter
+Herkunft liegen unter [recordings](../../../../src/infrastructure/recordings/README.md).
+Diagnosewerte beschreiben beobachteten Empfang seit Verbindung/Geräterückkehr,
+keine garantierte Aktualität. Erfolgreiche Fixtures ersetzen keine Hardwareprüfung.
+Projektregeln stehen in [AGENTS.md](../../../../AGENTS.md) und
+[.github/copilot-instructions.md](../../../../.github/copilot-instructions.md).
+
+### English
+
+#### TypeScript reception on the XDJ-XZ
+
+Both decks, mixer On-Air, beats, beat-grid position and track assets were
+observed through the TypeScript `/events` path. Hardware acceptance for USB 2,
+cue jumps, loops, track changes and reconnection remains open. Separate mixer
+status and master handoff data remain unknown for this receiver. The
+[test record in Issue #3](https://github.com/hfanieng/prodj-beats/issues/3)
+documents the measurements and the decision to switch.
+
+#### Development progress · 14 November 2026
+
+- **Musical transitions:** When a contiguous next phrase is known, the light is
+  gradually reduced over the last four beats. Bar accents vary between calm
+  sections, verses and choruses; they do not detect drums.
+- **Waveform and colors:** Slowly smoothed waveform energy modulates brightness
+  and color. The default palette distributes red, green and blue across several
+  phrase types; other lighting banks retain their color families.
+- **Replay and validation:** Synthetic replay shows three phrase transitions in
+  real time. Forty-four targeted color, lighting and replay tests, type checking
+  and diff checks passed locally. The new colors and transitions have not yet
+  been visually verified in Chrome or on hardware; remote CI was not checked.
+  UDP transmission does not confirm reception.
+
+#### Previously verified · 20 October 2026
+
+- **Automatic bank on track load:** A read-only comparison with the local
+  rekordbox library and its analysis files populates the SQLite cache. Library/
+  song IDs, exact metadata and the complete phrase fingerprint establish identity.
+  Only unambiguous matches are used. Private library and cache files are not published
+  with the repository.
+- **Live enrichment verified:** After an automatic track change, the GUI correctly
+  displayed `cool · SQLite cache (Player: default)`. Without a unique match,
+  player-supplied data remains authoritative.
+- **Bank-led lighting moods:** The bank now owns the base palette, mood controls
+  speed and phrases shape staging within that color family. For
+  `mid · chorus · cool`, the chorus stays blue/violet while using all eight spots
+  and group exchanges. Calm passages receive softer accents. Waveform energy
+  refines brightness and saturation; hue shifts remain bounded to ±8 degrees.
+  Style changes latch on beat 1 and fade smoothly. This behavior has been
+  confirmed in the local live setup.
+- **Hardware path exercised:** RGBW 16-bit output through a Showtec NET-2 and
+  Ape Labs Connect works in the local setup. Screen colors are an approximation;
+  successful UDP transmission alone does not confirm receipt by the device.
+- **Shared processing verified:** Live, replay, preview and output use the same
+  lighting logic. Latest local checks: **111 passing Node/TypeScript tests**,
+  successful Java regression, type checking and build. These are local results,
+  not a claim about remote CI or other hardware models.
+
+**Limitations:** XDJ-XZ testing does not validate other hardware models.
+Master-level knob position, audio meters and Beat FX settings are currently
+unavailable on the XDJ-XZ. On-air represents reported channel state, not a
+measurement of audio level.
+
+Output via the [RB-DMX1](../../../../docs/rb-dmx1/README.md) is on hold. Connections
+shows USB status and the latest HID request. The automatic check is read-only. `npm run rb-dmx1:check` remains a
+separate in-memory DMX test.
+
+#### XDJ-XZ status diagnostics
+
+XDJ-XZ logs show the physical USB 1 and USB 2 ports while retaining
+`SD_SLOT` and `USB_SLOT` internally. Both decks share one virtual player startup promise per
+connection and can query their tracks as soon as it resolves.
+Deck cards and logs prefer live status BPM including pitch, then beat BPM and
+finally track BPM. On a track change an unchanged BPM needs confirmation.
+After 1.5 seconds of inconclusive status the lookup proceeds without a BPM hint.
+
+Vite reports track IDs, media slots, artists, titles and changes to playback,
+tempo and master from the session state. The receiver logs SQLite hits, live
+queries and timings. Matching tracks share one request. A validated entry in
+`data/prodj-tracks.sqlite` skips the export database transfer for that track.
+Failures and 20-second timeouts allow up to two retries while status continues.
+
+Player 5 starts directly in keep-alive mode with `fullStartup: false` by default. Use `PRODJ_LINK_PLAYER=3 npm run dev` for comparison.
+When Node masks the local MAC on macOS, the receiver reads the selected
+Ethernet adapter once with `ifconfig` at connection time. An explicit
+`PRODJ_LINK_MAC` value (`interface=MAC`) takes precedence. The receiver
+logs the address source and warns after 15 seconds without deck status.
+Vite lists Pro DJ Link and Art-Net devices by name, MAC (if known), IP and
+device IDs or ports. Player 1 announces the XDJ-XZ MAC.
+Deck 2 and mixer 33 advertise logical addresses.
+
+#### Waveform reception
+
+The TypeScript receiver reads the detailed waveform from rekordbox analysis.
+It publishes one v2 `waveformData` event per loaded track with the track
+identity, `sampleMs: 50` and heights from 0 to 31. Waveform and position use
+the same `{id, player, slot}` track identity.
+
+Shared live/replay processing derives position-dependent brightness with an
+80 ms attack, 350 ms release, fixed waveform-scale normalization and a peak
+accent capped at 15 percentage points. The factor ranges from 20 to 100 percent
+and multiplies the existing spot intensity. Missing, foreign or unsupported
+waveforms and unknown positions preserve the previous lighting behavior. Track
+changes, unloads and disconnects clear the corresponding data. Seeking samples
+the same precomputed envelope; tempo changes affect position extrapolation.
+Three-band waveforms are not yet supported for brightness modulation. These
+values describe track dynamics, not mixer output levels. This addition does
+not start or enable hardware output.
+
+#### OSC recording and comparison
+
+The recorder writes redacted OSC data to
+`.local/djay-osc.ndjson`. The private `.local/djay-osc-analysis.sqlite` holds
+plain-text track metadata and playback intervals per deck. Keep both local.
+After a restart, the recorder can recognize ongoing playback from advancing
+positions and consecutive beats. It marks the observed start and leaves
+unknown track details empty.
+For new recordings, `v_track_metadata` supplements missing artist and album
+fields from the local library and reports the source of each field. Live
+diagnostics and `npm run osc:compare -- --matches` label verified unique
+matches as `supplemented`. The original key, duration and original tempo
+must agree with the same entry. When original tempos differ, a unique
+candidate can earn `grid-verified` after at least 32 consecutive beat pairs.
+This per-deck approval expires on interruptions or insufficient agreement.
+For all three grades,
+lighting uses the three PWV7 frequency bands and their relative energy at the
+current OSC position. Missing data or position leaves frequency gain neutral.
+The server compares live OSC beats with the library grid per
+deck. See `djayInput.decks[].beatgrid` at `/api/lighting-output` for the
+drift-corrected position and, with stable 1:1 alignment, the beat offset
+within a bar. Lighting still uses djay timing and section cues.
+During SQLite locks the recorder buffers up to 8,192 deck updates and retries
+automatically.
+See [OSC recordings](../../../../src/infrastructure/recordings/README.md#djay-pro-osc).
+Run `npm run osc:compare` to compare completed playback intervals with local
+beatgrids and phrases offline. The report compares fixed and rolling drift
+correction on the same beat pairs. It scores phrase categories and proposed
+lighting roles separately. For unresolved playbacks it also checks whether
+a unique candidate matches the beatgrid after BPM normalization. This check
+leaves track assignments and lighting unchanged. Use `npm run --silent osc:compare -- --json`
+for the private detailed report.
+Use `npm run osc:compare -- --matches` to review all observed tracks,
+including provisional matches and conflicting versions.
+Use `npm run osc:compare -- --transitions` to inspect overlaps and crossfades
+between the two Automix decks.
+
+#### Development operation
+
+The bridge is restricted to the local computer on port **8787**. The browser
+connects through `/events`, which the development server proxies to the bridge
+over WebSocket. A static web build alone cannot provide live data: deployment
+also requires the running bridge and a corresponding WebSocket proxy.
+
+Receiver changes require restarting `npm run dev`; web UI changes use HMR during
+development. Multiple network adapters on the same subnet can affect adapter
+selection and reception. The bridge logs its selected address and player number.
+
+#### Development and verification
+
+```bash
+npm test
+npm run check
+npm run fixture:replay
+npm run build
+```
+
+Tests cover event validation, state transitions, shared live/replay handling and
+the TypeScript receiver. Anonymized hardware recordings and their provenance are documented
+in [recordings](../../../../src/infrastructure/recordings/README.md). Diagnostics describe
+observed reception since connection/device return, not guaranteed freshness.
+Passing fixtures do not replace hardware verification.
+See [AGENTS.md](../../../../AGENTS.md) and
+[.github/copilot-instructions.md](../../../../.github/copilot-instructions.md) for project rules.
+
+### Architektur / Architecture
+
+```text
+ProDJ Link → TypeScript / alphatheta-connect → WebSocket events v2
+                                                      ↓
+Fixture replay → shared parser and session → Astro / Preact UI
+```
+
+| Bereich / Area | Aufgabe / Responsibility |
+| --- | --- |
+| `scripts/prodj-link-receiver.ts` | TypeScript-Empfänger und WebSocket-Ereignisse / TypeScript receiver and WebSocket events |
+| `src/domain/` | Eventvertrag und Fachmodelle / Event contract and domain models |
+| `src/application/` | Gemeinsame Session und Zustandswechsel / Shared session and state transitions |
+| `src/infrastructure/` | Live-Transport und Replay / Live transport and replay |
+| `src/components/`, `src/styles/` | Oberfläche / User interface |
+| `scripts/` | Entwicklungs-, Build- und Testbefehle / Development, build and test commands |
+
+Astro rendert die Seiten, Preact die interaktiven Live-Ansichten. Bei Bedarf
+nutzen wir gemeinsame Komponenten aus `@hfanieng/ui` im Heiko-Repository.
+Starlight ist für einen späteren eigenen Dokumentationsbereich vorgesehen.
+
+Astro renders the pages and Preact powers the interactive live views. We reuse
+`@hfanieng/ui` components from the Heiko repository where useful. We plan to
+use Starlight when we add a dedicated documentation section.

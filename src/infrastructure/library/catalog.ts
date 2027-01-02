@@ -10,7 +10,7 @@ import { matchCachedLyrics } from '../lyrics-sqlite';
 import { readOscLibraryLinks, readOscLibraryPlayback, type OscLibraryObservation, type OscLibraryPlayback } from '../osc-comparison';
 import { readBeatgrid } from './beatgrid';
 
-type ReadLyrics = (track: TrackIdentity) => { source: string; lines: readonly LrcLine[] } | null;
+type ReadLyrics = (track: TrackIdentity & { lrclibId?: number | null }) => { source: string; lines: readonly LrcLine[] } | null;
 type LyricsSources = { cachePath: string; readDirectory: () => ReturnType<typeof readLocalLrc> };
 
 const sortFields = {
@@ -160,7 +160,7 @@ export async function catalogLyrics({ cachePath, readDirectory }: LyricsSources)
   const files = directory.status === 'ready' ? directory.files.filter(file => file.status === 'ready') : [];
   return track => {
     if (!track.title || !track.artist || !track.duration) return null;
-    const cached = matchCachedLyrics(cachePath, track);
+    const cached = matchCachedLyrics(cachePath, track, !!track.lrclibId);
     if (cached.status === 'matched' && cached.file.lines.some(line => line.text.trim())) {
       return { source: `SQLite · ${cached.file.format.toUpperCase()}`, lines: cached.file.lines };
     }
@@ -196,7 +196,10 @@ export function readCatalogDetail(path: string, trackId: number, detail: 'lyrics
       .get(trackId) as unknown as DetailTrack | undefined;
     if (!track) return null;
     if (detail === 'lyrics') {
-      const data = lyrics?.({ ...track, duration: track.durationMs });
+      const hasLinks = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='track_lyrics_links'").get();
+      const link = hasLinks
+        ? db.prepare('SELECT lrclib_id AS lrclibId FROM track_lyrics_links WHERE track_id=?').get(trackId) : undefined;
+      const data = lyrics?.({ ...track, duration: track.durationMs, lrclibId: link ? Number(link.lrclibId) : null });
       return data ? { track, data } : null;
     }
     const beatgrid = db.prepare(`SELECT beat_count AS beats,first_beat_ms AS firstMs,last_beat_ms AS lastMs

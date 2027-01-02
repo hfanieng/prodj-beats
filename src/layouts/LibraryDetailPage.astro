@@ -1,7 +1,6 @@
 ---
 import BaseLayout from './BaseLayout.astro';
 import LibraryDetail from '../components/LibraryDetail';
-import LinkButton from '@hfanieng/ui/link-button';
 import '@hfanieng/ui/tables.css';
 
 const { kind } = Astro.props as { kind: 'lyrics' | 'lighting' };
@@ -9,7 +8,6 @@ const label = kind === 'lyrics' ? 'Lyrics' : 'Lighting';
 ---
 <BaseLayout view="library" title={`ProDJ Beats | Library · ${label}`}>
   <div class:list={['library-detail', { 'library-detail--lighting': kind === 'lighting' }]}>
-    {kind === 'lyrics' && <LinkButton href="/library/" size="compact">Zur Library</LinkButton>}
     <LibraryDetail client:load kind={kind} label={label} />
   </div>
 </BaseLayout>

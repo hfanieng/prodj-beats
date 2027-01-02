@@ -1,4 +1,4 @@
-import { midtrussPreview, observePreview, outputPreview, previewTimeoutMs } from '../application/lighting-preview';
+import { movingHeadProjection, observePreview, outputPreview, previewTimeoutMs, rigPreview } from '../application/lighting-preview';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
@@ -6,26 +6,61 @@ import type { ServerResponse } from 'node:http';
 import { LightingStatusStream } from './lighting-status-stream';
 import type { LightingOutputStatus } from '../domain/lighting-output-status';
 import { observeLightingOutput } from './lighting-status-source';
-import { apeLabsSentPreviewRgb } from '../domain/fixture-profile';
+import { APE_LABS_RGBW_16, apeLabsSentPreviewRgb } from '../domain/fixture-profile';
 import { decodeMonitorUniverse } from '../domain/lighting-patch';
 
 const status: LightingOutputStatus = { transport: 'art-net', device: 'Showtec', address: '192.0.2.19', universe: 1,
   state: 'sending', sentFrames: 1, lastSentMs: 100, error: null, lastFrame: decodeMonitorUniverse(new Uint8Array(512)) };
 
-test('Midtruss preview distinguishes shared positions in the saved draft from the active patch', () => {
+test('rig preview distinguishes fixtures sharing one position in the draft and active patch', () => {
   const trusses = [{ id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'L1' as const }] }];
   const fixtures = [
     { fixtureId: 'fixture-1', name: 'M1', positionId: 'Mitte', trussId: 'middle', startAddress: '161' },
     { fixtureId: 'fixture-2', name: 'M2', positionId: 'Mitte', trussId: 'middle', startAddress: '169' }
   ];
   const saved = { trusses, fixtures };
-  const result = midtrussPreview({ saved, active: { trusses, fixtures: fixtures.slice(0, 1) } });
-  assert.deepEqual(result, {
-    name: 'Midtruss',
-    active: [{ id: 'fixture-1', label: 'M1', sourceId: 'L1', startAddress: 161 }],
-    draft: [{ id: 'fixture-2', label: 'M2', sourceId: 'L1', startAddress: 169 }]
-  });
-  assert.deepEqual(midtrussPreview({ saved, active: saved })?.draft, []);
+  const catalog = [{ id: 'fixture-1', name: 'M1 aus Katalog', profileId: APE_LABS_RGBW_16.id }];
+  const [result] = rigPreview({ saved, active: { trusses, fixtures: fixtures.slice(0, 1) }, catalog });
+  assert.equal(result.name, 'Midtruss');
+  assert.deepEqual(result.direct, [{
+    positionId: 'Mitte', status: 'shared', fixtures: [
+      { fixtureKey: 'fixture-1', outputId: 'fixture-1', label: 'M1 aus Katalog', sourceId: 'L1', startAddress: 161, status: 'shared' },
+      { fixtureKey: 'fixture-2', outputId: 'fixture-2', label: 'M2', sourceId: 'L1', startAddress: 169, status: 'draft' },
+    ],
+  }]);
+  assert.deepEqual(rigPreview({ saved, active: saved })[0].direct[0].fixtures.map(fixture => fixture.status), ['shared', 'shared']);
+});
+
+test('rig preview preserves empty positions and shows both sides of moves and address changes', () => {
+  const front = { id: 'front', name: 'Fronttruss' };
+  const back = { id: 'back', name: 'Backtruss' };
+  const side = { id: 'side', name: 'Side', positions: [
+    { id: 'Seitlich', sourceId: 'R1' as const }, { id: 'Frei', sourceId: 'L1' as const }
+  ] };
+  const former = { id: 'old', name: 'Old' };
+  const first = { fixtureId: 'first', positionId: 'L1', trussId: 'front', startAddress: '1' };
+  const second = { fixtureId: 'second', positionId: 'B1', trussId: 'back', startAddress: '65' };
+  const saved = { trusses: [{ ...front, name: 'Front neu' }, back, side], fixtures: [
+    { ...first, trussId: 'side', positionId: 'Seitlich' }, { ...second, startAddress: '97' }
+  ] };
+  const active = { trusses: [front, back, former], fixtures: [first, second] };
+  const [frontView, sideView, oldView, backView] = rigPreview({ saved, active });
+  assert.deepEqual([frontView.status, sideView.status, oldView.status, backView.status], ['changed', 'draft', 'active', 'shared']);
+  const left = frontView.areas[0].fixtures;
+  assert.deepEqual(left.map(position => position.positionId), ['L1', 'L2', 'L3', 'L4']);
+  assert.deepEqual(left[0].fixtures.map(fixture => [fixture.outputId, fixture.status]), [['L1', 'active']]);
+  assert.deepEqual(sideView.direct[0].fixtures.map(fixture => [fixture.outputId, fixture.sourceId, fixture.status]), [['first', 'R1', 'draft']]);
+  assert.deepEqual(sideView.direct[1], { positionId: 'Frei', status: 'draft', fixtures: [] });
+  assert.deepEqual(backView.direct[0].fixtures.map(fixture => [fixture.startAddress, fixture.status]), [[97, 'draft'], [65, 'active']]);
+});
+
+test('rig preview still shows standard and reported output when the rig is unavailable', () => {
+  const [front, back] = rigPreview(undefined);
+  assert.equal(front.areas[1].fixtures[0].fixtures[0].outputId, 'R1');
+  assert.equal(back.direct[3].fixtures[0].startAddress, 89);
+  const list = rigPreview(undefined, [{ id: 'custom-fixture', positionName: 'Mitte', sourceId: 'B1', startAddress: 161 }]);
+  assert.deepEqual(list.find(truss => truss.id === 'other')?.direct[0].fixtures.map(fixture =>
+    [fixture.outputId, fixture.sourceId, fixture.startAddress, fixture.status]), [['custom-fixture', 'B1', 161, 'shared']]);
 });
 
 class Response extends EventEmitter {
@@ -148,4 +183,20 @@ test('preview expires without new sends, reconnects and cleans up its timer', t 
   t.mock.timers.tick(previewTimeoutMs);
   assert.deepEqual(updates, ['sent', 'stale', 'sent', 'missing', 'sent']);
   assert.ok(closed);
+});
+
+test('moving-head preview maps Pan and Tilt independently, even during dark positioning', () => {
+  const aim = { pan: 0, tilt: 32768, panTarget: 1024, lowerTilt: 0, panTilt: 0 };
+  const dark = { color: 5, gobo: 0, dimmer: 0 };
+  const parked = movingHeadProjection(aim, { ...dark, pan: 0, tilt: 32768 })!;
+  const forward = movingHeadProjection(aim, { ...dark, pan: 0, tilt: 0 })!;
+  const halfway = movingHeadProjection(aim, { ...dark, pan: 512, tilt: 0 })!;
+  const side = movingHeadProjection(aim, { ...dark, pan: 1024, tilt: 0 })!;
+  assert.equal(parked.x, forward.x);
+  assert.ok(parked.y < forward.y);
+  assert.equal(side.y, forward.y);
+  assert.ok(forward.x < halfway.x && halfway.x < side.x);
+  assert.notEqual(parked.beam, forward.beam);
+  assert.notEqual(forward.beam, side.beam);
+  assert.equal(movingHeadProjection(aim, dark), undefined);
 });

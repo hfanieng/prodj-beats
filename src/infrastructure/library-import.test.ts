@@ -293,6 +293,12 @@ test('live artwork resolves local metadata and covers without guessing between d
   assert.deepEqual(playback.findTrackArtwork({ ...track, artist: null, album: null }), artwork);
   assert.equal(playback.findTrackArtwork({ ...track, album: 'Different release' }), null);
   assert.equal(playback.findTrackArtwork({ ...track, duration: 124001 }), null);
+  assert.equal(playback.findLinkedLyricsTrack(track), undefined);
+  library.exec(`INSERT INTO track_lyrics_links(track_id,lrclib_id)
+    SELECT id,123 FROM tracks WHERE source_track_id='5'`);
+  assert.deepEqual(playback.findLinkedLyricsTrack({ ...track, album: null }), { ...track, duration: 123000 });
+  assert.equal(playback.findLinkedLyricsTrack({ ...track, album: 'Different release' }), undefined);
+  assert.equal(playback.findLinkedLyricsTrack({ ...track, duration: 124001 }), undefined);
   library.exec("UPDATE tracks SET artwork_id=NULL WHERE source_track_id='6'");
   assert.deepEqual(playback.findTrackArtwork({ title: 'Other', duration: 12000 }),
     { title: 'Other', artist: null, album: null, jpg: null });
@@ -306,6 +312,7 @@ test('live artwork resolves local metadata and covers without guessing between d
     INSERT INTO track_artists SELECT (SELECT id FROM tracks WHERE source_track_id='6'),artist_id,role,position
     FROM track_artists WHERE track_id=(SELECT id FROM tracks WHERE source_track_id='5') AND role='artist'`);
   assert.deepEqual(playback.findTrackArtwork(track), artwork);
+  assert.equal(playback.findLinkedLyricsTrack(track), undefined);
 });
 
 function addPlaylists(db: DatabaseSync) {

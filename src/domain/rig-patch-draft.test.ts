@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_RIG, riggingGroups } from './rig';
-import { defaultRigPatchFields, sameRigPosition, validateRigDraft, validateRigPatch } from './rig-patch-draft';
+import { configuredRigPositionIds, defaultRigPatchFields, moveRigFixture, sameRigPosition, validateRigDraft, validateRigPatch } from './rig-patch-draft';
 
 const defaultRows = DEFAULT_RIG.fixtures.map(({ positionId, startAddress }) => ({
   name: positionId, positionId, startAddress: String(startAddress)
@@ -51,6 +51,15 @@ test('rigging shows ordered left and right areas at the front and direct positio
   assert.deepEqual(riggingGroups('side', [front[0]]), { areas: [], direct: [front[0]] });
 });
 
+test('fixture placement offers only the built-in or custom positions configured for the chosen truss', () => {
+  const [front, back] = defaultRigPatchFields().trusses;
+  assert.deepEqual(configuredRigPositionIds(front), ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4']);
+  assert.deepEqual(configuredRigPositionIds(back), ['B1', 'B2', 'B3', 'B4']);
+  const side = { id: 'side', name: 'Seitentraverse' };
+  assert.deepEqual(configuredRigPositionIds(side), []);
+  assert.deepEqual(configuredRigPositionIds({ ...side, positions: [{ id: 'Mitte', sourceId: 'B1' }] }), ['Mitte']);
+});
+
 test('blank fields, unknown positions and invalid start addresses receive field errors', () => {
   const [blank] = validateRigPatch([{ name: ' ', positionId: '', startAddress: '' }]);
   assert.deepEqual(Object.keys(blank), ['name', 'positionId', 'startAddress']);
@@ -68,4 +77,34 @@ test('overlapping blocks and duplicate positions mark both affected rows and cle
   assert.deepEqual(conflicts.map(error => Object.keys(error)), [['positionId', 'startAddress'], ['positionId', 'startAddress'], []]);
   assert.deepEqual(validateRigPatch([first, { ...second, startAddress: '9', positionId: 'L2' }, third]), [{}, {}, {}]);
   assert.deepEqual(validateRigPatch([second, third]), [{}, {}]);
+});
+
+test('rig moves place a catalog fixture, reorder a shared position and preserve DMX addresses', () => {
+  const trusses = [
+    { id: 'front', name: 'Front' },
+    { id: 'mid', name: 'Mid', positions: [{ id: 'Mitte', sourceId: 'B1' as const }] }
+  ];
+  const first = { fixtureId: 'first', trussId: 'front', positionId: 'L1', startAddress: '1' };
+  const middle = { trussId: 'mid', positionId: 'Mitte' };
+  const second = { fixtureId: 'second', ...middle, startAddress: '9' };
+  assert.deepEqual(moveRigFixture([first], trusses, { id: 'second', startAddress: '9' }, middle), { rows: [first, second] });
+  const moved = { ...first, ...middle };
+  assert.deepEqual(moveRigFixture([first, second], trusses, { id: 'first' }, middle), { rows: [second, moved] });
+  assert.deepEqual(moveRigFixture([second, moved], trusses, { id: 'second' }, { ...middle, fixtureId: 'first' }),
+    { rows: [moved, second] });
+  assert.deepEqual(moveRigFixture([second, moved], trusses, { id: 'first' }, { ...middle, fixtureId: 'second' }),
+    { rows: [moved, second] });
+  assert.match((moveRigFixture([first], trusses, { id: 'third', startAddress: '2' }, middle) as { error: string }).error, /überlappen/);
+});
+
+test('moving to an occupied standard position swaps placed fixtures and rejects an unplaced fixture', () => {
+  const trusses = defaultRigPatchFields().trusses;
+  const first = { fixtureId: 'first', trussId: 'front', positionId: 'L1', startAddress: '1' };
+  const second = { fixtureId: 'second', trussId: 'back', positionId: 'B1', startAddress: '9' };
+  assert.deepEqual(moveRigFixture([first, second], trusses, { id: 'first' }, second), { rows: [
+    { ...first, trussId: 'back', positionId: 'B1' },
+    { ...second, trussId: 'front', positionId: 'L1' }
+  ] });
+  assert.deepEqual(moveRigFixture([first, second], trusses, { id: 'third', startAddress: '17' }, second),
+    { error: 'Diese Lichtposition ist belegt. Wähle eine freie Position.' });
 });

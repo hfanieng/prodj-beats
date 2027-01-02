@@ -11,9 +11,10 @@ import { LightingOutput } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { fixtureCatalogStateSchema, type CatalogFixture } from '../domain/fixture-catalog';
 import { APE_LABS_RGBW_16 } from '../domain/fixture-profile';
-import { rigPatchStateSchema } from '../domain/rig-patch-draft';
+import { PURELIGHT_MUVY_SPOTONE_11 } from '../domain/purelight-muvy-spotone';
+import { moveRigFixture, rigFixtureAddressing, rigPatchStateSchema } from '../domain/rig-patch-draft';
 
-async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false) {
+async function request(store: RigPatchStore, control: DmxControl, command?: unknown, catalog = false, routingUnlocked = true) {
   const incoming = Object.assign(Readable.from(command ? [JSON.stringify(command)] : []), {
     method: command ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, socket: {}
   });
@@ -25,7 +26,7 @@ async function request(store: RigPatchStore, control: DmxControl, command?: unkn
   const req = incoming as unknown as IncomingMessage;
   const res = outgoing as unknown as ServerResponse;
   if (catalog) await store.handleCatalog(req, res);
-  else await store.handle(req, res, patch => control.setPatch(patch));
+  else await store.handle(req, res, patch => control.setPatch(patch), () => routingUnlocked);
   return { status, body };
 }
 
@@ -34,6 +35,155 @@ const patch = { trusses: [{ id: 'side', name: 'Seitentraverse' }], fixtures };
 const linkedPatch = { trusses: patch.trusses, fixtures: [{
   fixtureId: '00000000-0000-4000-8000-000000000001', positionId: 'L1', startAddress: '105', trussId: 'side'
 }] };
+
+test('fixture universes survive reload in the draft and route output only after explicit apply', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const existing = before.catalog![0];
+  const first = { ...existing, universe: 0 };
+  const second = { ...existing, id: '10203040-5060-4a80-9b00-123456789abc', universe: 1, preferredStartAddress: 1 };
+  assert.equal((await request(store, control, {
+    action: 'update', fixture: first, expectedFields: { name: existing.name, profileId: existing.profileId }
+  }, true)).status, 204);
+  assert.equal((await request(store, control, { action: 'create', fixture: second }, true)).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.catalog?.find(fixture => fixture.id === first.id), first);
+  assert.deepEqual(after.catalog?.find(fixture => fixture.id === second.id), second);
+  assert.equal(after.saved.fixtures.find(row => row.fixtureId === existing.id)?.universe, 0);
+  assert.deepEqual(after.active, before.active);
+  assert.deepEqual(reloaded.outputPatch(), control.patch);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: after.saved })).status, 204);
+  assert.equal(control.patch.find(spot => spot.id === 'L1')?.universe, 0);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: { ...first, universe: 1 },
+    expectedFields: { name: existing.name, profileId: existing.profileId }
+  }, true)).status, 409);
+  assert.equal((await request(reloaded, control, {
+    action: 'update', fixture: existing, expectedFields: first
+  }, true)).status, 204);
+  const finalCatalog = fixtureCatalogStateSchema.parse((await request(reloaded, control, undefined, true)).body);
+  assert.equal(finalCatalog.fixtures.find(fixture => fixture.id === first.id)?.universe, undefined);
+});
+
+test('two SpotOne fixtures can be placed on towers, saved and reloaded while DMX uses supported fixtures', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const output = store.outputPatch();
+  const control = new DmxControl(output);
+  const first = { id: '10203040-5060-4a80-9b00-123456789abc', name: 'SpotOne 1',
+    profileId: PURELIGHT_MUVY_SPOTONE_11.id, preferredStartAddress: 491, universe: 0 };
+  const second = { ...first, id: '10203040-5060-4a80-9b00-123456789abd', name: 'SpotOne 2', preferredStartAddress: 502 };
+  for (const fixture of [first, second]) {
+    assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
+  }
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const existing = before.catalog!.find(entry => entry.id === linkedPatch.fixtures[0].fixtureId)!;
+  assert.equal((await request(store, control, { action: 'update',
+    expectedFields: { name: existing.name, profileId: existing.profileId },
+    fixture: { ...existing, profileId: first.profileId } }, true)).status, 409);
+  const trusses = [...before.saved.trusses, ...['Left', 'Right'].map((side, index) => ({
+    id: `tower-${index}`, name: `Tower ${side}`, positions: [{ id: 'Top', sourceId: 'B1' as const }]
+  }))];
+  let rows = before.saved.fixtures;
+  for (const [index, fixture] of [first, second].entries()) {
+    const result = moveRigFixture(rows, trusses, { id: fixture.id, startAddress: String(fixture.preferredStartAddress),
+      ...rigFixtureAddressing(fixture) }, { trussId: `tower-${index}`, positionId: 'Top' });
+    if ('error' in result) assert.fail(result.error);
+    rows = result.rows;
+  }
+  const overlap = moveRigFixture(rows.slice(0, -1), trusses, { id: second.id, startAddress: '501',
+    ...rigFixtureAddressing(second) }, { trussId: 'tower-1', positionId: 'Top' });
+  assert.ok('error' in overlap && overlap.error.includes('überlappen'));
+  const draft = { trusses, fixtures: rows };
+  assert.equal((await request(store, control, { action: 'save', patch: draft, expectedSaved: before.saved })).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.saved.fixtures.slice(-2).map(row => [row.trussId, row.positionId, row.startAddress, row.universe, row.profileId]), [
+    ['tower-0', 'Top', '491', 0, first.profileId],
+    ['tower-1', 'Top', '502', 0, second.profileId]
+  ]);
+  assert.deepEqual(after.active, before.active);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: after.saved })).status, 204);
+  const applied = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(applied.saved, after.saved);
+  assert.deepEqual(applied.active.fixtures, before.active.fixtures);
+  assert.deepEqual(control.patch, output);
+
+  const firstAim = { pan: 0x1829, tilt: 0x3a4b };
+  const secondAim = { pan: 0x4567, tilt: 0x2468 };
+  for (const [fixture, frontAim] of [[first, firstAim], [second, secondAim]] as const) {
+    assert.equal((await request(reloaded, control, {
+      action: 'update', expectedFields: fixture, fixture: { ...fixture, frontAim }
+    }, true)).status, 204);
+  }
+  const calibrated = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(calibrated.saved.fixtures.slice(-2).map(row => row.frontAim), [firstAim, secondAim]);
+  assert.deepEqual(control.patch, output);
+  const apply = { action: 'apply', patch: calibrated.saved, expectedSaved: calibrated.saved };
+  assert.equal((await request(reloaded, control, apply, false, false)).status, 423);
+  assert.deepEqual(control.patch, output);
+  assert.equal((await request(reloaded, control, apply)).status, 204);
+  const spots = control.patch.slice(-2);
+  assert.deepEqual(spots.map(row => [row.id, row.startAddress, row.universe, row.spotOneAim]), [
+    [first.id, 491, 0, firstAim], [second.id, 502, 0, secondAim]
+  ]);
+  assert.deepEqual(new RigPatchStore(path, warn).outputPatch(), control.patch);
+
+  // Each movement target is saved independently. A live output locks both changes.
+  let previousFixture = { ...first, frontAim: firstAim };
+  for (const changedAim of [{ ...firstAim, lowerTilt: 0 }, { ...firstAim, lowerTilt: 0, panTarget: 0x2000, panTilt: 0x2000 }]) {
+    const changed = { ...first, frontAim: changedAim };
+    assert.equal((await request(reloaded, control, {
+      action: 'update', expectedFields: previousFixture, fixture: changed
+    }, true)).status, 204);
+    const finalReload = new RigPatchStore(path, warn);
+    assert.deepEqual(finalReload.outputPatch(), control.patch);
+    const updated = rigPatchStateSchema.parse((await request(finalReload, control)).body);
+    assert.deepEqual(updated.saved.fixtures.find(row => row.fixtureId === first.id)?.frontAim, changedAim);
+    const applySweep = { action: 'apply', patch: updated.saved, expectedSaved: updated.saved };
+    assert.equal((await request(reloaded, control, applySweep, false, false)).status, 423);
+    assert.equal((await request(reloaded, control, applySweep)).status, 204);
+    assert.deepEqual(control.patch.find(row => row.id === first.id)?.spotOneAim, changedAim);
+    previousFixture = changed;
+  }
+});
+
+test('an empty truss can be saved before adding a position and assigning a fixture', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const truss = { id: 'side', name: 'Backtruss 2' };
+  const emptyDraft = { ...before.saved, trusses: [...before.saved.trusses, truss] };
+  assert.equal((await request(store, control, { action: 'save', patch: emptyDraft, expectedSaved: before.saved })).status, 204);
+
+  const reloaded = new RigPatchStore(path, warn);
+  const state = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(state.saved, emptyDraft);
+  assert.deepEqual(state.active, before.active);
+  const position = { id: 'Mitte', sourceId: 'B1' };
+  const draft = { ...state.saved, trusses: [...before.saved.trusses, { ...truss, positions: [position] }] };
+  assert.equal((await request(reloaded, control, { action: 'save', patch: draft, expectedSaved: state.saved })).status, 204);
+  const fixtures = state.saved.fixtures.map((fixture, index) => index === 0
+    ? { ...fixture, trussId: truss.id, positionId: position.id } : fixture);
+  const placement = { ...draft, fixtures };
+  assert.equal((await request(reloaded, control, { action: 'save', patch: placement, expectedSaved: draft })).status, 204);
+  const after = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(after.saved, placement);
+  assert.deepEqual(after.active, before.active);
+});
 
 test('fixtures sharing a custom truss position keep separate DMX addresses after explicit apply', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
@@ -61,11 +211,42 @@ test('fixtures sharing a custom truss position keep separate DMX addresses after
   assert.deepEqual(saved, custom);
   assert.ok(active.fixtures.every(fixture => fixture.positionId !== position.id));
   assert.equal((await request(reloaded, control, { action: 'apply', patch: saved })).status, 204);
-  assert.deepEqual(control.patch, [first, second].map(fixture => ({
-    id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
+  assert.deepEqual(control.patch, [first, second].map((fixture, automaticSlot) => ({
+    automaticSlot, id: fixture.fixtureId, positionName: position.id, sourceId: position.sourceId, startAddress: Number(fixture.startAddress)
   })));
   const frame = control.frame(() => ({ spots: [{ id: 'B1', intensity: 1, color: [0, 1, 0, 0] }] }));
   assert.deepEqual([...frame.subarray(160, 176)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0]);
+});
+
+test('trusses can each have a Mitte position with their own fixture and light signal', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-rig-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const patch = {
+    trusses: [
+      { id: 'middle', name: 'Midtruss', positions: [{ id: 'Mitte', sourceId: 'B1' }] },
+      { id: 'back-2', name: 'Backtruss 2', positions: [{ id: 'Mitte', sourceId: 'B2' }] },
+    ],
+    fixtures: [
+      { ...before.saved.fixtures[0], trussId: 'middle', positionId: 'Mitte' },
+      { ...before.saved.fixtures[1], trussId: 'back-2', positionId: 'Mitte' },
+    ],
+  };
+  assert.equal((await request(store, control, { action: 'save', patch, expectedSaved: before.saved })).status, 204);
+  const reloaded = new RigPatchStore(path, warn);
+  const state = rigPatchStateSchema.parse((await request(reloaded, control)).body);
+  assert.deepEqual(state.saved, patch);
+  assert.deepEqual(state.active, before.active);
+  assert.equal((await request(reloaded, control, { action: 'apply', patch: state.saved, expectedSaved: state.saved })).status, 204);
+  assert.deepEqual(control.patch.map(row => row.automaticSlot), [0, 4]);
+  assert.deepEqual(control.patch.map(({ id, sourceId, positionName }) => [id, sourceId, positionName]), [
+    [patch.fixtures[0].fixtureId, 'B1', 'Mitte'],
+    [patch.fixtures[1].fixtureId, 'B2', 'Mitte'],
+  ]);
 });
 
 test('a saved draft survives reload while explicit apply changes manual, automatic and preview output', async t => {
@@ -279,6 +460,30 @@ test('saving and applying a layout-only change advances the preview revision eve
   assert.equal((await request(store, control, { action: 'apply', patch })).status, 204);
   assert.notEqual(store.revision, draftRevision);
   assert.deepEqual(store.outputPatch(), activeOutput);
+});
+
+test('a fixture can be created with a start address without changing either patch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'prodj-catalog-create-address-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'rig-patch.json');
+  const warn = (message: string) => assert.fail(message);
+  const store = new RigPatchStore(path, warn);
+  const control = new DmxControl(store.outputPatch());
+  const before = rigPatchStateSchema.parse((await request(store, control)).body);
+  const fixture = {
+    id: 'f04b70c3-9c2d-44fc-b7e8-4977d0cf06fc',
+    name: 'Reserve',
+    profileId: APE_LABS_RGBW_16.id,
+    preferredStartAddress: 505
+  };
+  assert.equal((await request(store, control, {
+    action: 'create', fixture: { ...fixture, preferredStartAddress: 506 }
+  }, true)).status, 400);
+  assert.equal((await request(store, control, { action: 'create', fixture }, true)).status, 204);
+  const after = rigPatchStateSchema.parse((await request(new RigPatchStore(path, warn), control)).body);
+  assert.deepEqual(after.catalog?.at(-1), fixture);
+  assert.deepEqual(after.saved, before.saved);
+  assert.deepEqual(after.active, before.active);
 });
 
 test('an unplaced fixture retains its optional start address and name across reloads without changing the patch', async t => {

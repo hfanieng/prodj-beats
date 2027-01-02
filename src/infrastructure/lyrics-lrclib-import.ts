@@ -1,6 +1,6 @@
 import { cacheLyrics } from './lyrics-sqlite';
 import { getLrclibLrcById, matchLrclibLrc } from './lrclib';
-import { matchLrc, type TrackIdentity } from '../domain/lrc-match';
+import { matchLinkedLrc, type TrackIdentity } from '../domain/lrc-match';
 
 type LibraryLyricsTrack = { title: string | null; artist: string | null; album: string | null; duration: number | null };
 
@@ -113,7 +113,7 @@ export async function importSyncedLyricsById(id: number, options: ImportByIdOpti
     return { status: 'not-found', id };
   }
   if (!result.file.lines.some(line => line.text.trim())) return { status: 'not-found', id };
-  if (result.id !== id || (options.expectedTrack && matchLrc(options.expectedTrack, [result.file]).status !== 'matched')) {
+  if (result.id !== id || (options.expectedTrack && matchLinkedLrc(options.expectedTrack, [result.file], true).status !== 'matched')) {
     return { status: 'mismatch', id };
   }
 
@@ -125,7 +125,14 @@ export async function importSyncedLyricsById(id: number, options: ImportByIdOpti
     return { status: 'invalid-record', id: result.id, reason: 'Missing required metadata (title, artist, durationMs)' };
   }
 
-  const track = { title, artist, album, durationMs };
+  // A verified Library import uses the same identity for saving and reading the local cache.
+  const expected = options.expectedTrack;
+  const track = expected ? {
+    title: normalize(expected.title) || title,
+    artist: normalize(expected.artist) || artist,
+    album: normalize(expected.album) || album,
+    durationMs: expected.duration || durationMs
+  } : { title, artist, album, durationMs };
   const persisted = cache(options.cachePath, track, 'lrc', result.file.lines);
   return {
     status: 'matched',

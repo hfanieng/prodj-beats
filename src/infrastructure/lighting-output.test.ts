@@ -5,8 +5,10 @@ import type { ArtNetDestination } from './art-net';
 import { LightingMonitor } from '../application/lighting-monitor';
 import type { EventObserver } from '../application/event-source';
 import { fixtureEvents } from './fixtures';
-import { decodeMonitorUniverse } from '../domain/lighting-patch';
+import { decodeMonitorUniverse, type LightingPatch } from '../domain/lighting-patch';
 import { DmxControl } from '../application/dmx-control';
+import type { RGBW } from '../domain/light-output';
+import { outputPreview } from '../application/lighting-preview';
 
 const config = { ARTNET_SHOWTEC_ENABLED: 'true', ARTNET_SHOWTEC_ADDRESS: '192.0.2.19', ARTNET_LOCAL_ADDRESS: '192.0.2.10' };
 function harness() {
@@ -79,6 +81,48 @@ test('runtime selection changes device and universe, blacking out the old destin
   assert.equal(output.status().address, null);
   assert.equal(output.status().state, 'disabled');
   await output.close();
+});
+
+test('two Art-Net outputs isolate equal slot addresses and leave older fixtures on the primary output', async t => {
+  const h = harness();
+  const control = new DmxControl([
+    { id: 'L1', startAddress: 1, universe: 1 },
+    { id: 'R1', startAddress: 1, universe: 0 },
+    { id: 'L2', startAddress: 9 }
+  ]);
+  const output = await LightingOutput.open({}, h.open, undefined, () => control.patch);
+  t.after(() => output.close());
+  const primary = { device: 'Primary', address: '192.0.2.19', universe: 1, localAddress: '192.0.2.10' };
+  const secondary = { ...primary, device: 'Secondary', address: '192.0.2.20', universe: 0 };
+  assert.equal(await output.select([primary, { ...secondary, universe: 1 }]), false);
+  assert.equal(await output.select([primary, secondary]), true);
+  const scene = { spots: [
+    { id: 'L1', color: [1, 0, 0, 0] as const, intensity: 1 },
+    { id: 'R1', color: [0, 1, 0, 0] as const, intensity: 1 },
+    { id: 'L2', color: [0, 0, 1, 0] as const, intensity: 1 }
+  ] };
+  await output.sendPatch(0, patch => control.frame(() => scene, patch));
+  assert.deepEqual(h.sent.map(({ target, universe }) => [target, universe]), [[0, 0], [1, 1], [2, 0]]);
+  assert.deepEqual([...h.sent[1].data.subarray(0, 16)], [255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0]);
+  assert.deepEqual([...h.sent[2].data.subarray(0, 16)], [0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const preview = outputPreview(output.status());
+  assert.equal(preview.source, 'sent');
+  assert.equal(output.status().sentFrames, 2);
+  assert.equal(output.status().secondaryTarget?.universe, 0);
+  assert.equal(await output.select(null), true);
+  assert.deepEqual(h.sent.slice(-2).map(({ universe, data }) => [universe, data.every(byte => byte === 0)]), [[1, true], [0, true]]);
+});
+
+test('failure to open a second output leaves the previous selection live', async t => {
+  const h = harness();
+  const output = await LightingOutput.open(config, destination => destination.address === '192.0.2.20'
+    ? Promise.reject(new Error('bind failed')) : h.open(destination));
+  t.after(() => output.close());
+  const primary = { device: 'Primary', address: '192.0.2.19', universe: 1, localAddress: '192.0.2.10' };
+  assert.equal(await output.select([primary, { ...primary, address: '192.0.2.20', universe: 0 }]), false);
+  await output.send(0, new Uint8Array(512).fill(123));
+  assert.deepEqual(h.closed, [2]);
+  assert.deepEqual(h.sent.map(({ target, universe, data }) => [target, universe, data[0]]), [[0, 0, 123], [1, 1, 123]]);
 });
 
 test('invalid hardware configuration never opens a LAN socket, preserving loopback', async () => {
@@ -264,4 +308,194 @@ test('switches from Art-Net to USB and back, preserving loopback and blacking ou
   assert.deepEqual(h.sent.map(s => [s.universe, s.data[0]]), [[0, 51], [1, 51], [1, 0], [0, 51], [0, 51], [7, 51]]);
   assert.equal(out.status().transport, 'art-net');
   await out.close();
+});
+
+test('SpotOne outputs fixed front positions only on its Art-Net universe, including blackout and disable', async () => {
+  const h = harness();
+  const patch: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0x1829, tilt: 0x3a4b } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 0x4567, tilt: 0x2468 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => patch);
+  const localAddress = '192.0.2.10';
+  await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]);
+  const control = new DmxControl(patch);
+  const send = (at: number, phrase?: string, color: RGBW = [0, 0, 1, 0], intensity = 1) =>
+    output.sendPatch(0, assigned => control.frame(() => ({
+      phrase, spots: [{ id: 'L1', color, intensity }]
+    }), assigned, at));
+  const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!;
+  await send(0);
+  assert.equal(delivered(2).data[7], 0);
+  await send(260);
+  assert.equal(delivered(2).data[7], 128);
+  await send(520);
+  const first = delivered(1);
+  const second = delivered(2);
+  assert.equal(first.universe, 1);
+  assert.equal(second.universe, 0);
+  assert.deepEqual([...first.data.slice(0, 8)], [0, 0, 0, 0, 255, 255, 0, 0]);
+  const poses = [[0x18, 0x29, 0x3a, 0x4b], [0x45, 0x67, 0x24, 0x68]];
+  const bytes = (level: number, color = 35, gobo = 0) => poses.flatMap(aim => [...aim, color, gobo, 0, level, 0, 0, 0]);
+  assert.deepEqual([...second.data.slice(0, 22)], bytes(255));
+  assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.values), [[0, 0, 0, 65535], [0, 0, 0, 65535]]);
+
+  assert.deepEqual(output.status().lastFrame?.slice(-2).map(row => row.spotOne),
+    [{ color: 35, gobo: 0, dimmer: 255, pan: 0x1829, tilt: 0x3a4b }, { color: 35, gobo: 0, dimmer: 255, pan: 0x4567, tilt: 0x2468 }]);
+  control.apply({ type: 'master', value: 50 });
+  await send(530, 'chorus', [1, 0, 0, 0]);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(128, 15, 24));
+  await send(755, undefined, [1, 0, 0, 0], 0);
+  assert.deepEqual([...delivered(1).data.slice(0, 8)], Array(8).fill(0));
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(96, 15, 24));
+  control.apply({ type: 'blackout', value: true });
+  await send(760);
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(0, 5));
+  control.apply({ type: 'blackout', value: false });
+  await send(765);
+  assert.deepEqual([...delivered(2).data.slice(0, 22)], bytes(0, 5));
+  await output.select(null);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 22)], bytes(0, 5));
+  await output.close();
+});
+
+test('automatic SpotOne sweep traverses only the calibrated range and dims the four trusses independently of the heads', async () => {
+  const h = harness();
+  const active: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, lowerTilt: 0, panTarget: 4096 } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, lowerTilt: 26000, panTarget: 17 } },
+    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => active);
+  const localAddress = '192.0.2.10';
+  assert.equal(await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]), true);
+  const control = new DmxControl(active);
+  const send = (at: number, phrase: string, beatWithinBar: number) => output.sendPatch(0, (patch, axes) =>
+    control.frame(() => ({ phrase, beatWithinBar, status: 'synced',
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 },
+        { id: 'B1', color: [1, 0, 0, 0], intensity: 0 },
+        { id: 'B2', color: [0, 0, 1, 0], intensity: 0 }] }), patch, at, axes));
+  const delivered = (target: number) => h.sent.filter(frame => frame.target === target).at(-1)!.data;
+  const moving = () => output.status().lastFrame?.slice(1).map(row => row.spotOne?.tilt);
+  const wheels = (color: number, gobo: number, dimmer: number) => {
+    for (const offset of [0, 11]) {
+      assert.deepEqual([...delivered(2).slice(offset + 4, offset + 11)], [color, gobo, 0, dimmer, 0, 0, 0]);
+    }
+  };
+  await send(0, 'verse-1', 1);
+  assert.equal(delivered(1)[0], 255);
+  await send(1000, 'chorus', 2);
+  wheels(5, 0, 0);
+  assert.equal(delivered(1)[0], 255);
+  await send(2000, 'chorus', 1);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  assert.equal(delivered(1)[0], 255);
+  await send(2500, 'chorus', 1);
+  assert.equal(delivered(1)[0], 147);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  await send(3000, 'chorus', 1);
+  assert.equal(delivered(1)[0], 38);
+  assert.equal(delivered(2)[7], 0);
+  await send(3500, 'chorus', 1);
+  assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
+  assert.equal(delivered(1)[0], 38);
+  await send(4000, 'chorus', 1);
+  wheels(15, 12, 89);
+  assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [89, 89, 0]);
+  assert.deepEqual([delivered(2)[0], delivered(2)[1], delivered(2)[11], delivered(2)[12]], [0, 0, 0, 111]);
+
+  await send(7000, 'chorus', 1);
+  assert.deepEqual(moving(), [16384, 18000, 2]);
+  wheels(35, 20, 0);
+  await send(8000, 'chorus', 1);
+  wheels(35, 20, 89);
+  await send(11000, 'chorus', 1);
+  assert.deepEqual(moving(), [0, 26000, 2]);
+  wheels(15, 28, 0);
+  await send(12000, 'chorus', 1);
+  wheels(15, 28, 89);
+  await send(15000, 'verse-2', 1);
+  assert.deepEqual(moving(), [16384, 18000, 2]);
+  wheels(35, 12, 0);
+  await send(16000, 'verse-2', 1);
+  wheels(35, 12, 89);
+  assert.equal(delivered(1)[0], 38);
+  await send(18500, 'verse-2', 1);
+  assert.ok(delivered(2)[7]! > 0 && delivered(2)[7]! < 89);
+  assert.equal(delivered(1)[0], 38);
+  await send(19000, 'verse-2', 1);
+  assert.equal(delivered(1)[0], 38);
+  await send(19500, 'verse-2', 1);
+  assert.equal(delivered(1)[0], 147);
+  await send(20000, 'verse-2', 1);
+  wheels(5, 0, 0);
+  assert.deepEqual(moving(), [32768, 10000, 2]);
+  assert.equal(delivered(1)[0], 255);
+
+  await send(20050, 'drop', 1);
+  await send(22050, 'drop', 1);
+  control.apply({ type: 'blackout', value: true });
+  await send(22100, 'drop', 1);
+  assert.deepEqual([delivered(2)[7], delivered(2)[18], delivered(2)[29]], [0, 0, 0]);
+
+  assert.equal(await output.select({ device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress }), true);
+  control.apply({ type: 'blackout', value: false });
+  await send(23000, 'chorus', 1);
+  assert.equal(delivered(3)[0], 255);
+  await output.close();
+});
+
+test('Pan and fixed Gobo changes are emitted only for fixtures with an applied Pan target', async () => {
+  const h = harness();
+  const active: LightingPatch = [
+    { id: 'L1', universe: 1, startAddress: 1 },
+    { id: 'MH1', universe: 0, startAddress: 1, sourceId: 'L1', spotOneAim: { pan: 0, tilt: 32768, panTarget: 4096, panTilt: 16384 } },
+    { id: 'MH2', universe: 0, startAddress: 12, sourceId: 'L1', spotOneAim: { pan: 111, tilt: 10000, panTarget: 17 } },
+    { id: 'Fixed', universe: 0, startAddress: 23, sourceId: 'L1', spotOneAim: { pan: 1, tilt: 2 } }
+  ];
+  const output = await LightingOutput.open({}, h.open, undefined, () => active);
+  const localAddress = '192.0.2.10';
+  assert.equal(await output.select([
+    { device: 'ApeLights', address: '192.0.2.19', universe: 1, localAddress },
+    { device: 'SpotOne', address: '192.0.2.20', universe: 0, localAddress }
+  ]), true);
+  const control = new DmxControl(active);
+  const send = (at: number, beatWithinBar = 1) => output.sendPatch(0, (patch, axes) =>
+    control.frame(() => ({ phrase: 'bridge', beatWithinBar, status: 'synced',
+      spots: [{ id: 'L1', color: [1, 0, 0, 0], intensity: 1 }] }), patch, at, axes));
+  await send(1000, 2);
+  assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
+
+  await send(2000);
+  await send(5000);
+  assert.deepEqual([...h.sent.filter(frame => frame.target === 2).at(-1)!.data.slice(0, 8)],
+    [0, 0, 96, 0, 5, 0, 0, 0]);
+
+  for (const [at, firstPan, secondPan, color, gobo, level] of [
+    [7000, 0, 111, 35, 12, 0], [11000, 2048, 64, 75, 20, 0],
+    [13000, 3496, 31, 75, 20, 89], [15000, 4096, 17, 35, 28, 0], [19000, 2048, 64, 75, 12, 0]
+  ] as const) {
+    await send(at);
+    const primary = h.sent.filter(frame => frame.target === 1).at(-1)!.data;
+    const heads = h.sent.filter(frame => frame.target === 2).at(-1)!.data;
+    assert.equal(primary[0], 38);
+    assert.deepEqual([...heads.slice(0, 11)], [firstPan >> 8, firstPan & 255, 64, 0, color, gobo, 0, level, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(11, 22)], [0, secondPan, 39, 16, at === 7000 ? 5 : color, at === 7000 ? 0 : gobo, 0, level, 0, 0, 0]);
+    assert.deepEqual([...heads.slice(22, 33)], [0, 1, 0, 2, 5, 0, 0, 0, 0, 0, 0]);
+    assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, firstPan);
+  }
+  await send(23000);
+  assert.equal(h.sent.filter(frame => frame.target === 2).at(-1)?.data[7], 0);
+  await send(28000);
+  assert.equal(output.status().lastFrame?.find(row => row.id === 'MH1')?.spotOne?.pan, 0);
+  assert.equal(h.sent.filter(frame => frame.target === 1).at(-1)?.data[0], 255);
+  await output.close();
 });

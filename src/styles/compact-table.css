@@ -1,0 +1,24 @@
+@media (min-width: 1440px) and (hover: hover) and (pointer: fine) {
+  .data-table.compact-table {
+    --compact-table-control-height: 1.75rem;
+  }
+
+  .data-table.compact-table :is(th, td) {
+    padding: 2px .5rem;
+    vertical-align: middle;
+  }
+
+  .compact-table .table-sort { gap: .3rem; }
+
+  .compact-table :is(tbody .data-table__actions, .compact-table-actions) .button.button--compact {
+    min-height: var(--compact-table-control-height);
+    min-width: var(--compact-table-control-height);
+    padding: .125rem .375rem;
+    font-size: .85rem;
+    line-height: 1.2;
+  }
+
+  .compact-table :is(tbody .data-table__actions, .compact-table-actions) .button.button--icon.button--compact {
+    width: var(--compact-table-control-height);
+  }
+}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barAccent, lightingFrame, lightingProfile } from './lighting';
 import { decodeMonitorUniverse, encodeMonitorUniverse } from './lighting-patch';
+import { SpotOneDimming, spotOneLook, tiltFilters } from './purelight-muvy-spotone';
 import { ProDjLinkSession } from '../application/session';
 
 const source = { id: 10, player: 1, slot: 'USB_SLOT' };
@@ -415,14 +416,23 @@ test('beat peak and waveform brightness both preserve the phrase fade', () => {
   assert.ok(Math.abs(intensity({ ...state, dynamics, beatBrightness: undefined }) / unmodulated - 0.5 * 0.9 * 0.8) < 1e-9);
 });
 
-test('a long verse keeps its mirrored colours across beat 17 while the dimmers move', () => {
+test('a long verse keeps mirrored colours within each block and returns to its palette on beat 33', () => {
   const { session, emit, beat } = setup();
   structure(emit, 'verse-1');
   beat(1, 1);
   const first = session.snapshot().lighting.spots.map(spot => spot.color);
+  let accent = first;
   for (let n = 2; n <= 33; n++) {
     beat((n - 1) % 4 + 1, n);
-    assert.deepEqual(session.snapshot().lighting.spots.map(spot => spot.color), first);
+    const colors = session.snapshot().lighting.spots.map(spot => spot.color);
+    if (n === 17) {
+      accent = colors;
+      assert.deepEqual(accent[0], [1, 0, 0, 0]);
+      assert.deepEqual(accent[3], [1, 1, 0, 0]);
+      assert.notDeepEqual(accent, first);
+    }
+    assert.deepEqual(colors, n >= 17 && n < 33 ? accent : first);
+    assert.deepEqual(colors.slice(0, 8), colors.slice(0, 8).reverse());
   }
   const front = first.slice(0, 8);
   assert.deepEqual(front, [...front].reverse());
@@ -676,4 +686,62 @@ test('missing BPM uses consistent real intervals only for the light envelope', (
   assert.equal(pulse(5740, 13).animation.duration, 500);
   assert.equal(pulse(6520, 14, 150).animation.duration, 400);
   assert.equal(pulse(7300, 15).animation.duration, 500);
+});
+
+test('additional RGBW banks alternate pairs and reverse the chase independently of B1', () => {
+  const { session, beat } = setup();
+  const patch = Array.from({ length: 8 }, (_, automaticSlot) => ({
+    id: String(automaticSlot), sourceId: 'B1' as const, automaticSlot, startAddress: 1 + automaticSlot * 8
+  }));
+  for (const [step, expected] of [[1, 2, 7], [0, 3, 6], [1, 2, 5], [0, 3, 4]].entries()) {
+    beat(step + 1);
+    const state = session.snapshot().lighting;
+    const frame = lightingFrame(state, state.animation.at + state.animation.duration * 0.9);
+    assert.equal(frame.spots.find(spot => spot.id === 'B1')!.intensity, 0);
+    const data = encodeMonitorUniverse(frame, 1, patch);
+    assert.deepEqual(decodeMonitorUniverse(data, patch).filter(row => row.values.some(Boolean))
+      .map(row => Number(row.id)), expected);
+    const dimmed = encodeMonitorUniverse(frame, 1, patch, undefined, { axis: 'tilt', progress: 0.5 });
+    assert.deepEqual(dimmed, encodeMonitorUniverse(frame, 0.15, patch));
+    const stale = lightingFrame(state, state.animation.at + state.animation.duration * 3);
+    assert.ok(!encodeMonitorUniverse(stale, 1, patch).some(Boolean));
+  }
+});
+
+test('stationary heads follow all four trusses even when their B1 colour source is dark', () => {
+  const { session, beat } = setup();
+  beat(1);
+  const state = session.snapshot().lighting;
+  const frame = lightingFrame(state, state.animation.at + state.animation.duration * 0.9);
+  const rear = frame.spots.find(spot => spot.id === 'B1')!;
+  assert.equal(rear.intensity, 0);
+  const peaks = [frame.spots.slice(0, 8), frame.spots.slice(8), frame.banks!.slice(0, 4), frame.banks!.slice(4)]
+    .map(row => Math.max(...row.map(spot => spot.intensity)));
+  const intensity = 0.35 * peaks.reduce((a, b) => a + b) / 4;
+  assert.ok(intensity > 0 && intensity <= 0.35);
+  const dimming = new SpotOneDimming();
+  dimming.sample(frame, 0);
+  assert.deepEqual(dimming.sample(frame, 1000).get('B1'), spotOneLook({ color: rear.color, intensity }));
+  assert.equal(dimming.sample({ ...frame, status: 'waiting' }, 1100).size, 0);
+});
+
+test('default rig alternates harmonic bars with red/yellow and green/blue on RGBW and SpotOne wheels', () => {
+  const { session, emit, beat } = setup();
+  emit('track', { player: 1, source, title: 'Example track', keyName: '9A' });
+  structure(emit, 'chorus');
+  for (let i = 0; i < 64; i++) {
+    beat(i % 4 + 1, i + 1);
+    if (i % 16 !== 0) continue;
+    const state = session.snapshot().lighting;
+    const frame = lightingFrame(state, state.animation.at + 1500);
+    const filters = tiltFilters(frame);
+    if (i === 0 || i === 32) {
+      assert.notDeepEqual(filters, [15, 25]);
+      assert.notDeepEqual(filters, [45, 35]);
+    } else {
+      assert.deepEqual(filters, i === 16 ? [15, 25] : [45, 35]);
+      assert.deepEqual(frame.spots.slice(0, 2).map(s => s.color), i === 16
+        ? [[1, 0, 0, 0], [1, 1, 0, 0]] : [[0, 1, 0, 0], [0, 0, 1, 0]]);
+    }
+  }
 });

@@ -1,15 +1,19 @@
 import type { LightingResolver } from '../application/cached-event-source';
 import type { EventObserver, EventSource } from '../application/event-source';
+import type { ArtworkUpdate } from './artwork-stream';
 
 export class DjayOscBrowserSource implements EventSource {
+  constructor(private readonly onArtwork?: (update: ArtworkUpdate) => void) {}
+
   subscribe(observer: EventObserver): () => void {
-    const stream = new globalThis.EventSource('/api/djay-osc/events');
+    const stream = new globalThis.EventSource(this.onArtwork ? '/api/djay-osc/events?view=artwork' : '/api/djay-osc/events');
     observer.status('connecting');
     stream.onmessage = ({ data }) => {
       try {
         const message = JSON.parse(data);
         if (message.status === 'live' || message.status === 'offline' || message.status === 'connecting') observer.status(message.status);
         else if ('event' in message) observer.event(message.event);
+        else if ('artwork' in message) this.onArtwork?.(message.artwork);
       } catch (error) { observer.error(error); }
     };
     stream.onerror = () => observer.status('offline');

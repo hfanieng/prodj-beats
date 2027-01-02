@@ -3,7 +3,8 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { LrcLine } from '../domain/lrc';
-import { lrcDurationToleranceMs, lyricsFormatSchema, matchLrc, type LyricsFormat, type TrackIdentity } from '../domain/lrc-match';
+import { linkedLrcDurationToleranceMs, lrcDurationToleranceMs, lyricsFormatSchema, matchLinkedLrc, matchLrc,
+  type LyricsFormat, type TrackIdentity } from '../domain/lrc-match';
 
 type CachedTrack = { title: string; artist: string; album: string; durationMs: number };
 const cues = z.array(z.object({ timeMs: z.number().int(), text: z.string() })).min(1);
@@ -48,7 +49,7 @@ export function cacheLyrics(path: string, track: CachedTrack, format: LyricsForm
   });
 }
 
-export function matchCachedLyrics(path: string, track: TrackIdentity) {
+export function matchCachedLyrics(path: string, track: TrackIdentity, linked = false) {
   const duration = track.duration;
   if (!duration || !Number.isSafeInteger(duration) || duration < 0) return { status: 'not-found' } as const;
   try {
@@ -59,14 +60,17 @@ export function matchCachedLyrics(path: string, track: TrackIdentity) {
       const query = current
         ? 'SELECT title,artist,album,duration_ms,format,cues FROM lyrics_tracks'
         : "SELECT title,artist,album,duration_ms,'sylt' AS format,cues FROM sylt_tracks";
+      const tolerance = linked ? linkedLrcDurationToleranceMs : lrcDurationToleranceMs;
       const rows = db.prepare(query + ' WHERE duration_ms BETWEEN ? AND ?')
-        .all(duration - lrcDurationToleranceMs, duration + lrcDurationToleranceMs);
-      return matchLrc(track, rows.map(row => ({
-        status: 'ready',
+        .all(duration - tolerance, duration + tolerance);
+      const files = rows.map(row => ({
+        status: 'ready' as const,
         metadata: { title: String(row.title), artist: String(row.artist), album: String(row.album), durationMs: Number(row.duration_ms) },
         format: lyricsFormatSchema.parse(row.format),
         lines: cues.parse(JSON.parse(String(row.cues)))
-      })));
+      }));
+      const strict = matchLrc(track, files);
+      return linked && strict.status === 'not-found' ? matchLinkedLrc(track, files.filter(file => file.format === 'lrc')) : strict;
     } finally { db.close(); }
   } catch { return { status: 'not-found' } as const; }
 }

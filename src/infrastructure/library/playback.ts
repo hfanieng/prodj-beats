@@ -38,6 +38,11 @@ export function openPlaybackLibrary(path: string) {
       LEFT JOIN audio_properties a ON a.track_id=t.id ${trackFilter}`);
     const findArtwork = db.prepare(`SELECT DISTINCT t.title,t.artist,t.album,t.artwork_id
       FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id ${trackFilter}`);
+    const findLinkedLyrics = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='track_lyrics_links'").get()
+      ? db.prepare(`SELECT t.title,t.artist,t.album,t.duration_ms,lrc.lrclib_id
+        FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
+        LEFT JOIN track_lyrics_links lrc ON lrc.track_id=t.id ${trackFilter}`)
+      : undefined;
     const lighting = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='v_track_lighting'").get()
       ? db.prepare(`SELECT bank,master_db_id,song_id,user_sha256,macros_sha256
         FROM v_track_lighting WHERE track_id=? AND identity_matches=1`)
@@ -136,6 +141,19 @@ export function openPlaybackLibrary(path: string) {
         jpg: image instanceof Uint8Array ? Buffer.from(image).toString('base64') : null };
     }
 
+    function findLinkedLyricsTrack({ title, artist, album, duration }: TrackIdentity): TrackIdentity | undefined {
+      const name = title?.trim();
+      const performer = artist?.trim();
+      if (!findLinkedLyrics || !name || !performer || !duration || !Number.isSafeInteger(duration) || duration <= 0) return;
+      const release = album?.trim() || null;
+      const rows = findLinkedLyrics.all(name, performer, performer, duration - lrcDurationToleranceMs,
+        duration + lrcDurationToleranceMs, release, release);
+      const [track] = rows;
+      // An unlinked recording can still make an otherwise matching link ambiguous.
+      if (rows.length !== 1 || !track?.lrclib_id || typeof track.album !== 'string' || !track.album.trim()) return;
+      return { title: String(track.title), artist: String(track.artist), album: track.album, duration: Number(track.duration_ms) };
+    }
+
     function* lyricsTracks() {
       const tracks = db.prepare(`SELECT t.title,t.artist,t.album,t.duration_ms FROM v_library_tracks t
         JOIN libraries l ON l.id=t.library_id WHERE l.source_type='rekordbox'`);
@@ -149,7 +167,7 @@ export function openPlaybackLibrary(path: string) {
       }
     }
 
-    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, findTrackArtwork, lyricsTracks,
+    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, findLinkedLyricsTrack, findTrackArtwork, lyricsTracks,
       resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

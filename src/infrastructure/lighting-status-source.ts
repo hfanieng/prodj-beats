@@ -3,19 +3,24 @@ import { z } from 'zod';
 import { dmxControlSchema, type DmxCommand } from '../domain/dmx-control';
 import { maxRigFixtures, rigFixtureNameLimit } from '../domain/rig-patch-draft';
 import { RIG_POSITIONS } from '../domain/rig';
+import { spotOneAimSchema, spotOneLookSchema } from '../domain/purelight-muvy-spotone';
+import { artNetUniverseSchema } from '../domain/art-net-discovery';
 
 const value16 = z.number().int().min(0).max(65535);
 const patchEntry = z.object({ id: z.string().min(1).max(rigFixtureNameLimit), startAddress: z.number().int().min(1).max(505) });
-const sentFrame = z.array(patchEntry.extend({ values: z.tuple([value16, value16, value16, value16]) }))
+const sentFrame = z.array(patchEntry.extend({ values: z.tuple([value16, value16, value16, value16]), spotOne: spotOneLookSchema.optional() }))
   .max(maxRigFixtures).nullable();
 const statusSchema = z.object({
   transport: z.enum(['art-net', 'usb']).default('art-net'),
   device: z.string(), address: z.string().nullable(), universe: z.number().int().min(0).max(32767),
+  secondaryTarget: z.object({ device: z.string(), address: z.ipv4(), universe: artNetUniverseSchema }).optional(),
   state: z.enum(['disabled', 'ready', 'sending', 'error', 'closed']),
   sentFrames: z.number().int().nonnegative(), lastSentMs: z.number().nullable(), error: z.string().nullable(),
   lastFrame: sentFrame,
   patch: z.array(patchEntry.extend({
-    sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional()
+    automaticSlot: z.number().int().min(0).max(7).optional(),
+    sourceId: z.enum(RIG_POSITIONS).optional(), positionName: z.string().min(1).max(rigFixtureNameLimit).optional(),
+    universe: artNetUniverseSchema.optional(), spotOneAim: spotOneAimSchema.optional()
   })).max(maxRigFixtures).optional(),
   rigRevision: z.uuid().optional(),
   frameStale: z.boolean().optional(),

@@ -53,7 +53,7 @@ das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen
 - Neue reine Node-Skripte als `.mjs` anlegen; `.ts` für Skripte verwenden, die bewusst TypeScript-Daten oder Typprüfung nutzen. Skripte klein und mit klaren Verantwortlichkeiten halten.
 - Generierte Dateien nur schreiben, wenn sich ihr Inhalt tatsächlich geändert hat. Kommentare zur Orientierung in nicht trivialer Logik verwenden.
 - Bestehende Astro-, Preact- und CSS-Struktur respektieren. Wiederverwendbare Komponenten und vorhandene Styles bevorzugen; keine lokalen Parallelkomponenten oder dekorativen Effekte ohne konkreten Nutzen.
-- Betroffene Ansichten auf Desktop und Tablet prüfen. Smartphones sind derzeit außerhalb des Prüfumfangs. Tastaturbedienung, sichtbaren Fokus, ARIA-Semantik und ausreichende Touch-Ziele erhalten. Entscheidende Aktionen und Hinweise nicht ausschließlich per Hover anbieten.
+- Die Desktop-Version zuerst fertig entwickeln. Anpassungen und Tests für kleinere Bildschirmgrößen folgen danach. Tastaturbedienung, sichtbaren Fokus, ARIA-Semantik und ausreichende Touch-Ziele erhalten. Entscheidende Aktionen und Hinweise nicht ausschließlich per Hover anbieten.
 - Icon-Aktionen mit eindeutigen ARIA-Labels und Tooltips per `title` versehen; bei datensatzbezogenen Aktionen den Datensatzbezug im Label nennen. Rückmeldungen müssen zum tatsächlichen Ergebnis passen.
 - Entwicklerdiagnosen gehören ins Log, verständliche Handlungsinformationen in die GUI. Keine Zugangsdaten oder vertraulichen Inhalte loggen.
 
@@ -71,7 +71,7 @@ das Zielbild vom [geprüften Funktionsumfang](README.md#aktueller-stand) trennen
 
 - Relevante Regressionstests ergänzen. Je nach Änderung `npm test`, `npm run check`, `npm run build` und `git diff --check` verwenden.
 - Bestehende npm-Kommandos und gezielte Tests zuerst nutzen. Tests müssen Verhalten und relevante Gegenfälle prüfen; bei Fehlern Ursache gegen Quelle und Vertrag prüfen, Erwartungen nicht bloß für grüne Checks lockern. Reine Dokumentationsänderungen durch Inhalts-, Verweis- und Diff-Prüfung absichern.
-- Browserprüfungen am bestehenden Server mit Safari durchführen. Nach Änderungen DOM, sichtbare Werte und Konsole prüfen; einen Reload nur bei Bedarf ausführen.
+- Browserprüfungen am bestehenden Server mit Safari bei 1920 × 1080 durchführen. Nach Änderungen DOM, sichtbare Werte und Konsole prüfen; einen Reload nur bei Bedarf ausführen.
 - Fixture-/Mock-Erfolg ist kein Hardwarebeleg. Ergebnisse und offene Grenzen präzise benennen, fehlende Metadaten nicht durch erfundene Werte ersetzen.
 - Commit und Push übernimmt standardmäßig der Nutzer in VS Code; nur auf ausdrücklichen Auftrag selbst ausführen.
 - Keine fremden Änderungen überschreiben, zurücksetzen, stagen oder mitcommitten. Nur ausdrücklich beauftragten Umfang committen/pushen. Vorher staged Diff prüfen, anschließend Commit und Reststatus verifizieren.

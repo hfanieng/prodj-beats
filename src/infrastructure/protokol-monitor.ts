@@ -1,3 +1,4 @@
+import { readArtNetPreferences, saveArtNetPreferences } from './art-net-preferences';
 import { ipadOverview } from '../application/ipad-monitor';
 import { sessionLogger } from './prodj-session-log';
 import { existsSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { libraryLyricsRefresh } from './library/lyrics-refresh';
 import { LightingDatabase } from './lighting-database';
 import { CachedEventSource } from '../application/cached-event-source';
 import { z } from 'zod';
-import { phraseSchema } from '../domain/events';
+import { phraseSchema, trackEventSchema, type TrackEvent } from '../domain/events';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { loadEnv } from 'vite';
 import { assessInput, deviceLogLabel, linkLogLine, ObservedInput, type InputOverview } from '../application/input-status';
@@ -20,7 +21,7 @@ import { handleDmxControl, handleJsonCommand } from './dmx-control-api';
 import { connectionCommandSchema } from '../domain/connection-command';
 import { interfaceForPeer, localIPv4 } from './local-ipv4';
 import { TwinklyOutput } from './twinkly-output';
-import { configuredShowtecTarget, isArtNetUnicastAddress, LightingOutput } from './lighting-output';
+import { configuredShowtecTarget, isArtNetUnicastAddress, LightingOutput, type NetworkTarget } from './lighting-output';
 import { RigPatchStore } from './rig-patch-store';
 import { ApeLights } from './ape-lights';
 import { ConnectionsProbe } from './connections-probe';
@@ -33,14 +34,15 @@ import { WebSocketEventSource } from './event-sources';
 import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
-import { handleLyricsMatch } from './lyrics-match';
+import { handleLyricsMatch, matchPlaybackCachedLyrics, resolveLocalLyrics } from './lyrics-match';
+import { artworkUpdates } from './artwork-stream';
+import type { TrackIdentity } from '../domain/lrc-match';
 import { readOscTrackQuery } from './osc-track-query';
 import { matchLocalSylt, readLocalLrc } from './local-lrc';
-import { matchCachedLyrics } from './lyrics-sqlite';
 import { liveInputConfig } from '../domain/live-input';
 import { DJAY_OSC_PORT, djayOscRecorder } from '../../scripts/record-djay-osc.mjs';
 
-/** One development sender; hardware is opt-in. Uses the existing HTTP server. */
+/** One development sender using the existing HTTP server. */
 export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
   let env: Record<string, string | undefined> = {};
   const stopByConfig = new WeakMap<ResolvedConfig, () => Promise<void>>();
@@ -66,27 +68,53 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const input = liveInputConfig(env);
       let library: ReturnType<typeof openPlaybackLibrary> | undefined;
       const source = osc = new DjayOscEventSource(input.leader, identity => library?.identifyOsc(identity));
+      const root = server.config.root;
+      const readLyricsDirectory = () => readLocalLrc(env, root);
+      const readEmbeddedLyrics = (track: TrackIdentity) => matchLocalSylt(track, env, root, () => {
+        if (track.title && track.artist && track.duration) {
+          return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
+        }
+      });
+      const readCachedLyrics = (track: TrackIdentity) =>
+        matchPlaybackCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track, library?.findLinkedLyricsTrack);
+      const readCover = (track: TrackEvent['payload']) => library?.findTrackArtwork(track) ?? null;
       server.config.logger.info(`[Lighting] Art-Net input: ${input.source} · djay lead deck: ${input.leader ?? 'auto'}`);
       server.middlewares.use('/api/djay-osc/events', (request, response) => {
         if (request.method !== 'GET') { response.statusCode = 405; response.end(); return; }
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
         response.flushHeaders();
+        const withArtwork = new URLSearchParams(request.url?.split('?')[1]).get('view') === 'artwork';
         const send = (payload: object) => {
-          if (!response.writableEnded && !response.write(`data: ${JSON.stringify(payload)}\n\n`)) response.end();
+          if (response.writableEnded || response.destroyed) return;
+          // A single cover can exceed the stream's high-water mark. Bound queued output
+          // for a stalled client while allowing the cover to drain on a healthy connection.
+          if (withArtwork && response.writableLength > 1024 * 1024) { response.destroy(); return; }
+          if (!response.write(`data: ${JSON.stringify(payload)}\n\n`) && !withArtwork) response.end();
         };
-        const unsubscribe = source.subscribe({ event: event => send({ event }), status: status => send({ status }), error: () => response.end() });
-        const close = () => { unsubscribe(); oscClients.delete(close); response.end(); };
+        const artwork = withArtwork ? artworkUpdates(update => send({ artwork: update }), readCover,
+          track => resolveLocalLyrics(() => track.source ? source.trackFor(track.player, track.source.id) : undefined,
+            readLyricsDirectory, library?.findLyricsArtist, readEmbeddedLyrics, readCachedLyrics)) : undefined;
+        const unsubscribe = source.subscribe({
+          event(event) {
+            send({ event });
+            if (artwork && event && typeof event === 'object' && 'type' in event && event.type === 'track') {
+              const track = trackEventSchema.safeParse(event);
+              if (track.success) artwork.track(track.data);
+            }
+          },
+          status(status) {
+            if (status !== 'live') artwork?.clear();
+            send({ status });
+          },
+          error: () => response.end(),
+        });
+        const close = () => { unsubscribe(); artwork?.clear(); oscClients.delete(close); response.end(); };
         oscClients.add(close);
         response.once('close', close);
       });
       server.middlewares.use('/api/lyrics/match', (request, response) => {
-        const root = server.config.root;
-        void handleLyricsMatch(request, response, source, () => readLocalLrc(env, root), library?.findLyricsArtist,
-          track => matchLocalSylt(track, env, root, () => {
-            if (track.title && track.artist && track.duration) {
-              return library?.findLyricsAudio(track.title, track.artist, track.duration, track.album?.trim() || null);
-            }
-          }), track => matchCachedLyrics(resolve(root, '.local/lyrics.sqlite'), track));
+        void handleLyricsMatch(request, response, source, readLyricsDirectory, library?.findLyricsArtist,
+          readEmbeddedLyrics, readCachedLyrics);
       });
       server.middlewares.use('/api/artwork/track', (request, response) => {
         response.setHeader('Cache-Control', 'no-store');
@@ -99,7 +127,7 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         if (!query.success) { response.writeHead(400).end(); return; }
         const track = source.trackFor(query.data.player, query.data.trackId);
         try {
-          const result = track ? library?.findTrackArtwork(track) ?? null : null;
+          const result = track ? readCover(track) : null;
           response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
         } catch {
           response.writeHead(503).end();
@@ -156,9 +184,9 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       server.httpServer?.once('close', () => { library?.close(); cache?.close(); });
       const rigPatch = new RigPatchStore(resolve(server.config.root, '.local/rig-patch.json'), message => server.config.logger.warn(message));
       const control = new DmxControl(rigPatch.outputPatch());
-      const sink = await LightingOutput.open(env, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
+      const sink = await LightingOutput.open({ ...env, ARTNET_SHOWTEC_ENABLED: undefined }, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);
       server.middlewares.use('/api/rig-patch', (request, response) => {
-        void rigPatch.handle(request, response, patch => control.setPatch(patch));
+        void rigPatch.handle(request, response, patch => control.setPatch(patch), () => sink.patchRoutingUnlocked);
       });
       server.middlewares.use('/api/fixture-catalog', (request, response) => {
         void rigPatch.handleCatalog(request, response);
@@ -201,6 +229,31 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
       const { device: configuredName, address: configuredAddress, universe: configuredUniverse } = configuredShowtecTarget(env);
       const configuredArtNetTarget = isArtNetUnicastAddress(configuredAddress)
         ? { name: configuredName, address: configuredAddress, universe: configuredUniverse } : null;
+      const preferencesPath = resolve(root, '.local/art-net-output.json');
+      const warn = (message: string) => server.config.logger.warn(message);
+      let preferences = readArtNetPreferences(preferencesPath, {
+        enabled: env.ARTNET_SHOWTEC_ENABLED?.trim() !== 'false',
+        targets: configuredArtNetTarget ? [configuredArtNetTarget] : []
+      }, warn);
+      const networkTargets = (targets: typeof preferences.targets): NetworkTarget[] | null => {
+        const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
+        const selected: NetworkTarget[] = [];
+        for (const { name, address, universe } of targets) {
+          const iface = interfaceForPeer(address, candidates);
+          if (!iface) return null;
+          selected.push({ device: name, address, universe, localAddress: iface.info.address });
+        }
+        return selected;
+      };
+      const savePreferences = (next: typeof preferences) => {
+        if (!saveArtNetPreferences(preferencesPath, next, warn)) return 500;
+        preferences = next;
+        return 204;
+      };
+      if (preferences.enabled && preferences.targets.length) {
+        const selected = networkTargets(preferences.targets);
+        if (!selected || !await sink.select(selected)) warn('[Art-Net] DMX-Ausgabe konnte beim Start nicht aktiviert werden.');
+      }
       let usbRead: Promise<number | null> | undefined;
       let selectingUsb = false;
       server.middlewares.use('/api/connections/select', (request, response) => {
@@ -232,24 +285,33 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
             selectingUsb = true;
             try {
               await usbRead;
-              return await sink.select('rb-dmx1') ? 204 : 409;
+              if (!await sink.select('rb-dmx1')) return 409;
+              return savePreferences({ ...preferences, enabled: false });
             } finally { selectingUsb = false; }
           }
           if (command.type === 'art-net-off' && sink.status().transport === 'usb') return 409;
-          if (command.type === 'art-net-off' || command.type === 'dmx-off') return await sink.select(null) ? 204 : 409;
+          if (command.type === 'art-net-off' || command.type === 'dmx-off') {
+            if (!await sink.select(null)) return 409;
+            return savePreferences({ ...preferences, enabled: false });
+          }
           const scan = discovery?.status(Date.now());
           const nodes = scan?.state === 'complete' ? scan.nodes : [];
-          const node = artNetTargets(nodes, configuredArtNetTarget).find(target =>
-            target.address === command.address && target.universe === command.universe);
-          if (!node) return 404;
-          const candidates = localIPv4().filter(({info}) => !localAddress || info.address === localAddress);
-          const iface = interfaceForPeer(node.address, candidates);
-          if (!iface) return 409;
-          const device = node.name;
-          if (!await sink.select({ device, address: node.address, universe: command.universe, localAddress: iface.info.address })) return 409;
-          const discovered = nodes.find(item => item.address === node.address);
-          server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? node)} · Universum ${command.universe}`);
-          return 204;
+          const targets = artNetTargets(nodes, configuredArtNetTarget, preferences.targets);
+          const choices = command.type === 'art-net-pair' ? [command, command.secondary] : [command];
+          const chosen: typeof preferences.targets = [];
+          for (const choice of choices) {
+            const node = targets.find(target => target.address === choice.address && target.universe === choice.universe);
+            if (!node) return 404;
+            const { name, address, universe } = node;
+            chosen.push({ name, address, universe });
+          }
+          const selected = networkTargets(chosen);
+          if (!selected || !await sink.select(selected)) return 409;
+          for (const node of selected) {
+            const discovered = nodes.find(item => item.address === node.address);
+            server.config.logger.info(`[Art-Net] Ausgabe · ${deviceLogLabel(discovered ?? { ...node, name: node.device })} · Universum ${node.universe}`);
+          }
+          return savePreferences({ enabled: true, targets: chosen });
         });
       });
       server.middlewares.use('/api/apelights', (request, response) => apeLights.handle(request, response));
@@ -262,14 +324,14 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         finally { usbRead = undefined; }
       });
       const overview = (now: number): InputOverview => {
-        const { state, transport, device, address, universe, lastSentMs } = sink.status();
+        const { state, transport, device, address, universe, lastSentMs, secondaryTarget } = sink.status();
         const { mode, blackout } = control.snapshot();
         return {
           twinkly: fans.status(), sender: input.source, control: { mode, blackout }, output: state, leader: source.leader,
           leaderOverride: source.leaderOverride,
           usbAuthorizationAvailable: !!authorize,
-          configuredArtNetTarget,
-          target: { transport, device, address, universe, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
+          configuredArtNetTarget, savedArtNetTargets: preferences.targets,
+          target: { transport, device, address, universe, secondaryTarget, lastSentMs, recent: lastSentMs !== null && now - lastSentMs <= 5000 },
           linkPackets: linkInput.snapshot.connection.bridge?.lastPackets,
           apeConnect: bluetooth.status, apeLink: apeLights.connectionActivity(),
           rbDmx1: usb.status?.count ?? null, usbPacketAt: usb.status?.at ?? null,

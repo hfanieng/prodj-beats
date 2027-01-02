@@ -61,7 +61,10 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
     return tracks.map(track => {
       const match = assess(track, options(db, track));
       const selectedId = mode === 'library' ? matchRecordedLibraryTrack(track, match) : null;
-      return selectedId === null ? match : { ...match, selectedId, grade: 'metadata-match' as const };
+      if (selectedId === null) return match;
+      const grade = match.candidates.find(candidate => candidate.id === selectedId)?.eligible
+        ? 'metadata-match' as const : 'tempo-match' as const;
+      return { ...match, selectedId, grade };
     });
   } finally { db.close(); }
 }
@@ -70,7 +73,7 @@ export type OscLibraryObservation = {
   observationId: number;
   sessionId: number;
   deck: number;
-  grade: 'strict' | 'supplemented' | 'metadata-match';
+  grade: 'strict' | 'supplemented' | 'metadata-match' | 'tempo-match';
 };
 
 export function readOscLibraryLinks(directory: string, library = join(directory, 'library.sqlite')) {
@@ -79,7 +82,7 @@ export function readOscLibraryLinks(directory: string, library = join(directory,
   for (const match of inspectMatches(directory, library, 'library')) {
     const { selectedId, origin, grade, track, session, deck } = match;
     if (selectedId == null || origin !== 'osc' ||
-        (grade !== 'strict' && grade !== 'supplemented' && grade !== 'metadata-match')) continue;
+        (grade !== 'strict' && grade !== 'supplemented' && grade !== 'metadata-match' && grade !== 'tempo-match')) continue;
     const observations = links.get(selectedId) ?? [];
     observations.push({ observationId: track, sessionId: session, deck, grade });
     links.set(selectedId, observations);
@@ -119,12 +122,14 @@ export async function readOscLibraryPlayback(directory: string,
     try {
       const input = await readPlayback(join(directory, 'djay-osc.ndjson'), span);
       if (input.conflict) continue;
-      if (observation.grade === 'metadata-match' && (input.originalBpm == null || span.base_bpm == null ||
+      if ((observation.grade === 'metadata-match' || observation.grade === 'tempo-match') &&
+        (input.originalBpm == null || span.base_bpm == null ||
         Math.round(input.originalBpm * 100) !== Math.round(span.base_bpm * 100))) continue;
+      if (observation.grade === 'tempo-match' && (input.originalKey == null || input.originalKey !== span.song_key)) continue;
       const duration = span.duration_ms;
       const [range] = input.passages;
       const complete = duration != null && duration > 0 && input.passages.length === 1 &&
-        range.start <= OSC_SAMPLE_GAP_MS && input.observedEndMs != null &&
+        input.observedStartMs != null && input.observedStartMs <= OSC_SAMPLE_GAP_MS && input.observedEndMs != null &&
         Math.abs(input.observedEndMs - duration) <= OSC_SAMPLE_GAP_MS;
       const playback: Extract<OscLibraryPlayback, { status: 'ready' }> = {
         status: 'ready', playbackId: span.id, observationId: span.track, sessionId: span.session_id, deck: span.player,

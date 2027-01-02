@@ -6,6 +6,7 @@ import ListView from '@hfanieng/ui/list-view';
 import DataTable from '@hfanieng/ui/data-table';
 import TableFooter from '@hfanieng/ui/table-footer';
 import '@hfanieng/ui/controls.css';
+import '../styles/compact-table.css';
 import '../styles/fixture-catalog.css';
 ---
 
@@ -14,23 +15,31 @@ import '../styles/fixture-catalog.css';
   <div class="fixture-catalog" data-sortable-table>
     <ListView id="fixture-list" title="Fixture-Katalog" showHeader={false} emptyMessage="Keine passenden Fixtures vorhanden.">
       <div slot="filters"><FixtureCatalog client:load /></div>
-      <DataTable slot="table" label="Fixtures" filterLabelsAsPlaceholders filterActions filters={[
+      <DataTable slot="table" label="Fixtures" class="compact-table" filterLabelsAsPlaceholders filterActions filters={[
         { column: 1, label: 'Name', minCharacters: 1 },
         { column: 2, label: 'Geräteprofil' },
-        { column: 3, label: 'DMX-Startadresse', minCharacters: 1 },
-        { column: 6, label: 'Rig-Position', mode: 'terms', minCharacters: 1 },
+        { column: 3, label: 'Universum', minCharacters: 1 },
+        { column: 4, label: 'DMX-Startadresse', minCharacters: 1 },
+        { column: 8, label: 'Truss', mode: 'terms', minCharacters: 1 },
+        { column: 9, label: 'Position', mode: 'terms', minCharacters: 1 },
       ]}>
         <thead><tr>
           <th class="data-table__actions" scope="col">Aktionen</th>
           <th scope="col">Name</th>
           <th scope="col">Geräteprofil</th>
+          <th class="fixture-catalog-universe" scope="col">Universum</th>
           <th class="fixture-catalog-address" scope="col">DMX-Startadresse</th>
           <th class="fixture-catalog-venue" scope="col" data-no-sort>Venue</th>
-          <th class="fixture-catalog-placement" scope="col">Rig-Position</th>
-          <th hidden scope="col" data-no-sort>Gespeicherte Rig-Position für den Filter</th>
+          <th class="fixture-catalog-truss" scope="col">Truss</th>
+          <th class="fixture-catalog-position" scope="col">Position</th>
+          <th hidden scope="col" data-no-sort>Gespeicherte Traverse für den Filter</th>
+          <th hidden scope="col" data-no-sort>Gespeicherte Lichtposition für den Filter</th>
         </tr></thead>
         <tbody id="fixture-list-rows"></tbody>
-        <TableFooter columns={6}><div id="fixture-list-actions"></div></TableFooter>
+        <TableFooter columns={8} extraColumn={2}>
+          <div id="fixture-list-actions" class="fixture-catalog-actions compact-table-actions"></div>
+          <div slot="extra" id="fixture-copy-status" role="status"></div>
+        </TableFooter>
       </DataTable>
       <div slot="pagination" id="fixture-list-editor"></div>
     </ListView>

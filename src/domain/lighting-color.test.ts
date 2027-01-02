@@ -246,3 +246,10 @@ test('Pro DJ Link takes the library key on one and fades to a corrected player k
   emit('track', 3600, { source: { ...source, id: 2 } });
   assert.deepEqual(beat(9).spots[0].color, phrasePalette(null)[0]);
 });
+
+test('explicit colour banks and breaks retain their palettes across accent blocks', () => {
+  for (const step of [16, 48]) {
+    assert.deepEqual(phrasePalette('verse', 0.4, 'cool', null, '9A', step), phrasePalette('verse', 0.4, 'cool'));
+    assert.deepEqual(phrasePalette('break', 0.4, null, null, '9A', step), phrasePalette('break', 0.4, null, null, '9A'));
+  }
+});

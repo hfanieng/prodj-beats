@@ -102,6 +102,21 @@ test('position-only outro can confirm the end without extending beat coverage', 
   assert.equal(reader.observedEndMs, null);
 });
 
+test('positions before the first beat extend the observed start only when continuous', () => {
+  for (const [firstBeatAt, expectedStart] of [[320, 11], [600, 600]]) {
+    const reader = new PassageReader();
+    const position = (ms: number, bar: number, beat: number) =>
+      reader.accept(new Map([['time', ms / 1000], ['bar', bar], ['beat', beat]]), ms, true);
+    position(11, 0, 0);
+    position(100, 0, 0);
+    position(200, 0, 0);
+    position(firstBeatAt, 1, 1);
+    assert.equal(reader.observedStartMs, expectedStart);
+    assert.equal(reader.passages[0].start, firstBeatAt);
+    assert.equal(reader.passages[0].beats.length, 0);
+  }
+});
+
 test('bounded offline reads validate identities and end packets without exposing metadata', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'osc-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -132,7 +147,8 @@ test('bounded offline reads validate identities and end packets without exposing
   }
   const first = append(0, { 'segment/type': 'Intro', 'song/bpm': 120, 'song/key': 0 });
   const start = append(1, { playing: 1 });
-  for (let ms = 100; ms <= 9000; ms += 100) {
+  for (let ms = 100; ms <= 300; ms += 100) append(ms, { time: ms / 1000, bar: 0, beat: 0 });
+  for (let ms = 400; ms <= 9000; ms += 100) {
     append(ms, { time: ms / 1000, bar: Math.floor(ms / 2000) + 1, beat: Math.floor(ms / 500) % 4 + 1,
       phase: ms % 500 / 500 });
   }
@@ -169,14 +185,14 @@ test('bounded offline reads validate identities and end packets without exposing
     [1, 1, 1, 1, 9700, 120, '8B'],
   );
   assert.deepEqual(playback.passages, [{
-    startMs: 100, endMs: 9000, beatCount: 18, sections: [{ timeMs: 100, kind: 'Intro', trackBeat: 1 }],
+    startMs: 400, endMs: 9000, beatCount: 18, sections: [{ timeMs: 400, kind: 'Intro', trackBeat: 1 }],
   }]);
   assert.ok(!JSON.stringify(playback).includes('private'));
   assert.deepEqual(await readOscLibraryPlayback(dir, [observations[1]]), { status: 'metadata-only' });
   const rows = await compareHistory(dir);
   assert.deepEqual(rows.map(r => r.status), ['analyzed', 'open', 'interrupted', 'invalid-input']);
   assert.equal(rows[0].passages?.[0].beats.status, 'ok');
-  assert.equal(rows[0].passages?.[0].phrases.comparableMs, 1900);
+  assert.equal(rows[0].passages?.[0].phrases.comparableMs, 1600);
   assert.equal(JSON.stringify(rows).includes('private'), false);
   assert.deepEqual(files.map(f => readFileSync(f)), before);
   assert.equal(rows[0].grade, 'strict');

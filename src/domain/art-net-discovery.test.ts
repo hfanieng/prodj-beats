@@ -13,7 +13,7 @@ test('Art-Net targets distinguish nodes and universes, ignoring inputs and mirro
   assert.equal(targets[2]?.name, '192.0.2.2');
 });
 
-test('the configured Art-Net target remains selectable without a reported output', () => {
+test('a configured fallback is available without a reply, but not for a port reported as input', () => {
   const configured = { address: '192.0.2.19', universe: 1, name: 'Showtec NET-2' };
   const fallback = { ...configured, key: '192.0.2.19/1', configured: true };
   assert.deepEqual(artNetTargets([], configured), [fallback]);
@@ -21,7 +21,7 @@ test('the configured Art-Net target remains selectable without a reported output
 
   const node = { address: configured.address, name: 'Node', receivedAt: 1 };
   const port = { universe: 1, name: '', direction: 'output' as const, active: false };
-  assert.deepEqual(artNetTargets([{ ...node, ports: [{ ...port, direction: 'input' }] }], configured), [fallback]);
+  assert.deepEqual(artNetTargets([{ ...node, ports: [{ ...port, direction: 'input' }] }], configured), []);
   assert.deepEqual(artNetTargets([{ ...node, ports: [port] }], configured), [
     { address: configured.address, universe: 1, name: node.name, key: fallback.key }
   ]);
