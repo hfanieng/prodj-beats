@@ -2,6 +2,8 @@ import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { z } from 'zod';
+import { handleJsonCommand } from '../src/infrastructure/dmx-control-api.ts';
 import { openHistory } from './djay-osc-history.mjs';
 
 const bundleHeader = Buffer.from('#bundle\0');
@@ -346,9 +348,9 @@ function formatCue({ from, type, at, lead }, beatAt) {
 /** @typedef {{player: number, artist: string, title: string, album?: string | null, duration?: number, baseBpm?: number, liveBpm?: number, key?: number}} RestoredTrack */
 /** @typedef {(messages: readonly {address: string, args: readonly unknown[]}[], ms: number, restoredTracks?: readonly RestoredTrack[]) => void} PacketHandler */
 /** @typedef {{ address?: string, acceptSender?: (address: string) => boolean, onDatagram?: (address: string, ms: number, djay: boolean, transport: boolean) => boolean }} OscNetwork */
-/** @param {OscNetwork & { root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: number }} options */
+/** @param {OscNetwork & { root: string, logger: { info: (message: string) => void, warn: (message: string) => void, error: (message: string) => void }, port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: number, captureInitially?: boolean }} options */
 export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, address = '127.0.0.1', acceptSender, onDatagram,
-  onPacket, onListening, mirrorPort }) {
+  onPacket, onListening, mirrorPort, captureInitially = false }) {
   const directory = resolve(root, '.local');
   const output = resolve(directory, 'djay-osc.ndjson');
   const cachePath = resolve(directory, 'djay-osc-tracks.json');
@@ -400,7 +402,8 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
     beats = createBeatLogger(logger, cache.tracks);
     file = openSync(output, 'a', 0o600);
     offset = fstatSync(file).size;
-    history = openHistory(directory, resolve(root, process.env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite'), logger);
+    history = openHistory(directory, resolve(root, process.env.PRODJ_LIBRARY_PATH?.trim() || '.local/library.sqlite'), logger,
+      captureInitially);
     cacheTimer = setInterval(saveTrackCache, trackCacheSaveIntervalMs);
     cacheTimer.unref();
   } catch (error) {
@@ -474,8 +477,14 @@ export async function startOscRecorder({ root, logger, port = DJAY_OSC_PORT, add
   onListening?.(true);
   const boundPort = socket.address().port;
   logger.info(`[djay OSC] Listening on ${address}:${boundPort} → ${output}`);
-  return { close, port: boundPort };
+  return {
+    close, port: boundPort,
+    captureStatus: () => history.captureStatus(),
+    setCapture: enabled => history.setCapture(enabled, Date.now())
+  };
 }
+
+const captureCommandSchema = z.object({ enabled: z.boolean() }).strict();
 
 /** @param {OscNetwork & { port?: number, onPacket?: PacketHandler, onListening?: (active: boolean) => void, mirrorPort?: () => number | undefined }} options */
 export function djayOscRecorder({ port = DJAY_OSC_PORT, address = '127.0.0.1', acceptSender, onDatagram, onPacket, onListening, mirrorPort } = {}) {
@@ -483,7 +492,7 @@ export function djayOscRecorder({ port = DJAY_OSC_PORT, address = '127.0.0.1', a
   return {
     name: 'prodj-djay-osc-recorder',
     apply: 'serve',
-    configureServer({ httpServer, config: { root, logger } }) {
+    configureServer({ httpServer, config: { root, logger }, middlewares }) {
       if (!httpServer) return;
       let recorder;
       const start = () => {
@@ -492,6 +501,23 @@ export function djayOscRecorder({ port = DJAY_OSC_PORT, address = '127.0.0.1', a
           logger.error(`[djay OSC] Cannot start on ${address}:${port}: ${error.message}`);
         });
       };
+      middlewares?.use('/api/djay-osc/capture', async (request, response) => {
+        const active = await recorder;
+        if (request.method === 'GET') {
+          try {
+            const status = active?.captureStatus();
+            response.writeHead(status ? 200 : 503, {
+              'Content-Type': 'application/json', 'Cache-Control': 'no-store'
+            });
+            response.end(JSON.stringify(status ?? null));
+          } catch {
+            response.writeHead(503, { 'Cache-Control': 'no-store' }).end();
+          }
+          return;
+        }
+        await handleJsonCommand(request, response, captureCommandSchema,
+          ({ enabled }) => active?.setCapture(enabled) ? 204 : 409);
+      });
       // Vite configures the replacement server before closing its predecessor.
       httpServer.once('listening', start);
       closeRecorder = async () => {

@@ -6,6 +6,7 @@
 | --- | --- |
 | [Einrichtung und Start](#einrichtung-und-start) | [Setup and start](#setup-and-start) |
 | [Connections und Decks](#connections-und-decks) | [Connections and decks](#connections-and-decks) |
+| [OSC-Aufnahme](#osc-aufnahme) | [OSC capture](#osc-capture) |
 | [Library, Lyrics und Artwork](#library-bedienen) | [Library, Lyrics and Artwork](#library-browsing) |
 | [Fixtures und Rigs](#fixtures-und-rigs) | [Fixtures and rigs](#fixtures-and-rigs) |
 | [Lighting und DMX](#lighting-vorschau) | [Lighting and DMX](#lighting-preview) |
@@ -86,6 +87,15 @@ Ausgänge mit identischem Universum erscheinen als ein Ziel. Die Vorauswahl
 lässt die laufende Ausgabe aktiv. Die Paketzeile zeigt je Gerät Uhrzeit,
 Richtung und Typ des letzten beobachteten Pakets. Bei BLE zählt nur der
 Datenverkehr über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel.
+
+### OSC-Aufnahme
+
+Öffne den Tab **OSC** neben **Connections** und wähle **Aufnahme starten**
+vor dem Abspielen in djay Pro. Die Seite zeigt je Deck den Empfang und die
+gespeicherten Beats, Abschnitte und Positionen. Unter den Decks stehen die
+letzten Durchläufe der Aufnahme mit ihrer Track-Abdeckung.
+**Aufnahme stoppen** beendet die kompakte Erfassung. Decks und Lighting
+empfangen OSC weiter. Den OSC-Absender wählst du in **Connections**.
 
 ### Library bedienen
 
@@ -736,6 +746,14 @@ universe appear as one target. Selecting a candidate leaves the active
 output unchanged. Each device shows the time, direction and type of the
 last observed packet. BLE traffic is visible only through Ape Lights.
 Sending a packet does not confirm delivery.
+
+### OSC capture
+
+Open **OSC** next to **Connections** and select **Aufnahme starten** before
+playing tracks in djay Pro. The page shows reception, saved beats, sections
+and positions per deck. The table lists recent playbacks in the capture and
+their track coverage. **Aufnahme stoppen** ends compact capture. Decks and
+Lighting continue to receive OSC. Select the OSC sender in **Connections**.
 
 ### Library browsing
 

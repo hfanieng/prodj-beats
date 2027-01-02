@@ -156,18 +156,71 @@ function startupMotion(t, u, ms, elapsed, offset) {
 }
 
 /** One continuous sender per session. Offsets point into the existing redacted NDJSON. */
-function connectHistory(directory, libraryPath) {
+function connectHistory(directory, libraryPath, captureInitially) {
   const db = openPrivate(directory);
   let library, session, sender;
   try { if (existsSync(libraryPath)) library = new DatabaseSync(libraryPath, { readOnly: true }); }
   catch { /* The recorder also works without a library. */ }
   let decks = new Map();
+  let recording = { enabled: captureInitially, sinceId: null, startedAt: null, stoppedAt: null };
   const insertEvent = db.prepare(`INSERT INTO track_events
     (track_id, playback_id, received_ms, position_ms, kind, bar, beat_in_bar, value)
     VALUES (?,?,?,?,?,?,?,?)`);
 
   function event(t, kind, ms, position = null, value = null, bar = null, beat = null) {
+    if (!recording.enabled) return;
     insertEvent.run(t.id, t.span ?? null, ms, position, kind, bar, beat, value);
+  }
+
+  function endCapture(t, ms, reason) {
+    const last = t.capturePosition;
+    if (last) event(t, 'position-end', last.ms, last.position);
+    event(t, 'stop', ms, last?.position ?? null, reason);
+    t.capturePosition = t.captureBeat = undefined;
+  }
+
+  function changeCapture(enabled, ms) {
+    if (recording.enabled === enabled) return;
+    if (enabled) {
+      const { id } = db.prepare('SELECT coalesce(max(id),0) AS id FROM track_events').get();
+      recording = { enabled, sinceId: id, startedAt: ms, stoppedAt: null };
+      for (const t of decks.values()) {
+        if (!t.span) continue;
+        event(t, 'start', ms, null, 'capture-start');
+        if (t.section) event(t, 'section', ms, null, t.section);
+      }
+    } else {
+      for (const t of decks.values()) if (t.span) endCapture(t, ms, 'capture-stop');
+      recording = { ...recording, enabled, stoppedAt: ms };
+    }
+  }
+
+  function captureStatus() {
+    const rows = recording.sinceId == null ? [] : db.prepare(`SELECT
+      e.playback_id AS id, t.player AS deck, t.title, t.artist, t.album,
+      t.library_track_id AS libraryCandidateId, t.duration_ms AS durationMs,
+      count(*) FILTER (WHERE e.kind='beat') AS beats,
+      count(*) FILTER (WHERE e.kind='section' AND e.value IS NOT NULL) AS sections,
+      count(*) FILTER (WHERE e.kind IN ('seek','gap')) AS interruptions,
+      min(e.position_ms) FILTER (WHERE e.kind='position-start') AS startMs,
+      max(e.position_ms) FILTER (WHERE e.kind='position-end') AS endMs,
+      max(e.position_ms) AS reachedMs,
+      max(e.value) FILTER (WHERE e.kind='stop') AS stopReason,
+      max(e.value='capture-start') FILTER (WHERE e.kind='start') AS startedDuringPlayback
+      FROM track_events e JOIN tracks t ON t.id=e.track_id
+      WHERE e.id>? AND e.playback_id IS NOT NULL
+      GROUP BY e.playback_id ORDER BY max(e.id) DESC LIMIT 20`).all(recording.sinceId);
+    return {
+      enabled: recording.enabled, startedAt: recording.startedAt, stoppedAt: recording.stoppedAt,
+      playbacks: rows.map(({ stopReason, startedDuringPlayback, ...row }) => {
+        const complete = !startedDuringPlayback && (stopReason === 'stop' || stopReason === 'unload') &&
+          row.beats > 0 && row.interruptions === 0 && row.startMs != null && row.startMs <= OSC_SAMPLE_GAP_MS &&
+          row.durationMs > 0 && row.endMs != null && Math.abs(row.durationMs - row.endMs) <= OSC_SAMPLE_GAP_MS;
+        const coverage = !stopReason ? 'recording' : complete ? 'complete'
+          : row.startMs != null && row.durationMs > 0 ? 'partial' : 'unknown';
+        return { ...row, coverage };
+      })
+    };
   }
 
   function capture(t, u, ms, elapsed) {
@@ -220,12 +273,10 @@ function connectHistory(directory, libraryPath) {
 
   function stop(t, ms, offset, reason) {
     if (!t.span) return;
-    const last = t.capturePosition;
-    if (last) event(t, 'position-end', last.ms, last.position);
-    event(t, 'stop', ms, t.position ?? null, reason);
+    endCapture(t, ms, reason);
     db.prepare('UPDATE playback SET ended_ms=?,end_byte=?,end_position_ms=?,end_reason=? WHERE id=?')
       .run(ms, offset, t.position ?? null, reason, t.span);
-    t.span = t.capturePosition = t.captureBeat = undefined;
+    t.span = undefined;
   }
 
   function end(t, ms, offset, reason) {
@@ -338,18 +389,19 @@ function connectHistory(directory, libraryPath) {
     else if (t.span && sectionChanged) {
       event(t, 'section', ms, positionMs(u), section);
     }
-    if (t.span) capture(t, u, ms, elapsed);
+    if (t.span && recording.enabled) capture(t, u, ms, elapsed);
   }
 
   return {
     apply(batch) {
       // SQLite rollback alone cannot restore generated IDs or the last deck state.
       const before = new Map([...decks].map(([player, track]) => [player, { ...track }]));
-      const previousSession = session, previousSender = sender;
+      const previousSession = session, previousSender = sender, previousRecording = recording;
       db.exec('BEGIN');
       try {
         for (const event of batch) {
-          if (event.reason) finish(event.ms, event.offset, event.reason);
+          if (event.capture !== undefined) changeCapture(event.capture, event.ms);
+          else if (event.reason) finish(event.ms, event.offset, event.reason);
           else observe(event.player, event.update, event.restored, event.address, event.ms, event.elapsed, event.offset);
         }
         db.exec('COMMIT');
@@ -357,10 +409,12 @@ function connectHistory(directory, libraryPath) {
         decks = before;
         session = previousSession;
         sender = previousSender;
+        recording = previousRecording;
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
     },
+    captureStatus,
     close() {
       try { library?.close(); } finally { db.close(); }
     }
@@ -382,7 +436,7 @@ function diagnostic(error) {
 const maxPending = 8192;
 const batchSize = 128;
 
-export function openHistory(directory, libraryPath = join(directory, 'library.sqlite'), logger = console) {
+export function openHistory(directory, libraryPath = join(directory, 'library.sqlite'), logger = console, captureInitially = true) {
   let connection, timer, failures = 0, closed = false;
   const pending = [];
 
@@ -390,7 +444,7 @@ export function openHistory(directory, libraryPath = join(directory, 'library.sq
     timer = undefined;
     const batch = pending.slice(0, batchSize);
     try {
-      connection ??= connectHistory(directory, libraryPath);
+      connection ??= connectHistory(directory, libraryPath, captureInitially);
       if (batch.length) connection.apply(batch);
     } catch (error) {
       const delay = Math.min(2000, 50 * 2 ** Math.min(failures, 6));
@@ -411,6 +465,20 @@ export function openHistory(directory, libraryPath = join(directory, 'library.sq
 
   flush();
   return {
+    captureStatus() {
+      if (closed || !connection) return null;
+      return { ...connection.captureStatus(), pending: pending.length };
+    },
+    setCapture(enabled, ms) {
+      if (closed || !connection || pending.length) return false;
+      try {
+        connection.apply([{ capture: enabled, ms }]);
+        return true;
+      } catch (error) {
+        logger.warn('[djay OSC] Capture command failed: ' + diagnostic(error));
+        return false;
+      }
+    },
     observe(player, update, restored, address, ms, elapsed, offset) {
       if (closed) return;
       if (pending.length >= maxPending) {

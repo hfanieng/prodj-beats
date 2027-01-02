@@ -1,0 +1,32 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import OscCaptureOverview from '../components/OscCaptureOverview';
+import '@hfanieng/ui/controls.css';
+import '@hfanieng/ui/tables.css';
+import '../styles/compact-table.css';
+import '../styles/connections.css';
+---
+
+<BaseLayout view="osc" title="ProDJ Beats | OSC"
+  description="Track-Aufzeichnung und Empfangsstatus für djay Pro OSC.">
+  <h1 class="sr-only">OSC</h1>
+  <OscCaptureOverview client:load />
+</BaseLayout>
+
+<style is:global>
+  .osc-capture { display: grid; gap: .75rem; }
+  .osc-capture-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .65rem .8rem;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface-panel);
+  }
+  .osc-capture-reception { margin-inline-start: auto; }
+  .osc-capture-decks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .osc-capture-decks h2 { font-size: 1.1rem; margin-block-end: .4rem; }
+  .osc-capture-decks progress { width: 100%; accent-color: var(--color-accent); }
+  .osc-capture caption { text-align: start; padding: .35rem 0; font-weight: 600; }
+</style>

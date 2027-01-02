@@ -124,6 +124,12 @@ restart and leaves existing recordings intact. Library comparison continues
 to use the raw archive until its reader and the existing recordings are
 updated in the following work packages.
 
+On the dev server, compact capture starts disabled. Open `/osc/` to start or
+stop it and inspect reception, saved beats and coverage per deck. Starting
+mid-track or stopping capture before the playback ends creates a bounded
+excerpt. The receiver continues to feed Decks and Lighting while compact
+capture is off. The legacy history and raw log still run for compatibility.
+
 The recorder requires the full title, duration within one second and original
 BPM within 0.1. A supplied artist, album and original key must agree with the
 same library entry. Playback tempo and transposed keys do not count.

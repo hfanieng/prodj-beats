@@ -650,6 +650,49 @@ test('OSC forwarding and redacted recording continue during a private history lo
     Buffer.byteLength(lines[0] + lines[1]) + 2, 'stop']);
 });
 
+test('capture controls keep the OSC receiver and existing playback history independent', { timeout: 5000 }, async t => {
+  const root = mkdtempSync(join(tmpdir(), 'prodj-osc-capture-'));
+  const sender = createSocket('udp4');
+  const received = new EventEmitter();
+  const recorder = await startOscRecorder({ root, port: 0, onPacket: () => received.emit('packet'),
+    logger: { info() {}, warn: assert.fail, error: assert.fail } });
+  t.after(async () => {
+    sender.close();
+    await recorder.close();
+    rmSync(root, { force: true, recursive: true });
+  });
+  const prefix = '/djay/turntable1/';
+  async function send(...messages) {
+    const forwarded = once(received, 'packet');
+    sender.send(oscBundle(...messages), recorder.port, '127.0.0.1');
+    await forwarded;
+  }
+  const field = (path, value) => floatMessage(prefix + path, value);
+  const beat = (n, time) => [field('playback/bar', 1), field('playback/beat', n), field('playback/time', time)];
+  assert.equal(recorder.captureStatus().enabled, false);
+  await send(field('song/loaded', 1), field('song/duration', 2), field('playback/playing', 1), ...beat(1, 0));
+  assert.deepEqual(recorder.captureStatus().playbacks, []);
+  assert.equal(recorder.setCapture(true), true);
+  await send(...beat(2, 0.5));
+  await send(...beat(2, 0.51));
+  assert.equal(recorder.captureStatus().playbacks[0].beats, 1);
+  assert.equal(recorder.captureStatus().playbacks[0].coverage, 'recording');
+  assert.equal(recorder.setCapture(false), true);
+  await send(...beat(3, 1));
+  await send(field('playback/playing', 0));
+  const stopped = recorder.captureStatus();
+  assert.equal(stopped.enabled, false);
+  assert.equal(stopped.playbacks[0].beats, 1);
+  assert.equal(stopped.playbacks[0].coverage, 'partial');
+  assert.equal(recorder.setCapture(true), true);
+  assert.deepEqual(recorder.captureStatus().playbacks, []);
+  const db = new DatabaseSync(join(root, '.local', 'djay-osc-analysis.sqlite'), { readOnly: true });
+  try {
+    assert.equal(db.prepare('SELECT end_reason FROM playback').get().end_reason, 'stop');
+    assert.equal(db.prepare("SELECT count(*) n FROM track_events WHERE kind='beat'").get().n, 1);
+  } finally { db.close(); }
+});
+
 function movingSample(i) {
   const ordinal = 3 + Math.floor(i / 5);
   return { time: 31 + i / 10, bar: Math.floor(ordinal / 4) + 1, beat: ordinal % 4 + 1 };

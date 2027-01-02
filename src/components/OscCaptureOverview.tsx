@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { formatTime } from '../domain/playback-time';
+import { receptionLabel } from './DeckReception';
+import { PacketLine } from './PacketLine';
+import { useInputOverview } from './useInputOverview';
+
+type CapturePlayback = {
+  id: number;
+  deck: number;
+  artist: string | null;
+  title: string | null;
+  album: string | null;
+  libraryCandidateId: number | null;
+  durationMs: number | null;
+  reachedMs: number | null;
+  beats: number;
+  sections: number;
+  interruptions: number;
+  coverage: 'recording' | 'complete' | 'partial' | 'unknown';
+};
+
+type CaptureStatus = {
+  enabled: boolean;
+  startedAt: number | null;
+  stoppedAt: number | null;
+  pending: number;
+  playbacks: CapturePlayback[];
+};
+
+const endpoint = '/api/djay-osc/capture';
+const coverageLabel = {
+  recording: 'Durchlauf läuft',
+  complete: 'Vollständiger Durchlauf',
+  partial: 'Teilausschnitt',
+  unknown: 'Abdeckung unbekannt'
+};
+
+async function readCaptureStatus(signal: AbortSignal): Promise<CaptureStatus> {
+  const response = await fetch(endpoint, { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Aufnahmestatus nicht verfügbar');
+  return response.json();
+}
+
+function CaptureProgress({ playback }: { playback: CapturePlayback }) {
+  const { deck, reachedMs, durationMs, beats, sections, interruptions } = playback;
+  return <>
+    {reachedMs != null && durationMs != null && durationMs > 0 &&
+      <progress aria-label={`Erfasste Position Deck ${deck}`} value={Math.min(reachedMs, durationMs)} max={durationMs} />}
+    <p>{formatTime(reachedMs)} / {formatTime(durationMs)} · {beats} Beats · {sections} Abschnitte
+      {interruptions > 0 && ` · ${interruptions} Sprünge oder Lücken`}</p>
+    <p>{coverageLabel[playback.coverage]}</p>
+  </>;
+}
+
+export default function OscCaptureOverview() {
+  const overview = useInputOverview();
+  const input = overview?.inputs['djay-osc'];
+  const sender = overview?.oscSenders.devices.find(device => device.address === overview.oscSenders.selected);
+  const [status, setStatus] = useState<CaptureStatus | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const command = useRef<AbortController>();
+  const requested = useRef(0);
+
+  useEffect(() => {
+    const lifetime = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      const request = requested.current;
+      try {
+        const next = await readCaptureStatus(AbortSignal.any([lifetime.signal, AbortSignal.timeout(3000)]));
+        if (!lifetime.signal.aborted && requested.current === request && !command.current) setStatus(next);
+      } catch {
+        if (!lifetime.signal.aborted && requested.current === request && !command.current) setStatus(null);
+      } finally {
+        if (!lifetime.signal.aborted) timer = setTimeout(refresh, 1000);
+      }
+    }
+    void refresh();
+    return () => {
+      lifetime.abort();
+      command.current?.abort();
+      clearTimeout(timer);
+    };
+  }, []);
+
+  async function toggle(enabled: boolean) {
+    if (command.current) return;
+    const controller = new AbortController();
+    command.current = controller;
+    requested.current++;
+    setPending(true);
+    setError('');
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]);
+      const response = await fetch(endpoint, { method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) });
+      if (!response.ok) throw new Error();
+      setStatus(await readCaptureStatus(signal));
+    } catch {
+      if (!controller.signal.aborted) setError('Aufnahmestatus konnte nicht bestätigt werden. Prüfe den Empfänger und versuche es erneut.');
+    } finally {
+      command.current = undefined;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  const playbacks = status?.playbacks ?? [];
+  return <div class="osc-capture">
+    <section class="connections-card osc-capture-toolbar" aria-label="OSC-Aufnahme">
+      <button type="button" class={`button ${status?.enabled ? 'button--secondary' : 'button--primary'}`}
+        disabled={pending || !status} onClick={() => void toggle(!status?.enabled)}>
+        {status?.enabled ? 'Aufnahme stoppen' : 'Aufnahme starten'}
+      </button>
+      <p role="status">{pending ? 'Aufnahmestatus wird übernommen …' : !status ? 'Aufnahmesteuerung nicht verfügbar'
+        : status.enabled ? 'Aufnahme aktiv' : 'Aufnahme aus'}
+        {!!status?.pending && ` · ${status.pending} Aktualisierungen warten auf SQLite`}</p>
+      <div class="osc-capture-reception">
+        <p>{receptionLabel(input, 'djay-osc')}{sender && ` · ${sender.address}`}</p>
+        {sender && <PacketLine packet={{ at: sender.seenAt, direction: 'rx', kind: 'OSC' }} />}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </section>
+    <div class="connections-inputs osc-capture-decks">
+      {[1, 2, 3, 4].map(deck => {
+        const live = input?.decks.find(item => item.player === deck);
+        const playback = playbacks.find(item => item.deck === deck);
+        return <section key={deck} class="connections-card" aria-labelledby={`osc-deck-${deck}`}>
+          <h2 id={`osc-deck-${deck}`}>Deck {deck}</h2>
+          <p class={live?.current ? 'signal-live' : undefined}>
+            {live?.paused ? 'Pausiert' : live?.current ? 'Datenempfang aktiv' : 'Warte auf Deckdaten'}
+          </p>
+          <p>{live?.title ?? playback?.title ?? 'Track unbekannt'}</p>
+          <p>{[live?.artist ?? playback?.artist, live?.display?.album ?? playback?.album].filter(Boolean).join(' · ') || '–'}</p>
+          {live?.current && <p>{live.display?.elapsed ?? '–'} · Beat im Takt {live.beatWithinBar ?? '–'}</p>}
+          {playback ? <>
+            <p>Aufnahme #{playback.id}{playback.title && playback.title !== live?.title ? ` · ${playback.title}` : ''}</p>
+            <CaptureProgress playback={playback} />
+          </> : <p>Noch kein gespeicherter Durchlauf</p>}
+        </section>;
+      })}
+    </div>
+    {playbacks.length > 0 && <div class="data-table compact-table">
+      <table>
+        <caption>Letzte Durchläufe dieser Aufnahme</caption>
+        <thead><tr>{['Wiedergabe', 'Deck', 'Titel', 'Interpret', 'Album', 'Library-Kandidat', 'Beats', 'Abschnitte', 'Abdeckung']
+          .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{playbacks.map(playback => <tr key={playback.id}>
+          <td>#{playback.id}</td><td>{playback.deck}</td><td>{playback.title ?? '–'}</td>
+          <td>{playback.artist ?? '–'}</td><td>{playback.album ?? '–'}</td>
+          <td>{playback.libraryCandidateId == null ? '–' : <a href={`/library/lighting/?track=${playback.libraryCandidateId}`}>
+            {playback.libraryCandidateId}</a>}</td>
+          <td>{playback.beats}</td><td>{playback.sections}</td><td>{coverageLabel[playback.coverage]}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+  </div>;
+}

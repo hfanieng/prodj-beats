@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 
-export type MonitorView = 'home' | 'decks' | 'library' | 'lyrics' | 'artwork' | 'lighting' | 'dmx' | 'connections' | 'fixtures' | 'rigs' | 'apelights';
+export type MonitorView = 'home' | 'decks' | 'library' | 'lyrics' | 'artwork' | 'lighting' | 'dmx' | 'connections' | 'osc' | 'fixtures' | 'rigs' | 'apelights';
 
 export default function MonitorNav({ view }: { view: MonitorView }) {
   const [query, setQuery] = useState('');
@@ -28,6 +28,7 @@ export default function MonitorNav({ view }: { view: MonitorView }) {
       <a href={`/lighting/${query}`} aria-current={view === 'lighting' ? 'page' : undefined}>Lighting</a>
       <a href={`/dmx/${query}`} aria-current={view === 'dmx' ? 'page' : undefined}>DMX Control</a>
       <a href={`/connections/${query}`} aria-current={view === 'connections' ? 'page' : undefined}>Connections</a>
+      <a href={`/osc/${query}`} aria-current={view === 'osc' ? 'page' : undefined}>OSC</a>
       <a href={`/fixtures/${query}`} aria-current={view === 'fixtures' ? 'page' : undefined}>Fixtures</a>
       <a href={`/rigs/${query}`} aria-current={view === 'rigs' ? 'page' : undefined}>Rigs</a>
     </nav>
