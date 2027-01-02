@@ -228,6 +228,10 @@ export class DjayOscEventSource implements EventSource {
     return last !== undefined && now - last < signalTimeoutMs;
   }
 
+  currentSection(player: number, now: number): string | null {
+    return this.hasTransport(player, now) ? this.decks.get(player)?.section ?? null : null;
+  }
+
   trackFor(player: number, trackId: number) {
     const event = this.retained.get(`track:${player}`);
     if (this.status === 'live' && event?.type === 'track' && event.payload.source?.id === trackId) return event.payload;

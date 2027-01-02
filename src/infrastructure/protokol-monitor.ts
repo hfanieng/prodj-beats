@@ -340,7 +340,8 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           inputs: {
             'prodj-link': assessInput(linkInput, now),
             'djay-osc': assessInput(oscInput, now, {
-              leader: source.leader, listening, hasTransport: player => source.hasTransport(player, now)
+              leader: source.leader, listening, hasTransport: player => source.hasTransport(player, now),
+              currentSection: player => source.currentSection(player, now)
             })
           }
         };

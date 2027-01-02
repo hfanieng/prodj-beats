@@ -124,6 +124,28 @@ test('OSC decks work without a lead deck; view URLs round-trip independently of 
   input.close();
 });
 
+test('OSC deck status shows section messages independently of beat events', () => {
+  const osc = new DjayOscEventSource(null);
+  const input = new ObservedInput(osc);
+  const send = (path: string, value: string | number, now: number) =>
+    osc.accept([{ address: '/djay/turntable1/' + path, args: [value] }], now);
+  const current = (now: number) => assessInput(input, now, {
+    leader: null, listening: true, hasTransport: player => osc.hasTransport(player, now),
+    currentSection: player => osc.currentSection(player, now)
+  }).decks[0]?.display?.phrase;
+  send('song/loaded', 1, 10);
+  assert.equal(current(10), null);
+  send('playback/segment/type', 'Intro', 20);
+  assert.equal(current(20), 'Intro');
+  send('playback/segment/type', 'Verse', 30);
+  assert.equal(current(30), 'Verse');
+  send('song/loaded', 0, 40);
+  assert.equal(current(40), undefined);
+  send('song/loaded', 1, 50);
+  assert.equal(current(50), null);
+  input.close();
+});
+
 test('workspace assignments override legacy links independently and can disable a source', () => {
   const assigned = '?source=replay&decksSource=djay-osc&lightingSource=off';
   assert.equal(workspaceSource(assigned, 'decks', 'prodj-link'), 'djay-osc');

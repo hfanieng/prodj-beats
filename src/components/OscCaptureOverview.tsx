@@ -173,6 +173,7 @@ export default function OscCaptureOverview() {
           <p>{live?.title ?? playback?.title ?? 'Track unbekannt'}</p>
           <p>{[live?.artist ?? playback?.artist, live?.display?.album ?? playback?.album].filter(Boolean).join(' · ') || '–'}</p>
           {live?.current && <p>{live.display?.elapsed ?? '–'} · Beat im Takt {live.beatWithinBar ?? '–'}</p>}
+          <p>Aktueller Abschnitt · {live?.display?.phrase ?? '–'}</p>
           {playback ? <>
             <p>Aufnahme #{playback.id}{playback.title && playback.title !== live?.title ? ` · ${playback.title}` : ''}</p>
             <CaptureProgress playback={playback} />

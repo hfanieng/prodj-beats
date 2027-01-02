@@ -99,7 +99,8 @@ function announcedDevices(snapshot: SessionSnapshot, currentPlayers: Set<number>
 }
 
 export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, now: number,
-  osc?: { leader: number | null; listening: boolean; hasTransport: (player: number) => boolean }) {
+  osc?: { leader: number | null; listening: boolean; hasTransport: (player: number) => boolean;
+    currentSection?: (player: number) => string | null }) {
   const { snapshot, status } = input;
   const fresh = (ms: number | null | undefined, window: number) => ms != null && ms <= now && now - ms < window;
   const leader = osc ? osc.leader : snapshot.master?.payload.player ?? null;
@@ -116,7 +117,8 @@ export function assessInput(input: Pick<ObservedInput, 'snapshot' | 'status'>, n
         trackBeat: beat?.trackBeat ?? null,
         barBeat: !osc && deck.player === leader ? snapshot.master?.payload.beatWithinBar ?? beat?.beatWithinBar ?? null : null,
         elapsed: formatTime(time.playingMs), remaining: formatTime(time.remainingMs),
-        phrase: beat?.phrase?.kind ?? null, bank: deck.structure?.bank ?? null
+        phrase: osc?.currentSection ? osc.currentSection(deck.player) : beat?.phrase?.kind ?? null,
+        bank: deck.structure?.bank ?? null
       } : null,
       player: deck.player, title: deck.track?.title ?? null, current,
       device: !osc && status === 'live' && reception?.device != null && deck.device?.active

@@ -177,6 +177,12 @@ Interpret, Album und Dauer fehlen. Dadurch können Cover und Lyrics in Artwork
 auf eine Trackzuordnung warten. djay Pro sendet Track-Metadaten bei Änderungen.
 Der aktuelle Deckzustand lässt sich über OSC nicht anfordern.
 
+Beim Laden kann der Empfänger Titel und Interpret bereits vor der Wiedergabe
+erhalten. `song/loaded` meldet den Ladezustand mit `1` oder `0`; die Metadaten
+kommen über eigene Adressen. Auf **OSC** zeigt die Deck-Karte den aktuellen
+gemeldeten Abschnitt unabhängig davon, wie lange die Zeile zum Wechsel in der
+rollierenden Vorschau sichtbar bleibt.
+
 Im Livebetrieb hat ein erneuter Start der OSC-Ausgabe von djay Pro die
 Anzeige aktualisiert. Ist der Empfänger bereits bereit, lässt sich die
 Ausgabe in djay Pro unter **Settings → Advanced → Enable OSC** aus- und
