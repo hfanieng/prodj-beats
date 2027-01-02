@@ -790,8 +790,8 @@ h2 {
 .lighting-beam-truss { min-width: 0; }
 .lighting-moving-head {
   position: relative;
-  width: min(100%, 14rem);
-  flex: 1 0 clamp(5rem, 11dvh, 7.5rem);
+  width: min(100%, 22rem);
+  flex: 1 0 clamp(6rem, 13dvh, 9rem);
   overflow: hidden;
   border-radius: 4px;
   background:
@@ -799,6 +799,23 @@ h2 {
     linear-gradient(transparent calc(53% - .5px), rgb(137 155 174 / 16%) 53%, transparent calc(53% + .5px)),
     #080b0e;
 }
+.lighting-axis-pan, .lighting-axis-tilt {
+  position: absolute;
+  color: var(--color-text-subtle);
+  font-size: .72rem;
+  inset: 0;
+  padding: .4rem .55rem;
+}
+.lighting-axis-tilt { text-align: left; }
+.lighting-axis-pan { text-align: right; }
+.lighting-axis-pan::after, .lighting-axis-tilt::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+.lighting-axis-pan::after { left: var(--beam-x); bottom: 3px; width: 14px; height: 3px; transform: translateX(-50%); }
+.lighting-axis-tilt::after { top: var(--beam-y); left: 3px; width: 3px; height: 14px; transform: translateY(-50%); }
 .lighting-moving-head-beam {
   position: absolute;
   inset: 0;
@@ -808,28 +825,11 @@ h2 {
 }
 .lighting-moving-head-target {
   position: absolute;
-  left: var(--beam-x);
-  top: var(--beam-y);
-  width: 1.15rem;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  color: var(--color-accent);
   z-index: 1;
-  color: var(--color-accent, #39dda0);
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  background: radial-gradient(circle, currentColor 1.5px, transparent 2px);
 }
-.lighting-moving-head-target::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  background: radial-gradient(circle, var(--spot-color), transparent 72%);
-  opacity: var(--beam-intensity);
-}
-.lighting-beam-fixture[data-gobo="fixed"] .lighting-moving-head-target::after {
-  mask-image: repeating-conic-gradient(black 0 18deg, transparent 18deg 45deg);
-}
+.lighting-beam-fixture[data-lit="true"] .lighting-moving-head-target { color: white; }
 .lighting-beam-head {
   position: absolute;
   left: 50%;

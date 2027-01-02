@@ -73,16 +73,25 @@ function BeamFixture({ fixture, look, status }: { fixture: PreviewFixture; look?
   const { intensity, colorName, color } = previewSpotOneLook(look ?? darkSpotOneLook);
   const dimmer = Math.round(intensity * 100);
   const projection = fixture.frontAim && look ? movingHeadProjection(fixture.frontAim, look) : undefined;
+  const localX = projection && `${projection.x}%`;
+  const localY = projection && `${projection.y}%`;
   return <div class="lighting-spot lighting-beam-fixture" data-lit={intensity > 0 ? 'true' : 'false'}
     data-gobo={look?.gobo ? 'fixed' : 'open'} data-spot={fixture.outputId}
     data-pan={look?.pan} data-tilt={look?.tilt}
-    style={{ '--spot-color': color, '--beam-intensity': intensity }}>
+    style={{ '--spot-color': color, '--beam-intensity': Math.sqrt(intensity) }}>
     <span class="lighting-moving-head" aria-hidden="true" style={projection && {
-      '--beam-x': `${projection.x}%`, '--beam-y': `${projection.y}%`, '--beam-shape': projection.beam
+      '--beam-x': localX, '--beam-y': localY, '--beam-shape': projection.beam
     }}>
       {projection && <>
+        <span class="lighting-axis-pan">Pan ↔</span>
+        <span class="lighting-axis-tilt">Tilt ↕</span>
         <span class="lighting-moving-head-beam" />
-        <span class="lighting-moving-head-target" />
+        <svg class="lighting-moving-head-target" width="100%" height="100%">
+          <circle cx={localX} cy={localY} r="13" stroke="currentColor" fill="none" />
+          <circle cx={localX} cy={localY} r="8" stroke={color} stroke-width="8"
+            stroke-dasharray={look?.gobo ? '3 3.28' : undefined} opacity={Math.sqrt(intensity)} fill="none" />
+          <circle cx={localX} cy={localY} r="2" fill="currentColor" />
+        </svg>
       </>}
       <span class="lighting-beam-head" />
     </span>

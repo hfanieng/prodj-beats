@@ -96,7 +96,9 @@ kommt ein festes Gobo hinzu. Die Lighting-Vorschau
 zeigt den Lichtkegel mit der gesendeten Farbe, Dimmerstufe und dem Gobo-Status.
 Die schematische Ansicht zeigt Pan seitlich und Tilt in der Höhe, bezogen auf
 die gespeicherte Ausrichtung. Bei geschlossenem Dimmer bleibt der
-Ausrichtungspunkt sichtbar. Lichtkegel und Gobo erscheinen bei Lichtausgabe.
+Ausrichtungspunkt sichtbar. Die Markierungen unten (Pan) und links (Tilt)
+folgen der Position auch bei dunklen Fahrten. Die Grafik hebt schwache
+Lichtkegel zur besseren Sichtbarkeit an. Der Prozentwert zeigt den Dimmerwert. Lichtkegel und Gobo erscheinen bei Lichtausgabe.
 Blackout und Abschalten der Ausgabe setzen die Dimmer sofort auf null.
 Die Bewegungsautomatik wird zurückgesetzt und die Startposition ausgegeben. Änderungen an der übernommenen Adresse, am Universum oder
 an der festen Ausrichtung eines Spots erfordern ausgeschaltetes **DMX Control**.
