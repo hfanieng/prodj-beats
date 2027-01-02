@@ -69,12 +69,39 @@ export function inspectMatches(directory: string, library = join(directory, 'lib
   } finally { db.close(); }
 }
 
-export type OscLibraryObservation = {
+type OscObservation = {
   observationId: number;
   sessionId: number;
   deck: number;
-  grade: 'strict' | 'supplemented' | 'metadata-match' | 'tempo-match';
 };
+
+export type OscLibraryObservation = OscObservation & (
+  { grade: 'strict' | 'supplemented' | 'metadata-match' | 'tempo-match'; playbackId?: never } |
+  { grade: 'manual'; playbackId: number }
+);
+
+function readManualOscLinks(directory: string, library: string) {
+  const history = new DatabaseSync(join(directory, 'djay-osc-analysis.sqlite'), { readOnly: true });
+  try {
+    history.exec('PRAGMA busy_timeout=1000');
+    if (!history.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='manual_playback_links'").get()) return [];
+    const records = history.prepare(`SELECT t.id AS observationId, t.session_id AS sessionId,
+      t.player AS deck, p.id AS playbackId, m.library_track_id AS libraryId,
+      m.source_track_id AS sourceTrackId
+      FROM manual_playback_links m JOIN playback p ON p.id=m.playback_id AND p.track_id=m.observation_id
+      JOIN tracks t ON t.id=p.track_id
+      WHERE t.origin='osc' AND p.ended_ms IS NOT NULL AND p.end_reason IN ('stop','unload')
+      ORDER BY p.id`).all() as unknown as (OscObservation & {
+        playbackId: number; libraryId: number; sourceTrackId: string;
+      })[];
+    const db = new DatabaseSync(library, { readOnly: true });
+    try {
+      db.exec('PRAGMA busy_timeout=1000');
+      const active = db.prepare('SELECT 1 FROM v_library_tracks WHERE id=? AND source_track_id=?');
+      return records.filter(record => active.get(record.libraryId, record.sourceTrackId));
+    } finally { db.close(); }
+  } finally { history.close(); }
+}
 
 export function readOscLibraryLinks(directory: string, library = join(directory, 'library.sqlite')) {
   const links = new Map<number, OscLibraryObservation[]>();
@@ -86,6 +113,11 @@ export function readOscLibraryLinks(directory: string, library = join(directory,
     const observations = links.get(selectedId) ?? [];
     observations.push({ observationId: track, sessionId: session, deck, grade });
     links.set(selectedId, observations);
+  }
+  for (const { libraryId, sourceTrackId: _, ...record } of readManualOscLinks(directory, library)) {
+    const observations = links.get(libraryId) ?? [];
+    observations.push({ ...record, grade: 'manual' });
+    links.set(libraryId, observations);
   }
   return links;
 }
@@ -112,13 +144,17 @@ export type OscLibraryPlayback = {
 export async function readOscLibraryPlayback(directory: string,
   observations: readonly OscLibraryObservation[]): Promise<OscLibraryPlayback> {
   if (!observations.length) return { status: 'metadata-only' };
-  const links = new Map(observations.map(observation => [observation.observationId, observation]));
-  const spans = snapshot(directory, [...links.keys()])
+  const links = new Map(observations.filter(observation => observation.grade !== 'manual')
+    .map(observation => [observation.observationId, observation]));
+  const manual = new Map(observations.filter(observation => observation.grade === 'manual')
+    .map(observation => [observation.playbackId, observation]));
+  const spans = snapshot(directory, [...new Set(observations.map(observation => observation.observationId))])
     .sort((a, b) => b.started_ms - a.started_ms || b.id - a.id);
   let latest: Extract<OscLibraryPlayback, { status: 'ready' }> | undefined;
   for (const span of spans) {
-    const observation = links.get(span.track);
-    if (span.origin !== 'osc' || observation?.sessionId !== span.session_id || observation.deck !== span.player) continue;
+    const observation = manual.get(span.id) ?? links.get(span.track);
+    if (span.origin !== 'osc' || observation?.observationId !== span.track ||
+        observation.sessionId !== span.session_id || observation.deck !== span.player) continue;
     try {
       const input = await readPlayback(join(directory, 'djay-osc.ndjson'), span);
       if (input.conflict) continue;
@@ -131,6 +167,7 @@ export async function readOscLibraryPlayback(directory: string,
       const complete = duration != null && duration > 0 && input.passages.length === 1 &&
         input.observedStartMs != null && input.observedStartMs <= OSC_SAMPLE_GAP_MS && input.observedEndMs != null &&
         Math.abs(input.observedEndMs - duration) <= OSC_SAMPLE_GAP_MS;
+      if (observation.grade === 'manual' && !complete) continue;
       const playback: Extract<OscLibraryPlayback, { status: 'ready' }> = {
         status: 'ready', playbackId: span.id, observationId: span.track, sessionId: span.session_id, deck: span.player,
         startedAtMs: span.started_ms, endedAtMs: span.ended_ms,

@@ -257,6 +257,12 @@ An empty list indicates no confirmed observations in the available history.
 The Library list uses the same associations for its OSC column. A green dot
 indicates at least one confirmed observation. The list API sends only the
 `hasOsc` status per track, with `null` when the assessment is unavailable.
+Explicitly reviewed recordings can be linked in the private history database
+via `manual_playback_links`. Each link binds one completed OSC playback and
+its observation to an active Library ID and its original rekordbox track ID.
+Library Lighting rechecks the recording for complete coverage before displaying
+it. Manual links leave captured metadata intact and apply only to Library
+comparison. Live identification and lighting eligibility use their own evidence.
 The Lighting detail page compares the rekordbox analysis with one confirmed
 playback. It prefers the newest complete run and otherwise labels the newest
 readable completed playback as a partial or unverified run. A complete run has
