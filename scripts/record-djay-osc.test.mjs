@@ -710,10 +710,41 @@ test('explicit start without metadata survives a locked commit and late title wi
     FROM tracks t JOIN playback p ON p.track_id=t.id`).all().map(Object.values), [['Late','osc',10,4000,null]]);
 });
 
+test('compact history stores each deck’s beat changes, sections and transport boundaries', async t => {
+  const { db, history } = lockedHistory(t);
+  const send = (deck, ms, update) => history.observe(deck, update, undefined, 'private', ms, ms, ms);
+  send(1, 0, { 'song/loaded': 1, 'song/title': 'First', 'segment/type': 'Intro' });
+  send(1, 10, { playing: 1, time: 0, bar: 1, beat: 1, phase: 0 });
+  send(2, 20, { 'song/loaded': 1, playing: 1, bar: 8, beat: 3 });
+  send(1, 200, { time: 0.19, bar: 1, beat: 1, phase: 0.4 });
+  send(1, 490, { time: 0.48, bar: 1, beat: 1, phase: 0.96 }); // Gap in transport samples.
+  send(1, 530, { time: 0.52, bar: 1, beat: 2, phase: 0.04 });
+  send(1, 540, { 'segment/type': 'Verse' });
+  send(1, 550, { time: 0.54, bar: 1, beat: 2, 'segment/type': 'Verse' });
+  send(1, 560, { time: 0.1, bar: 1, beat: 1 });
+  send(1, 570, { playing: 0 });
+  send(1, 580, { time: 0.15, bar: 1, beat: 1 });
+  send(1, 590, { playing: 1, time: 0.16, bar: 1, beat: 1 });
+  send(1, 600, { 'song/loaded': 0 });
+  await history.close(610, 610);
+  const rows = db.prepare(`SELECT track_id,playback_id,position_ms,bar,beat_in_bar,value
+    FROM track_events WHERE kind='beat' ORDER BY id`).all().map(row => Object.values(row));
+  assert.deepEqual(rows, [
+    [1, 1, 0, 1, 1, 'sample'], [2, 2, null, 8, 3, 'sample'],
+    [1, 1, 480, 1, 1, 'sample'], [1, 1, 500, 1, 2, 'phase'],
+    [1, 1, 100, 1, 1, 'sample'], [1, 3, 160, 1, 1, 'sample']
+  ]);
+  assert.deepEqual(db.prepare(`SELECT kind,value FROM track_events WHERE track_id=1
+    AND kind NOT IN ('beat','position-start','position-end') ORDER BY id`).all().map(row => Object.values(row)),
+  [['load', null], ['start', 'osc'], ['section', 'Intro'], ['gap', null], ['section', 'Verse'],
+    ['seek', null], ['stop', 'stop'], ['start', 'osc'], ['section', 'Verse'], ['stop', 'unload'], ['unload', null]]);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+});
+
 test('upgrading a v1 history preserves old rows and never assigns a retrospectively inferred start', async t => {
   const { root, db, history } = lockedHistory(t);
   await history.close(0, 0);
-  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements;
+  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements; DROP TABLE track_events;
     ALTER TABLE tracks DROP COLUMN artist_origin; ALTER TABLE tracks DROP COLUMN album_origin;
     ALTER TABLE playback DROP COLUMN start_origin;
     PRAGMA user_version=1;
@@ -723,7 +754,8 @@ test('upgrading a v1 history preserves old rows and never assigns a retrospectiv
     INSERT INTO playback(track_id,started_ms,start_byte) VALUES(1,200,2)`);
   const next = openHistory(root);
   await next.close(300, 3);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(db.prepare('SELECT count(*) n FROM track_events').get().n, 0);
   assert.deepEqual(Object.values(db.prepare('SELECT started_ms,start_byte,start_origin,ended_ms FROM playback').get()),
     [200,2,'legacy',null]);
   assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
@@ -801,7 +833,7 @@ test('only the rapid zero BPM and duration unload sequence preserves a previous 
 test('v2 upgrade keeps previous incomplete tracks untouched and supplements only new observations', async t => {
   const { root, db, history } = lockedHistory(t);
   await history.close(0, 0);
-  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements;
+  db.exec(`DROP VIEW v_track_metadata; DROP TABLE track_supplements; DROP TABLE track_events;
     ALTER TABLE tracks DROP COLUMN artist_origin; ALTER TABLE tracks DROP COLUMN album_origin;
     PRAGMA user_version=2;
     INSERT INTO sessions(id,sender,started_ms,first_byte) VALUES(1,'a',1,1);
@@ -817,7 +849,7 @@ test('v2 upgrade keeps previous incomplete tracks untouched and supplements only
   assert.equal(db.prepare('SELECT count(*) n FROM track_supplements').get().n, 0);
   next.observe(1, { 'song/bpm': 120 }, undefined, 'a', 102, 3, 30);
   await next.close(200, 40);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
   assert.deepEqual(db.prepare('SELECT artist,effective_artist,album_source FROM v_track_metadata ORDER BY id')
     .all().map(Object.values), [[null,null,null],[null,'Artist','osc']]);
   assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);

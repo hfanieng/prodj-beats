@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { libraryOptions } from '../src/infrastructure/library/osc-options.ts';
 import { supplementMetadata } from '../src/domain/osc-identification.ts';
+import { crossingTime } from '../src/domain/osc-comparison.ts';
+import { OSC_SAMPLE_GAP_MS } from '../src/infrastructure/osc-passages.ts';
 
 const schema = `
   CREATE TABLE sessions (
@@ -40,7 +42,7 @@ function openPrivate(directory) {
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (!version && !db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
       db.exec('BEGIN;' + schema + 'COMMIT');
-    } else if (![1, 2, 3].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
+    } else if (![1, 2, 3, 4].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='playback'").get()) {
       throw new Error('Unknown history database');
     }
     // Keep legacy intervals intact. Their start signal cannot be verified retrospectively.
@@ -67,6 +69,23 @@ function openPrivate(directory) {
         FROM tracks t LEFT JOIN track_supplements s ON s.track_id=t.id;
       PRAGMA user_version=3;
       COMMIT;`);
+    if (version < 4) db.exec(`BEGIN;
+      CREATE TABLE track_events (
+        id INTEGER PRIMARY KEY,
+        track_id INTEGER NOT NULL REFERENCES tracks,
+        playback_id INTEGER REFERENCES playback ON DELETE CASCADE,
+        received_ms INTEGER NOT NULL,
+        position_ms REAL,
+        kind TEXT NOT NULL CHECK(kind IN ('load','start','stop','unload','replacement',
+          'beat','section','seek','gap','position-start','position-end')),
+        bar INTEGER CHECK(bar>=1),
+        beat_in_bar INTEGER CHECK(beat_in_bar BETWEEN 1 AND 4),
+        value TEXT
+      ) STRICT;
+      CREATE INDEX track_events_by_track ON track_events(track_id,id);
+      CREATE INDEX track_events_by_playback ON track_events(playback_id,id);
+      PRAGMA user_version=4;
+      COMMIT;`);
     return db;
   } catch (error) { db.close(); throw error; }
 }
@@ -74,6 +93,7 @@ function openPrivate(directory) {
 const label = v => typeof v === 'string' && v.trim() && v !== '[redacted]' ? v.trim() : null;
 const key = v => Number.isInteger(v) && v >= 0 && v <= 23 ? v : null;
 const positive = v => Number.isFinite(v) && v > 0 ? v : null;
+const positionMs = u => Number.isFinite(u.time) && u.time >= 0 ? u.time * 1000 : null;
 
 // Metadata candidates are evidence for later analysis, never authorization to drive lighting.
 function candidate(library, track) {
@@ -142,6 +162,47 @@ function connectHistory(directory, libraryPath) {
   try { if (existsSync(libraryPath)) library = new DatabaseSync(libraryPath, { readOnly: true }); }
   catch { /* The recorder also works without a library. */ }
   let decks = new Map();
+  const insertEvent = db.prepare(`INSERT INTO track_events
+    (track_id, playback_id, received_ms, position_ms, kind, bar, beat_in_bar, value)
+    VALUES (?,?,?,?,?,?,?,?)`);
+
+  function event(t, kind, ms, position = null, value = null, bar = null, beat = null) {
+    insertEvent.run(t.id, t.span ?? null, ms, position, kind, bar, beat, value);
+  }
+
+  function capture(t, u, ms, elapsed) {
+    const position = positionMs(u);
+    const phase = Number.isFinite(u.phase) && u.phase >= 0 && u.phase < 1 ? u.phase : undefined;
+    const previous = t.capturePosition;
+    const lastBeat = t.captureBeat;
+    const { bar, beat } = u;
+    const hasBeat = Number.isInteger(bar) && bar >= 1 && Number.isInteger(beat) && beat >= 1 && beat <= 4;
+    const index = hasBeat ? (bar - 1) * 4 + beat : null;
+    const dt = previous ? elapsed - previous.elapsed : 0;
+    const advance = previous && position !== null ? position - previous.position : 0;
+    const jumped = previous && position !== null &&
+      (advance < -20 || advance > Math.max(OSC_SAMPLE_GAP_MS, 2 * dt));
+    const missing = previous && position !== null && dt > OSC_SAMPLE_GAP_MS;
+    const beatGap = index !== null && lastBeat && (index < lastBeat.index || index > lastBeat.index + 1);
+    if (jumped || missing || beatGap) {
+      if (previous) event(t, 'position-end', previous.ms, previous.position);
+      event(t, jumped || (beatGap && index < lastBeat.index) ? 'seek' : 'gap', ms, position);
+      t.capturePosition = t.captureBeat = undefined;
+    }
+
+    if (position !== null) {
+      if (!t.capturePosition) event(t, 'position-start', ms, position);
+      t.capturePosition = { ms, elapsed, position, phase, index };
+    }
+    if (index !== null && t.captureBeat?.index !== index) {
+      const continuous = t.captureBeat?.index === index - 1 && previous &&
+        previous.index === index - 1 && position !== null && dt <= OSC_SAMPLE_GAP_MS;
+      const wrapped = continuous && phase != null && previous.phase != null && previous.phase > phase;
+      const beatPosition = wrapped ? crossingTime(previous.position, position, previous.phase, phase) : position;
+      event(t, 'beat', ms, beatPosition, wrapped ? 'phase' : 'sample', bar, beat);
+      t.captureBeat = { index };
+    }
+  }
 
   function updateSupplement(t, songKey) {
     const extra = lookupSupplement(library, t, songKey);
@@ -159,14 +220,18 @@ function connectHistory(directory, libraryPath) {
 
   function stop(t, ms, offset, reason) {
     if (!t.span) return;
+    const last = t.capturePosition;
+    if (last) event(t, 'position-end', last.ms, last.position);
+    event(t, 'stop', ms, t.position ?? null, reason);
     db.prepare('UPDATE playback SET ended_ms=?,end_byte=?,end_position_ms=?,end_reason=? WHERE id=?')
       .run(ms, offset, t.position ?? null, reason, t.span);
-    t.span = undefined;
+    t.span = t.capturePosition = t.captureBeat = undefined;
   }
 
   function end(t, ms, offset, reason) {
     if (!t.id) return;
     stop(t, ms, offset, reason);
+    if (reason === 'unload' || reason === 'replacement') event(t, reason, ms);
     db.prepare('UPDATE tracks SET ended_ms=?,end_byte=?,end_reason=? WHERE id=?').run(ms, offset, reason, t.id);
   }
 
@@ -257,13 +322,23 @@ function connectHistory(directory, libraryPath) {
         playback_key=?,live_bpm=?,artist_origin=?,album_origin=?,loaded_ms=?,library_track_id=?,match_status=? WHERE id=?`)
         .run(...values.map(v => v ?? null), t.artistOrigin ?? null, t.albumOrigin ?? null, t.loaded ?? null, ...t.match, t.id);
     }
+    if (firstLoad) event(t, 'load', ms);
+    const section = Object.hasOwn(u, 'segment/type') ? label(u['segment/type']) ?? null : t.section;
+    const sectionChanged = section !== t.section;
+    t.section = section;
     if ((t.playing === 1 || moving) && !t.span) {
       const start = moving ?? { ms, offset, position: t.position };
       const origin = moving ? 'motion' : playing ? 'osc' : 'continuation';
       t.span = db.prepare(`INSERT INTO playback(track_id,started_ms,start_byte,start_position_ms,start_origin)
         VALUES(?,?,?,?,?)`).run(t.id, start.ms, start.offset, start.position ?? null, origin).lastInsertRowid;
+      event(t, 'start', start.ms, moving?.position ?? positionMs(u), origin);
+      if (section) event(t, 'section', ms, positionMs(u), section);
       t.motion = null;
     } else if (t.playing === 0) stop(t, ms, offset, 'stop');
+    else if (t.span && sectionChanged) {
+      event(t, 'section', ms, positionMs(u), section);
+    }
+    if (t.span) capture(t, u, ms, elapsed);
   }
 
   return {

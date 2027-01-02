@@ -87,7 +87,7 @@ export function decodePacket(packet, depth = 0) {
 const cueWindowMs = 40;
 const trackCacheMaxAgeMs = 120_000;
 const trackCacheSaveIntervalMs = 5_000;
-const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|playing|bpm|key|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title|album|duration|bpm|key)))$/;
+const beatFields = /^\/djay\/turntable([1-4])\/(?:playback\/(bar|beat|time|phase|playing|bpm|key|segment\/type|segment\/upcomingType)|(song\/(?:loaded|artist|title|album|duration|bpm|key)))$/;
 const meterField = /^\/djay\/mixer\/turntable([1-4])\/(meter)$/;
 
 // Keep control characters escaped without the enclosing JSON quotes.

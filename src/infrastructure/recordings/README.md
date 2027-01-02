@@ -108,6 +108,22 @@ Schema v3 adds `track_supplements` for newly recorded tracks only. Read
 The original `tracks.artist` and `tracks.album` remain separate. Existing rows
 are not rematched. The field sources for pre-v3 recordings remain unknown.
 
+Schema v4 adds `track_events` for newly received data. Track metadata stays
+in `tracks`. Each event belongs to a track observation and, during playback,
+to a single `playback` interval. The recorder writes one row per observed
+bar/beat change within a continuous run and suppresses repeated samples of
+the same beat. `position_ms` is the track position. A beat has `value='phase'`
+when a phase wrap supports interpolation and `value='sample'` otherwise.
+`received_ms` is the packet's reception time. Unreported positions stay NULL.
+
+The same table records loads, starts, stops, unloads, replacements, current
+section changes, seeks, gaps and the observed position boundaries of each
+continuous run. A pause appears as a stop signal followed by a separate start
+on resume. Each deck has its own intervals. Adding the table requires a dev
+restart and leaves existing recordings intact. Library comparison continues
+to use the raw archive until its reader and the existing recordings are
+updated in the following work packages.
+
 The recorder requires the full title, duration within one second and original
 BPM within 0.1. A supplied artist, album and original key must agree with the
 same library entry. Playback tempo and transposed keys do not count.
