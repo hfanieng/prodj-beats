@@ -167,6 +167,12 @@ function connectHistory(directory, libraryPath, captureInitially) {
   const insertEvent = db.prepare(`INSERT INTO track_events
     (track_id, playback_id, received_ms, position_ms, kind, bar, beat_in_bar, value)
     VALUES (?,?,?,?,?,?,?,?)`);
+  const savedSupplement = db.prepare(`SELECT player AS deck, title,
+    CASE WHEN artist_source='library' THEN effective_artist END AS artist,
+    CASE WHEN album_source='library' THEN effective_album END AS album
+    FROM v_track_metadata
+    WHERE id=? AND supplement_candidates=1 AND supplement_library_id IS NOT NULL
+      AND (artist_source='library' OR album_source='library')`);
 
   function event(t, kind, ms, position = null, value = null, bar = null, beat = null) {
     const playbackId = t.span ?? null;
@@ -224,6 +230,11 @@ function connectHistory(directory, libraryPath, captureInitially) {
     return {
       enabled: recording.enabled, startedAt: recording.startedAt, stoppedAt: recording.stoppedAt,
       preview: preview.slice().reverse(),
+      supplements: [...decks.values()].flatMap(t => {
+        if (!t.id || !t.hasSupplement) return [];
+        const row = savedSupplement.get(t.id);
+        return row ? [row] : [];
+      }),
       playbacks: rows.map(({ stopReason, startedDuringPlayback, ...row }) => {
         const complete = !startedDuringPlayback && (stopReason === 'stop' || stopReason === 'unload') &&
           row.beats > 0 && row.interruptions === 0 && row.startMs != null && row.startMs <= OSC_SAMPLE_GAP_MS &&

@@ -94,6 +94,8 @@ Datenverkehr über Ape Lights. Ein Versand bestätigt keinen Empfang am Ziel.
 vor dem Abspielen in djay Pro. Die Seite zeigt je Deck den Empfang und die
 gespeicherten Beats, Abschnitte und Positionen. Unter den Decks stehen die
 letzten Durchläufe der Aufnahme mit ihrer Track-Abdeckung.
+Fehlende Angaben zu Interpret und Album erscheinen mit dem Zusatz
+**Library**, wenn die OSC-Historie sie eindeutig zuordnen kann.
 **Aufnahme stoppen** beendet die kompakte Erfassung. Decks und Lighting
 empfangen OSC weiter. Den OSC-Absender wählst du in **Connections**.
 Bei ausgeschalteter Aufnahme zeigt die Vorschau unter den Decks bis zu 20
@@ -755,7 +757,9 @@ Sending a packet does not confirm delivery.
 Open **OSC** next to **Connections** and select **Aufnahme starten** before
 playing tracks in djay Pro. The page shows reception, saved beats, sections
 and positions per deck. The table lists recent playbacks in the capture and
-their track coverage. **Aufnahme stoppen** ends compact capture. Decks and
+their track coverage. Missing artist and album details are marked **Library**
+when the OSC history can match them unambiguously.
+**Aufnahme stoppen** ends compact capture. Decks and
 Lighting continue to receive OSC. Select the OSC sender in **Connections**.
 While capture is off, the preview below the decks shows up to 20 live events
 and their SQLite destination, `track_events`. Preview entries stay in memory.

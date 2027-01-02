@@ -27,6 +27,7 @@ type CaptureStatus = {
   pending: number;
   playbacks: CapturePlayback[];
   preview?: CapturePreviewEvent[];
+  supplements?: { deck: number; title: string; artist: string | null; album: string | null }[];
 };
 
 type CapturePreviewEvent = {
@@ -165,13 +166,19 @@ export default function OscCaptureOverview() {
       {[1, 2].map(deck => {
         const live = input?.decks.find(item => item.player === deck);
         const playback = playbacks.find(item => item.deck === deck);
+        const supplement = live?.current && live.title
+          ? status?.supplements?.find(row => row.deck === deck && row.title === live.title)
+          : undefined;
+        const artist = live?.artist ?? (supplement?.artist ? `${supplement.artist} (Library)` : null);
+        const album = live?.display?.album ?? (supplement?.album ? `${supplement.album} (Library)` : null);
+        const metadata = live?.title ? [artist, album] : [playback?.artist, playback?.album];
         return <section key={deck} class="connections-card" aria-labelledby={`osc-deck-${deck}`}>
           <h2 id={`osc-deck-${deck}`}>Deck {deck}</h2>
           <p class={live?.current ? 'signal-live' : undefined}>
             {live?.paused ? 'Pausiert' : live?.current ? 'Datenempfang aktiv' : 'Warte auf Deckdaten'}
           </p>
           <p>{live?.title ?? playback?.title ?? 'Track unbekannt'}</p>
-          <p>{[live?.artist ?? playback?.artist, live?.display?.album ?? playback?.album].filter(Boolean).join(' · ') || '–'}</p>
+          <p>{metadata.filter(Boolean).join(' · ') || '–'}</p>
           {live?.current && <p>{live.display?.elapsed ?? '–'} · Beat im Takt {live.beatWithinBar ?? '–'}</p>}
           <p>Aktueller Abschnitt · {live?.display?.phrase ?? '–'}</p>
           {playback ? <>

@@ -841,27 +841,31 @@ function supplementHistory(t) {
   t.after(async () => { await history.close(999, 999); db.close(); rmSync(root, { force: true, recursive: true }); });
   const send = (player, ms, update, cache) => history.observe(player, update, cache, 'a', ms, ms, ms);
   const last = player => db.prepare('SELECT * FROM v_track_metadata WHERE player=? ORDER BY id DESC LIMIT 1').get(player);
-  return { send, last, db };
+  return { send, last, db, history };
 }
 
 test('library fields stay separate, yield to late OSC data and cannot change playback or leak to another load', t => {
-  const { send, last, db } = supplementHistory(t);
+  const { send, last, db, history } = supplementHistory(t);
   const song = { 'song/title': 'One', 'song/duration': 123, 'song/key': 0, 'song/bpm': 120, playing: 1 };
   send(1, 1, song);
   const row = last(1);
   assert.deepEqual([row.artist, row.album, row.match_status, row.library_track_id], [null, null, 'incomplete', null]);
   assert.deepEqual([row.effective_artist, row.effective_album, row.artist_source, row.album_source,
     row.supplement_candidates, row.supplement_library_id], ['Artist', 'First', 'library', 'library', 1, 1]);
+  assert.deepEqual(history.captureStatus().supplements.map(s => ({ ...s })),
+    [{ deck: 1, title: 'One', artist: 'Artist', album: 'First' }]);
   send(2, 2, { ...song, 'song/title': 'Two' });
   assert.equal(last(2).effective_artist, 'Artist');
   assert.equal(last(2).effective_album, null);
   assert.equal(last(2).supplement_library_id, null);
+  assert.equal(history.captureStatus().supplements.length, 1);
   send(1, 3, { bpm: 132, key: 1 });
   assert.equal(last(1).effective_artist, 'Artist');
   send(1, 4, { 'song/artist': 'Original' });
   assert.equal(last(1).id, row.id);
   assert.equal(last(1).artist_source, 'osc');
   assert.equal(last(1).effective_album, null);
+  assert.deepEqual(history.captureStatus().supplements, []);
   assert.equal(db.prepare('SELECT count(*) n FROM playback').get().n, 2);
   send(1, 5, { 'song/loaded': 0 });
   send(1, 6, { ...song, 'song/title': 'One (Edit)' });
