@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { formatTime } from '../domain/playback-time';
 import type { CatalogDetailResponse } from '../infrastructure/library/catalog';
 import type { OscLibraryPlayback } from '../infrastructure/osc-comparison';
+import { DjaySectionLabel } from './DjaySectionLabel';
 
 export default function LibraryDetail({ kind, label }: { kind: 'lyrics' | 'lighting'; label: string }) {
   const [detail, setDetail] = useState<CatalogDetailResponse>();
@@ -84,7 +85,7 @@ export default function LibraryDetail({ kind, label }: { kind: 'lyrics' | 'light
         {data.phrases.length ? <PhraseTable heading="library-rekordbox-phrases" beatLabel="Beats">
           {data.phrases.map(phrase => <tr key={phrase.startBeat}>
             <td>{phrase.startBeat}–{Number(phrase.endBeatExclusive) - 1}</td>
-            <td><PhraseLabel source="rekordbox" kind={String(phrase.kind ?? '')} /></td>
+            <td><RekordboxPhraseLabel kind={String(phrase.kind ?? '')} /></td>
             <td>{typeof phrase.startMs === 'number' ? <time>{trackTime(phrase.startMs)}</time> : '–'}</td>
           </tr>)}
         </PhraseTable> : <p>Keine Phrasen im rekordbox-Import vorhanden.</p>}
@@ -101,26 +102,16 @@ export default function LibraryDetail({ kind, label }: { kind: 'lyrics' | 'light
   </section>;
 }
 
-// djay colors from the supplied dark-mode screenshot and the manual's remaining swatches.
 // rekordbox color families follow the Phrase Edit operation guide.
-const phraseColors: Record<'djay' | 'rekordbox', Readonly<Record<string, string>>> = {
-  djay: {
-    intro: '#3887ff', outro: '#3887ff', verse: '#24e789', prechorus: '#c16401',
-    chorus: '#fb4384', postchorus: '#b457ab', bridge: '#9956ff', buildup: '#e27d0e',
-    drop: '#6a4dff', break: '#718294', breakdown: '#8a805f', groove: '#01a7a6',
-    instrumental: '#18a0be', trim: '#7d8086',
-  },
-  rekordbox: {
-    intro: '#ff6269', up: '#a974ff', down: '#d29465', chorus: '#4cdb75',
-    bridge: '#f1d45a', verse: '#b6a4ed', outro: '#5d9eff',
-  },
+const rekordboxColors: Readonly<Record<string, string>> = {
+  intro: '#ff6269', up: '#a974ff', down: '#d29465', chorus: '#4cdb75',
+  bridge: '#f1d45a', verse: '#b6a4ed', outro: '#5d9eff',
 };
 
-function PhraseLabel({ source, kind }: { source: 'djay' | 'rekordbox'; kind: string | null }) {
-  const token = kind?.trim().toLowerCase().replace(/[-_\s]+/g, '')
-    .replace(/^(intro|up|down|chorus|bridge|verse|outro)\d+[a-z]?$/, '$1') ?? '';
-  const palette = phraseColors[source];
-  return <span class="library-phrase-label" style={{ color: Object.hasOwn(palette, token) ? palette[token] : undefined }}>
+function RekordboxPhraseLabel({ kind }: { kind: string }) {
+  const token = kind.toLowerCase().replace(/[-_\s]+/g, '')
+    .replace(/^(intro|up|down|chorus|bridge|verse|outro)\d+[a-z]?$/, '$1');
+  return <span class="library-phrase-label" style={{ color: Object.hasOwn(rekordboxColors, token) ? rekordboxColors[token] : undefined }}>
     {kind || 'Unbekannter Abschnitt'}
   </span>;
 }
@@ -182,7 +173,7 @@ function OscPassages({ playback }: { playback: Extract<OscLibraryPlayback, { sta
       return passage.sections.length
         ? <PhraseTable key={index} heading="library-osc-phrases" caption={caption} beatLabel="Startbeat">
           {passage.sections.map(({ timeMs, kind, trackBeat }, sectionIndex) => <tr key={sectionIndex}>
-            <td>{trackBeat ?? '–'}</td><td><PhraseLabel source="djay" kind={kind} /></td><td><time>{trackTime(timeMs)}</time></td>
+            <td>{trackBeat ?? '–'}</td><td><DjaySectionLabel className="library-phrase-label" kind={kind} emptyLabel="Unbekannter Abschnitt" /></td><td><time>{trackTime(timeMs)}</time></td>
           </tr>)}
         </PhraseTable>
         : <p key={index}>{caption && `${caption} · `}Keine Abschnittsdaten</p>;

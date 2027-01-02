@@ -45,11 +45,34 @@ verwenden dieselbe Kodierung.
 Die ersten Werte sind `0` C-Dur, `1` a-Moll, `2` Des-Dur, `3` b-Moll, `4` D-Dur.
 [Algoriddim-Handbuch](https://help.algoriddim.com/user-manual/djay-pro-mac/settings/osc)
 
+## Abschnittsfarben
+
+Bei `section`-Ereignissen färbt die OSC-Vorschau den Abschnittsnamen in der
+Spalte **Wert**. In der Deck-Karte steht der aktuelle Abschnitt auf einem
+dunkel getönten Balken derselben Farbe. Der Lighting-Vergleich verwendet
+ebenfalls diese Palette. Sie deckt
+alle 13 im djay-Pro-Handbuch aufgeführten Typen und die Markierung `Trim` für
+Stille am Trackanfang oder -ende ab. Unbekannte OSC-Namen bleiben lesbar und
+erhalten die normale Textfarbe.
+[Abschnittstypen im Algoriddim-Handbuch](https://help.algoriddim.com/user-manual/djay-pro-mac/mixing/song-sections/sections-on-the-waveform)
+
+![Abschnittsfarben für Intro, Verse, Pre-Chorus, Chorus, Post-Chorus, Bridge, Buildup, Drop, Break, Breakdown, Groove, Instrumental, Outro und Trim](section-colors.svg)
+
+Die Farben für Pre-Chorus, Chorus und Post-Chorus stammen aus der djay-Pro-Ansicht.
+OSC überträgt die Abschnittsnamen. Individuelle Farbänderungen unter
+**Settings → Appearance → Sections** werden daher in ProDJ Beats nicht
+automatisch übernommen.
+[OSC-Referenz von Algoriddim](https://help.algoriddim.com/user-manual/djay-pro-mac/settings/osc)
+
 ## Auswertung in ProDJ Beats
 
 - **Trackdaten:** Der OSC-Empfänger dekodiert Unicode-Escapes wie `\u2019` in
   Titel, Interpret und Album. Live-Ansichten, Bibliotheksabgleich und neue
   Einträge der Wiedergabehistorie erhalten dieselben dekodierten Werte.
+- **LRCLIB-ID:** Beim Laden ordnet ProDJ Beats die hinterlegte ID automatisch
+  zu, wenn Titel, Interpret, Dauer und das verfügbare Album einen eindeutigen
+  Library-Treffer ergeben. Das Vite-Log zeigt die ID oder den offenen Status.
+  Abruf und Import der Lyrics erfolgen im Lyrics-Modul.
 - **Timing:** `playback/beat` entspricht `beatWithinBar`. Die Eins markiert den
   Taktbeginn. `trackBeat` steht im Projektvertrag für die absolute Beatnummer im
   Track und bleibt für diese Quelle offen.

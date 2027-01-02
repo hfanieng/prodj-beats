@@ -14,34 +14,72 @@ const previewColumns = ['Empfang', 'Deck', 'Track', 'Durchlauf', 'Ereignis', 'Po
 <BaseLayout view="osc" title="ProDJ Beats | OSC"
   description="Track-Aufzeichnung und Empfangsstatus für djay Pro OSC.">
   <h1 class="sr-only">OSC</h1>
-  <OscCaptureOverview client:load />
-  <div class="osc-preview">
+  <div class="osc-workspace">
+    <OscCaptureOverview client:load />
     <ListView id="osc-preview-list" title="Aufnahmevorschau" showHeader={false}>
-      <DataTable slot="table" label="OSC-Aufnahmevorschau" class="compact-table">
-        <thead><tr>{previewColumns.map(column => <th scope="col" data-no-sort>{column}</th>)}</tr></thead>
-        <tbody id="osc-preview-rows"></tbody>
-      </DataTable>
-      <Fragment slot="pagination" />
+      <div slot="table" class="osc-list-body" tabindex="0" role="region" aria-label="OSC-Ereignisse und Durchläufe">
+        <DataTable label="OSC-Aufnahmevorschau" class="compact-table">
+          <thead><tr>{previewColumns.map(column => <th scope="col" data-no-sort>{column}</th>)}</tr></thead>
+          <tbody id="osc-preview-rows"></tbody>
+        </DataTable>
+        <div id="osc-capture-history"></div>
+      </div>
+      <div slot="pagination" id="osc-capture-actions" class="osc-list-footer" role="group" aria-label="OSC-Aufnahme"></div>
     </ListView>
   </div>
+  <div slot="footer" id="osc-footer-reception" aria-label="OSC-Empfang"></div>
 </BaseLayout>
 
 <style is:global>
-  .osc-capture { display: grid; gap: .75rem; }
-  .osc-capture-toolbar {
+  .osc-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: .5rem;
+    padding-block: .5rem;
+  }
+  .osc-capture-decks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    flex: none;
+  }
+  .osc-capture-decks h2 { font-size: 1.1rem; margin-block-end: .3rem; }
+  .osc-deck-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem 1rem;
+  }
+  .osc-section-bar {
+    display: block;
+    margin-block: .125rem;
+    padding: .125rem .5rem;
+    border-radius: .25rem;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-weight: 600;
+    text-align: center;
+  }
+  .osc-capture-decks progress { width: 100%; accent-color: var(--color-accent); }
+  #osc-preview-list { display: flex; flex-direction: column; min-block-size: 0; }
+  #osc-preview-list .list-view__table { display: flex; min-block-size: 0; }
+  #osc-preview-list .list-view__pagination { flex: none; margin-block-start: 0; }
+  .osc-list-body { overflow: auto; width: 100%; }
+  .osc-list-body:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .osc-list-body .compact-table :is(th, td) { line-height: 1.3; }
+  .osc-list-body td { font-variant-numeric: tabular-nums; }
+  .osc-list-body caption { text-align: start; padding: .35rem .5rem; font-weight: 600; }
+  .osc-list-footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .5rem 1rem;
-    padding: .65rem .8rem;
+    gap: .25rem .5rem;
+    min-block-size: 2.5rem;
+    padding: .15rem .5rem;
     border: 1px solid var(--color-border);
+    border-block-start: 0;
     background: var(--color-surface-panel);
   }
-  .osc-capture-reception { margin-inline-start: auto; }
-  .osc-capture-decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .osc-capture-decks h2 { font-size: 1.1rem; margin-block-end: .4rem; }
-  .osc-capture-decks progress { width: 100%; accent-color: var(--color-accent); }
-  .osc-capture caption { text-align: start; padding: .35rem 0; font-weight: 600; }
-  .osc-preview { margin-block-start: .75rem; }
-  .osc-preview td { font-variant-numeric: tabular-nums; }
+  #osc-footer-reception { display: flex; align-items: center; gap: 1rem; }
+  #osc-footer-reception .packet-line { font-size: inherit; }
 </style>

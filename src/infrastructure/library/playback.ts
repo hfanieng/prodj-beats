@@ -141,17 +141,29 @@ export function openPlaybackLibrary(path: string) {
         jpg: image instanceof Uint8Array ? Buffer.from(image).toString('base64') : null };
     }
 
-    function findLinkedLyricsTrack({ title, artist, album, duration }: TrackIdentity): TrackIdentity | undefined {
+    function findLyricsLink({ title, artist, album, duration }: TrackIdentity) {
       const name = title?.trim();
       const performer = artist?.trim();
-      if (!findLinkedLyrics || !name || !performer || !duration || !Number.isSafeInteger(duration) || duration <= 0) return;
+      if (!name || !performer || !duration || !Number.isSafeInteger(duration) || duration <= 0)
+        return { status: 'waiting' } as const;
+      if (!findLinkedLyrics) return { status: 'unavailable' } as const;
       const release = album?.trim() || null;
       const rows = findLinkedLyrics.all(name, performer, performer, duration - lrcDurationToleranceMs,
         duration + lrcDurationToleranceMs, release, release);
       const [track] = rows;
       // An unlinked recording can still make an otherwise matching link ambiguous.
-      if (rows.length !== 1 || !track?.lrclib_id || typeof track.album !== 'string' || !track.album.trim()) return;
-      return { title: String(track.title), artist: String(track.artist), album: track.album, duration: Number(track.duration_ms) };
+      if (rows.length > 1) return { status: 'ambiguous' } as const;
+      if (!track) return { status: 'unmatched' } as const;
+      if (!track.lrclib_id) return { status: 'not-linked' } as const;
+      return { status: 'linked', id: Number(track.lrclib_id), track: {
+        title: String(track.title), artist: String(track.artist),
+        album: typeof track.album === 'string' ? track.album : null, duration: Number(track.duration_ms),
+      } } as const;
+    }
+
+    function findLinkedLyricsTrack(identity: TrackIdentity): TrackIdentity | undefined {
+      const link = findLyricsLink(identity);
+      if (link.status === 'linked' && link.track.album?.trim()) return link.track;
     }
 
     function* lyricsTracks() {
@@ -167,7 +179,7 @@ export function openPlaybackLibrary(path: string) {
       }
     }
 
-    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, findLinkedLyricsTrack, findTrackArtwork, lyricsTracks,
+    return { resolve, identifyOsc, findLyricsArtist, findLyricsAudio, findLyricsLink, findLinkedLyricsTrack, findTrackArtwork, lyricsTracks,
       resolveOsc: (identity: OscIdentity) => identifyOsc(identity).spectrum, close: () => db.close() };
   } catch (error) { db.close(); throw error; }
 }

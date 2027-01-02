@@ -1,7 +1,9 @@
+import { CircleDot, Pause } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { formatTime } from '../domain/playback-time';
 import { receptionLabel } from './DeckReception';
+import { DjaySectionLabel } from './DjaySectionLabel';
 import { PacketLine } from './PacketLine';
 import { useInputOverview } from './useInputOverview';
 
@@ -88,7 +90,8 @@ function CapturePreviewRows({ status }: { status: CaptureStatus | null }) {
     <td>{row.playbackId == null ? '–' : `#${row.playbackId}`}</td>
     <td><code>{row.kind}</code></td>
     <td>{row.positionMs == null ? '–' : `${milliseconds.format(row.positionMs)} ms`}</td>
-    <td>{row.bar ?? '–'}</td><td>{row.beatInBar ?? '–'}</td><td>{row.value ?? '–'}</td>
+    <td>{row.bar ?? '–'}</td><td>{row.beatInBar ?? '–'}</td>
+    <td>{row.kind === 'section' ? <DjaySectionLabel kind={row.value} /> : row.value ?? '–'}</td>
     <td><code>track_events</code></td>
   </tr>) : <tr><td colSpan={10}>{empty}</td></tr>, target);
 }
@@ -100,8 +103,16 @@ export default function OscCaptureOverview() {
   const [status, setStatus] = useState<CaptureStatus | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [targets, setTargets] = useState<{ actions: HTMLElement; history: HTMLElement; reception: HTMLElement }>();
   const command = useRef<AbortController>();
   const requested = useRef(0);
+
+  useEffect(() => {
+    const actions = document.getElementById('osc-capture-actions');
+    const history = document.getElementById('osc-capture-history');
+    const reception = document.getElementById('osc-footer-reception');
+    if (actions && history && reception) setTargets({ actions, history, reception });
+  }, []);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -147,21 +158,7 @@ export default function OscCaptureOverview() {
   }
 
   const playbacks = status?.playbacks ?? [];
-  return <div class="osc-capture">
-    <section class="connections-card osc-capture-toolbar" aria-label="OSC-Aufnahme">
-      <button type="button" class={`button ${status?.enabled ? 'button--secondary' : 'button--primary'}`}
-        disabled={pending || !status} onClick={() => void toggle(!status?.enabled)}>
-        {status?.enabled ? 'Aufnahme stoppen' : 'Aufnahme starten'}
-      </button>
-      <p role="status">{pending ? 'Aufnahmestatus wird übernommen …' : !status ? 'Aufnahmesteuerung nicht verfügbar'
-        : status.enabled ? 'Aufnahme aktiv' : 'Aufnahme aus'}
-        {!!status?.pending && ` · ${status.pending} Aktualisierungen warten auf SQLite`}</p>
-      <div class="osc-capture-reception">
-        <p>{receptionLabel(input, 'djay-osc')}{sender && ` · ${sender.address}`}</p>
-        {sender && <PacketLine packet={{ at: sender.seenAt, direction: 'rx', kind: 'OSC' }} />}
-      </div>
-      {error && <p role="alert">{error}</p>}
-    </section>
+  return <>
     <div class="connections-inputs osc-capture-decks">
       {[1, 2].map(deck => {
         const live = input?.decks.find(item => item.player === deck);
@@ -174,21 +171,30 @@ export default function OscCaptureOverview() {
         const metadata = live?.title ? [artist, album] : [playback?.artist, playback?.album];
         return <section key={deck} class="connections-card" aria-labelledby={`osc-deck-${deck}`}>
           <h2 id={`osc-deck-${deck}`}>Deck {deck}</h2>
-          <p class={live?.current ? 'signal-live' : undefined}>
-            {live?.paused ? 'Pausiert' : live?.current ? 'Datenempfang aktiv' : 'Warte auf Deckdaten'}
-          </p>
-          <p>{live?.title ?? playback?.title ?? 'Track unbekannt'}</p>
-          <p>{metadata.filter(Boolean).join(' · ') || '–'}</p>
-          {live?.current && <p>{live.display?.elapsed ?? '–'} · Beat im Takt {live.beatWithinBar ?? '–'}</p>}
-          <p>Aktueller Abschnitt · {live?.display?.phrase ?? '–'}</p>
-          {playback ? <>
-            <p>Aufnahme #{playback.id}{playback.title && playback.title !== live?.title ? ` · ${playback.title}` : ''}</p>
-            <CaptureProgress playback={playback} />
-          </> : <p>Noch kein gespeicherter Durchlauf</p>}
+          <div class="osc-deck-columns">
+            <div>
+              <p>{live?.title ?? playback?.title ?? 'Track unbekannt'}</p>
+              <p>{metadata.filter(Boolean).join(' · ') || '–'}</p>
+              <p class={live?.current ? 'signal-live' : undefined}>
+                {live?.paused ? 'Pausiert' : live?.current ? 'Datenempfang aktiv' : 'Warte auf Deckdaten'}
+              </p>
+            </div>
+            <div>
+              {live?.current && <p>{live.display?.elapsed ?? '–'} · Beat im Takt {live.beatWithinBar ?? '–'}</p>}
+              <p>
+                <span class="sr-only">Aktueller Abschnitt · </span>
+                <DjaySectionLabel kind={live?.display?.phrase ?? null} appearance="bar" className="osc-section-bar" />
+              </p>
+              {playback ? <>
+                <p>Aufnahme #{playback.id}{playback.title && playback.title !== live?.title ? ` · ${playback.title}` : ''}</p>
+                <CaptureProgress playback={playback} />
+              </> : <p>Noch kein gespeicherter Durchlauf</p>}
+            </div>
+          </div>
         </section>;
       })}
     </div>
-    {playbacks.length > 0 && <div class="data-table compact-table">
+    {targets && playbacks.length > 0 && createPortal(<div class="data-table compact-table">
       <table>
         <caption>Letzte Durchläufe dieser Aufnahme</caption>
         <thead><tr>{['Wiedergabe', 'Deck', 'Titel', 'Interpret', 'Album', 'Library-Kandidat', 'Beats', 'Abschnitte', 'Abdeckung']
@@ -201,7 +207,27 @@ export default function OscCaptureOverview() {
           <td>{playback.beats}</td><td>{playback.sections}</td><td>{coverageLabel[playback.coverage]}</td>
         </tr>)}</tbody>
       </table>
-    </div>}
+    </div>, targets.history)}
+    {targets && createPortal(<>
+      <button type="button" class="button button--primary button--compact button--icon"
+        aria-label="Aufnahme starten" title="Aufnahme starten"
+        disabled={pending || !status || status.enabled} onClick={() => void toggle(true)}>
+        <CircleDot size={16} aria-hidden="true" focusable="false" />
+      </button>
+      <button type="button" class="button button--secondary button--compact button--icon"
+        aria-label="Aufnahme stoppen" title="Aufnahme stoppen"
+        disabled={pending || !status?.enabled} onClick={() => void toggle(false)}>
+        <Pause size={16} aria-hidden="true" focusable="false" />
+      </button>
+      <p role="status">{pending ? 'Aufnahmestatus wird übernommen …' : !status ? 'Aufnahmesteuerung nicht verfügbar'
+        : status.enabled ? 'Aufnahme aktiv' : 'Aufnahme aus'}
+        {!!status?.pending && ` · ${status.pending} Aktualisierungen warten auf SQLite`}</p>
+      {error && <p role="alert">{error}</p>}
+    </>, targets.actions)}
+    {targets && createPortal(<>
+      <span>{receptionLabel(input, 'djay-osc')}{sender && ` · ${sender.address}`}</span>
+      {sender && <PacketLine packet={{ at: sender.seenAt, direction: 'rx', kind: 'OSC' }} />}
+    </>, targets.reception)}
     <CapturePreviewRows status={status} />
-  </div>;
+  </>;
 }

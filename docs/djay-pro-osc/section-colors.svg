@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="510" height="160" viewBox="0 0 510 160" role="img" aria-labelledby="title">
+  <title id="title">Abschnittsfarben der djay-Pro-OSC-Vorschau</title>
+  <rect width="510" height="160" rx="8" fill="#17191c"/>
+  <g font-family="system-ui, sans-serif" font-size="14" fill="#f3f4f6">
+    <g transform="translate(16 19)">
+      <circle r="5" fill="#3887ff"/><text x="12" y="5">Intro</text>
+      <circle cy="20" r="5" fill="#24e789"/><text x="12" y="25">Verse</text>
+      <circle cy="40" r="5" fill="#f25100"/><text x="12" y="45">Pre-Chorus</text>
+      <circle cy="60" r="5" fill="#ff3377"/><text x="12" y="65">Chorus</text>
+      <circle cy="80" r="5" fill="#d12ab5"/><text x="12" y="85">Post-Chorus</text>
+      <circle cy="100" r="5" fill="#9956ff"/><text x="12" y="105">Bridge</text>
+      <circle cy="120" r="5" fill="#e27d0e"/><text x="12" y="125">Buildup</text>
+    </g>
+    <g transform="translate(262 19)">
+      <circle r="5" fill="#6a4dff"/><text x="12" y="5">Drop</text>
+      <circle cy="20" r="5" fill="#718294"/><text x="12" y="25">Break</text>
+      <circle cy="40" r="5" fill="#8a805f"/><text x="12" y="45">Breakdown</text>
+      <circle cy="60" r="5" fill="#01a7a6"/><text x="12" y="65">Groove</text>
+      <circle cy="80" r="5" fill="#18a0be"/><text x="12" y="85">Instrumental</text>
+      <circle cy="100" r="5" fill="#3887ff"/><text x="12" y="105">Outro</text>
+      <circle cy="120" r="5" fill="#7d8086"/><text x="12" y="125">Trim</text>
+    </g>
+  </g>
+</svg>

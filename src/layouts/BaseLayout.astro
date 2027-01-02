@@ -46,6 +46,7 @@ const {
       {view === 'home' && <span>© 2026 Heiko Fanieng</span>}
       {view === 'lighting' && <div id="lighting-footer-track" aria-label="Track der Tempoquelle" role="status" />}
       {(view === 'decks' || view === 'lighting') && <div id="view-footer-status" />}
+      <slot name="footer" />
     </footer>
   </body>
 </html>

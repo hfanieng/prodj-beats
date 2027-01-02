@@ -40,6 +40,11 @@ terminal shows one `GELADEN` line for the deck, even while playback is stopped.
 The line includes the OSC album when available. A later OSC album update
 appears on its own line. An album from a unique library match is labeled
 `(Library)`.
+The Vite log reports a track's LRCLIB ID when its metadata matches a unique
+Library entry with a saved link. Title, artist and duration are required.
+An album can resolve competing editions. Late metadata can update the result
+without starting playback. Lyrics lookup and import belong to the Lyrics
+module.
 Every five seconds and at shutdown the recorder saves changes to the known
 artist, title, album when available, latest position, duration, base BPM, live BPM and playback key
 for each loaded deck in `.local/djay-osc-tracks.json`. This file is gitignored
