@@ -296,6 +296,23 @@ test('reports new track metadata once while a deck is stopped', (t) => {
   ]);
 });
 
+test('logs the OSC album on load or once when it arrives later', (t) => {
+  const { seen, send } = beatLogFixture(t);
+  const load = { 'song/loaded': 1, 'song/artist': 'Artist', 'song/title': 'Track' };
+  send(0, { ...load, 'song/album': 'First' });
+  send(10, { 'song/album': 'First' });
+  send(20, { 'song/loaded': 0 });
+  send(30, { ...load, 'song/title': 'Another' });
+  send(40, { 'song/album': 'Second' });
+  send(50, { 'song/album': 'Second' });
+
+  assert.deepEqual(seen, [
+    '[djay OSC] D1 · Artist · Track · First · GELADEN',
+    '[djay OSC] D1 · Artist · Another · GELADEN',
+    '[djay OSC] D1 · Artist · Another · Album Second'
+  ]);
+});
+
 test('restores a stopped deck after recorder restart without putting track text in NDJSON', { timeout: 2000 }, async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const root = mkdtempSync(join(tmpdir(), 'prodj-djay-osc-cache-'));
@@ -836,16 +853,17 @@ function supplementHistory(t) {
     INSERT INTO v_library_tracks VALUES (1,'One','Artist','First',123000,12000,'C'),
       (2,'Two','Artist','Other',123000,12000,'C'),(3,'Two','Artist','Third',123000,12000,'C')`);
   library.close();
-  const history = openHistory(root, undefined, { info() {}, warn: assert.fail });
+  const seen = [];
+  const history = openHistory(root, undefined, { info: line => seen.push(line), warn: assert.fail });
   const db = new DatabaseSync(join(root, 'djay-osc-analysis.sqlite'), { readOnly: true });
   t.after(async () => { await history.close(999, 999); db.close(); rmSync(root, { force: true, recursive: true }); });
   const send = (player, ms, update, cache) => history.observe(player, update, cache, 'a', ms, ms, ms);
   const last = player => db.prepare('SELECT * FROM v_track_metadata WHERE player=? ORDER BY id DESC LIMIT 1').get(player);
-  return { send, last, db, history };
+  return { send, last, db, history, seen };
 }
 
 test('library fields stay separate, yield to late OSC data and cannot change playback or leak to another load', t => {
-  const { send, last, db, history } = supplementHistory(t);
+  const { send, last, db, history, seen } = supplementHistory(t);
   const song = { 'song/title': 'One', 'song/duration': 123, 'song/key': 0, 'song/bpm': 120, playing: 1 };
   send(1, 1, song);
   const row = last(1);
@@ -871,6 +889,7 @@ test('library fields stay separate, yield to late OSC data and cannot change pla
   send(1, 6, { ...song, 'song/title': 'One (Edit)' });
   assert.equal(last(1).effective_artist, null);
   assert.equal(last(2).supplement_candidates, 2);
+  assert.deepEqual(seen, ['[djay OSC] D1 · One · Album First (Library)']);
 });
 
 test('the validated cache wins and a conflicting original key removes the suggestion', t => {

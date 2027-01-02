@@ -37,6 +37,9 @@ beat, in the original OSC scale. `XF` shows the latest crossfader value as a
 percentage. `STOP` is logged once per deck on each transition to `playing=0`.
 Once djay confirms a track is loaded and supplies both artist and title, the
 terminal shows one `GELADEN` line for the deck, even while playback is stopped.
+The line includes the OSC album when available. A later OSC album update
+appears on its own line. An album from a unique library match is labeled
+`(Library)`.
 Every five seconds and at shutdown the recorder saves changes to the known
 artist, title, album when available, latest position, duration, base BPM, live BPM and playback key
 for each loaded deck in `.local/djay-osc-tracks.json`. This file is gitignored

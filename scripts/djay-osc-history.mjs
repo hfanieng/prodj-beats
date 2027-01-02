@@ -292,6 +292,7 @@ function connectHistory(directory, libraryPath, captureInitially) {
       db.prepare('DELETE FROM track_supplements WHERE track_id=?').run(t.id);
     }
     t.hasSupplement = !!extra;
+    t.supplementAlbum = extra?.id != null ? extra.album : null;
   }
 
   function stop(t, ms, offset, reason) {
@@ -439,6 +440,12 @@ function connectHistory(directory, libraryPath, captureInitially) {
         if (db.isTransaction) db.exec('ROLLBACK');
         throw error;
       }
+      return [...decks].flatMap(([player, track]) => {
+        const previous = before.get(player);
+        const album = track.supplementAlbum;
+        if (!album || (previous?.id === track.id && previous.supplementAlbum === album)) return [];
+        return [{ player, title: track.title, album }];
+      });
     },
     captureStatus,
     close() {
@@ -469,9 +476,10 @@ export function openHistory(directory, libraryPath = join(directory, 'library.sq
   function flush() {
     timer = undefined;
     const batch = pending.slice(0, batchSize);
+    let albums = [];
     try {
       connection ??= connectHistory(directory, libraryPath, captureInitially);
-      if (batch.length) connection.apply(batch);
+      if (batch.length) albums = connection.apply(batch);
     } catch (error) {
       const delay = Math.min(2000, 50 * 2 ** Math.min(failures, 6));
       if (!failures || failures % 30 === 0) {
@@ -483,6 +491,10 @@ export function openHistory(directory, libraryPath = join(directory, 'library.sq
       return false;
     }
     pending.splice(0, batch.length);
+    for (const { player, title, album } of albums) {
+      const labels = [title, album].map(value => JSON.stringify(value).slice(1, -1));
+      logger.info(`[djay OSC] D${player} · ${labels[0]} · Album ${labels[1]} (Library)`);
+    }
     if (failures) logger.info('[djay OSC] History resumed');
     failures = 0;
     if (pending.length && !closed) timer = setTimeout(flush, 0);

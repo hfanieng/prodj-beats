@@ -176,7 +176,13 @@ export function createBeatLogger(logger, initialTracks = []) {
       if (update['song/loaded'] === 1) deck.loaded = true;
       if (deck.loaded && !deck.trackReported && hasTrackLabel(deck.artist) && hasTrackLabel(deck.title)) {
         deck.trackReported = true;
-        logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · GELADEN`);
+        deck.reportedAlbum = deck.album;
+        const album = deck.album ? ` · ${terminalLabel(deck.album)}` : '';
+        logger.info(`[djay OSC] D${player} · ${formatTrack(deck)}${album} · GELADEN`);
+      } else if (deck.trackReported && Object.hasOwn(update, 'song/album') && deck.album &&
+          deck.album !== deck.reportedAlbum) {
+        deck.reportedAlbum = deck.album;
+        logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · Album ${terminalLabel(deck.album)}`);
       }
       const position = update.time;
       const { bar, beat } = update;
@@ -196,6 +202,7 @@ export function createBeatLogger(logger, initialTracks = []) {
             ...(deck.album !== undefined ? { album: deck.album } : {}),
             duration: deck.duration, baseBpm: deck.baseBpm, liveBpm: deck.bpm, key: deck.key });
           deck.loaded = deck.trackReported = deck.restored = true;
+          deck.reportedAlbum = deck.album;
           logger.info(`[djay OSC] D${player} · ${formatTrack(deck)} · CACHE`);
         }
         deck.trackSample = hasBeat ? { position, bar, beat, observedAt: wallTime } : undefined;
