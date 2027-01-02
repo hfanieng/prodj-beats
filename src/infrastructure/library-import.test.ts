@@ -14,6 +14,8 @@ import { importMedia } from './library/media';
 import { importAnalysis } from './library/analysis';
 import { importLibrary } from './library/import';
 import { importPlaylists } from './library/playlists';
+import { resolveOscLrclibId } from './osc-lrclib-log';
+import { backfillLrclibIds } from './library/lrclib-backfill';
 import { normalizeMusicalKey } from '../domain/djay-key';
 
 function fixture(t: { after(fn: () => void): void }) {
@@ -294,7 +296,8 @@ test('live artwork resolves local metadata and covers without guessing between d
   assert.equal(playback.findTrackArtwork({ ...track, album: 'Different release' }), null);
   assert.equal(playback.findTrackArtwork({ ...track, duration: 124001 }), null);
   assert.equal(playback.findLinkedLyricsTrack(track), undefined);
-  assert.deepEqual(playback.findLyricsLink(track), { status: 'not-linked' });
+  const unlinked = playback.findLyricsLink(track);
+  assert.equal(unlinked.status, 'not-linked');
   library.exec(`INSERT INTO track_lyrics_links(track_id,lrclib_id)
     SELECT id,123 FROM tracks WHERE source_track_id='5'`);
   assert.deepEqual(playback.findLinkedLyricsTrack({ ...track, album: null }), { ...track, duration: 123000 });
@@ -316,6 +319,63 @@ test('live artwork resolves local metadata and covers without guessing between d
   assert.deepEqual(playback.findTrackArtwork(track), artwork);
   assert.equal(playback.findLinkedLyricsTrack(track), undefined);
   assert.deepEqual(playback.findLyricsLink(track), { status: 'ambiguous' });
+});
+
+test('automatic LRCLIB lookup saves only the ID and preserves an existing link', async t => {
+  const { target } = await syncFixture(t);
+  const playback = openPlaybackLibrary(target);
+  t.after(() => playback.close());
+  const identity = { title: "Über 'Test'", artist: 'Example', album: 'Album', duration: 123000 };
+  const candidate = playback.findLyricsLink(identity);
+  assert.equal(candidate.status, 'not-linked');
+  const row = { id: 123, trackName: identity.title, artistName: identity.artist, albumName: identity.album, duration: 123 };
+  const resolve = resolveOscLrclibId(target, { fetch: async () => Response.json([row]) });
+  assert.deepEqual(await resolve({ ...candidate, track: { ...identity, duration: 124000 } }), { status: 'not-found' });
+  assert.deepEqual(await resolve({ ...candidate, trackId: candidate.trackId + 999 }), { status: 'changed' });
+  assert.deepEqual(await resolve(candidate), { status: 'matched', id: 123 });
+  assert.deepEqual(playback.findLyricsLink(identity), { status: 'linked', id: 123, track: identity });
+  row.id = 456;
+  assert.deepEqual(await resolve(candidate), { status: 'changed' });
+  assert.deepEqual(playback.findLyricsLink(identity), { status: 'linked', id: 123, track: identity });
+});
+
+test('LRCLIB backfill defaults to read-only and writes only unique IDs in write mode', async t => {
+  const { target } = await syncFixture(t);
+  const db = new DatabaseSync(target);
+  t.after(() => db.close());
+  const ids = db.prepare('SELECT track_id,lrclib_id FROM track_lyrics_links ORDER BY track_id');
+  const seen: number[] = [];
+  const logged: string[] = [];
+  const options = {
+    limit: 1, log: (line: string) => logged.push(line), wait: async () => {},
+    lookup: async ({ id }: { id: number }) => { seen.push(id); return { status: 'matched', id: 123 } as const; },
+  };
+  const dryRun = await backfillLrclibIds(target, options);
+  assert.equal(dryRun.selected, 1);
+  assert.equal(dryRun.matched, 1);
+  assert.equal(dryRun.saved, 0);
+  assert.deepEqual(ids.all(), []);
+  assert.deepEqual(logged, [`Library ${seen[0]} · LRCLIB 123 · eindeutiger Treffer`]);
+
+  const writeRun = await backfillLrclibIds(target, { ...options, write: true });
+  assert.equal(writeRun.saved, 1);
+  assert.deepEqual(ids.all().map(row => ({ ...row })), [{ track_id: seen[0], lrclib_id: 123 }]);
+  const next = await backfillLrclibIds(target, options);
+  assert.equal(next.matched, 0);
+  assert.deepEqual(seen, [seen[0], seen[0]]);
+});
+
+test('LRCLIB backfill honors Retry-After and leaves ties open', async t => {
+  const { target } = await syncFixture(t);
+  const delays: number[] = [];
+  let requests = 0;
+  const result = await backfillLrclibIds(target, {
+    limit: 1, write: true, log() {}, wait: async ms => { delays.push(ms); },
+    lookup: async () => ++requests === 1 ? { status: 'unavailable', retryAfterMs: 3000 } : { status: 'ambiguous' },
+  });
+  assert.deepEqual(delays, [3000]);
+  assert.equal(result.open, 1);
+  assert.equal(result.saved, 0);
 });
 
 function addPlaylists(db: DatabaseSync) {

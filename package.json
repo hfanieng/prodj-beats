@@ -24,6 +24,7 @@
     "library:analysis": "node --import tsx src/scripts/import-analysis.ts",
     "library:media": "node --import tsx src/scripts/import-media.ts",
     "library:sync": "node --import tsx src/scripts/sync-library.ts",
+    "library:lrclib:backfill": "node --env-file-if-exists=.env.local --import tsx src/scripts/backfill-lrclib-ids.ts",
     "library:lighting": "node --import tsx src/scripts/link-lighting.ts",
     "library:check": "node --import tsx src/scripts/check-library.ts",
     "osc:compare": "node --import tsx src/scripts/compare-osc.ts",

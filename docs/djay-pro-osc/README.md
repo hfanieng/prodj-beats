@@ -69,10 +69,14 @@ automatisch übernommen.
 - **Trackdaten:** Der OSC-Empfänger dekodiert Unicode-Escapes wie `\u2019` in
   Titel, Interpret und Album. Live-Ansichten, Bibliotheksabgleich und neue
   Einträge der Wiedergabehistorie erhalten dieselben dekodierten Werte.
-- **LRCLIB-ID:** Beim Laden ordnet ProDJ Beats die hinterlegte ID automatisch
-  zu, wenn Titel, Interpret, Dauer und das verfügbare Album einen eindeutigen
-  Library-Treffer ergeben. Das Vite-Log zeigt die ID oder den offenen Status.
-  Abruf und Import der Lyrics erfolgen im Lyrics-Modul.
+- **LRCLIB-ID:** Beim Laden übernimmt ProDJ Beats die vorhandene ID eines
+  eindeutigen Library-Treffers. Fehlt der Link, startet eine Metadatensuche
+  mit Titel, Interpret und Album. Eine ID wird nur gespeichert, wenn genau
+  ein Ergebnis zu Titel, Interpret, Album und exakter Library-Laufzeit passt.
+  Unterschiede in Großschreibung und in Album-Trennzeichen sind zulässig.
+  Das Vite-Log zeigt die ID oder den offenen Status. Abruf und Import der Lyrics
+  erfolgen im Lyrics-Modul.
+  [LRCLIB-Metadatensuche](https://lrclib.net/docs)
 - **Timing:** `playback/beat` entspricht `beatWithinBar`. Die Eins markiert den
   Taktbeginn. `trackBeat` steht im Projektvertrag für die absolute Beatnummer im
   Track und bleibt für diese Quelle offen.

@@ -35,7 +35,7 @@ import { previewTimeoutMs } from '../application/lighting-preview';
 import { LightingStatusStream } from './lighting-status-stream';
 import { DjayOscEventSource } from './djay-osc-source';
 import { handleLyricsMatch, matchPlaybackCachedLyrics, resolveLocalLyrics } from './lyrics-match';
-import { oscLrclibLog } from './osc-lrclib-log';
+import { oscLrclibLog, resolveOscLrclibId } from './osc-lrclib-log';
 import { artworkUpdates } from './artwork-stream';
 import type { TrackIdentity } from '../domain/lrc-match';
 import { readOscTrackQuery } from './osc-track-query';
@@ -155,8 +155,10 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
         if (existsSync(libraryPath)) library = openPlaybackLibrary(libraryPath);
         else if (existsSync(cachePath)) cache = new LightingDatabase(cachePath, true);
       } catch { server.config.logger.warn('[Library] Unavailable; using player data'); }
+      const lrclibLifetime = new AbortController();
       const stopLrclibLog = source.subscribe(oscLrclibLog(library?.findLyricsLink,
-        message => server.config.logger.info(message, { timestamp: true })));
+        message => server.config.logger.info(message, { timestamp: true }),
+        resolveOscLrclibId(libraryPath, { userAgent: env.PRODJ_LRCLIB_USER_AGENT, signal: lrclibLifetime.signal })));
       const lookup = (identity: Parameters<LightingDatabase['resolveBank']>[0]) => {
         try {
           // A library miss must never fall through to a less specific cache match.
@@ -184,7 +186,12 @@ export function protokolMonitor(authorize?: RbAuthorization): Plugin[] {
           } catch { response.statusCode = 400; response.end('null'); }
         });
       });
-      server.httpServer?.once('close', () => { stopLrclibLog(); library?.close(); cache?.close(); });
+      server.httpServer?.once('close', () => {
+        stopLrclibLog();
+        lrclibLifetime.abort();
+        library?.close();
+        cache?.close();
+      });
       const rigPatch = new RigPatchStore(resolve(server.config.root, '.local/rig-patch.json'), message => server.config.logger.warn(message));
       const control = new DmxControl(rigPatch.outputPatch());
       const sink = await LightingOutput.open({ ...env, ARTNET_SHOWTEC_ENABLED: undefined }, undefined, authorize ? () => openRbDmx1(authorize) : undefined, () => control.patch);

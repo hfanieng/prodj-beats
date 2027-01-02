@@ -39,7 +39,7 @@ export function openPlaybackLibrary(path: string) {
     const findArtwork = db.prepare(`SELECT DISTINCT t.title,t.artist,t.album,t.artwork_id
       FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id ${trackFilter}`);
     const findLinkedLyrics = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='track_lyrics_links'").get()
-      ? db.prepare(`SELECT t.title,t.artist,t.album,t.duration_ms,lrc.lrclib_id
+      ? db.prepare(`SELECT t.id,t.title,t.artist,t.album,t.duration_ms,lrc.lrclib_id
         FROM v_library_tracks t JOIN libraries l ON l.id=t.library_id
         LEFT JOIN track_lyrics_links lrc ON lrc.track_id=t.id ${trackFilter}`)
       : undefined;
@@ -154,11 +154,12 @@ export function openPlaybackLibrary(path: string) {
       // An unlinked recording can still make an otherwise matching link ambiguous.
       if (rows.length > 1) return { status: 'ambiguous' } as const;
       if (!track) return { status: 'unmatched' } as const;
-      if (!track.lrclib_id) return { status: 'not-linked' } as const;
-      return { status: 'linked', id: Number(track.lrclib_id), track: {
+      const identity = {
         title: String(track.title), artist: String(track.artist),
         album: typeof track.album === 'string' ? track.album : null, duration: Number(track.duration_ms),
-      } } as const;
+      };
+      if (!track.lrclib_id) return { status: 'not-linked', trackId: Number(track.id), track: identity } as const;
+      return { status: 'linked', id: Number(track.lrclib_id), track: identity } as const;
     }
 
     function findLinkedLyricsTrack(identity: TrackIdentity): TrackIdentity | undefined {

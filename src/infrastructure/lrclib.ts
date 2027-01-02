@@ -1,5 +1,5 @@
 import { parseLrc, type LrcLine, type LrcParseResult } from '../domain/lrc';
-import { matchLrc, type TrackIdentity } from '../domain/lrc-match';
+import { matchLrc, normalizeLyricsField, type TrackIdentity } from '../domain/lrc-match';
 
 type FetchLike = typeof fetch;
 type LrcCandidate = Extract<LrcParseResult, { status: 'ready' }>;
@@ -16,6 +16,7 @@ type LrclibByIdOptions = LrclibOptions & { onJson?: (payload: unknown) => void }
 
 const defaultUserAgent = 'ProDJ Beats Lyrics/0.1 (+https://github.com/02-solarcs/prodj-beats)';
 const searchUrl = 'https://lrclib.net/api/search';
+const metadataSearchUrl = 'https://lrclib.net/api/v2/search';
 const getByIdUrl = 'https://lrclib.net/api/get';
 
 function normalizeString(value: unknown) {
@@ -64,10 +65,58 @@ function sanitizeId(value: unknown): number | null {
 async function fetchLrclib(path: string, options: LrclibOptions) {
   const userAgent = options.userAgent?.trim() || defaultUserAgent;
   const fetchLyrics = options.fetch ?? fetch;
+  const timeout = AbortSignal.timeout(3000);
   return fetchLyrics(path, {
     headers: { 'User-Agent': userAgent },
-    signal: options.signal ?? AbortSignal.timeout(3000)
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   });
+}
+
+// Ignore release separators, retaining edition names and all other words.
+const releaseKey = (name: string) => normalizeLyricsField(name).replace(/[.:∶\p{Pd}]+/gu, ' ')
+  .replace(/\s+/gu, ' ').trim();
+
+export async function matchLrclibId(track: TrackIdentity, options: LrclibOptions = {}):
+  Promise<{ status: 'matched'; id: number } | { status: 'ambiguous' | 'not-found' } |
+    { status: 'unavailable'; retryAfterMs?: number }> {
+  const title = normalizeString(track.title);
+  const artist = normalizeString(track.artist);
+  const album = normalizeString(track.album);
+  if (!title || !artist || !album || !track.duration || !Number.isSafeInteger(track.duration) || track.duration <= 0)
+    return { status: 'not-found' };
+
+  const query = new URLSearchParams({ track_name: title, artist_name: artist, album_name: album });
+  let payload: unknown;
+  try {
+    const response = await fetchLrclib(`${metadataSearchUrl}?${query}`, options);
+    if (!response.ok) {
+      const retryAfter = response.headers.get('Retry-After')?.trim();
+      if (response.status === 429 || (response.status === 503 && retryAfter)) {
+        const delay = retryAfter && /^\d+$/.test(retryAfter)
+          ? Number(retryAfter) * 1000 : Date.parse(retryAfter ?? '') - Date.now();
+        return { status: 'unavailable', retryAfterMs: Number.isSafeInteger(delay) ? Math.max(0, delay) : 60_000 };
+      }
+      return { status: 'unavailable' };
+    }
+    payload = await response.json();
+  } catch { return { status: 'unavailable' }; }
+  if (!Array.isArray(payload)) return { status: 'unavailable' };
+
+  const ids = new Set<number>();
+  const titleKey = normalizeLyricsField(title);
+  const artistKey = normalizeLyricsField(artist);
+  const albumKey = releaseKey(album);
+  for (const row of payload) {
+    if (!row || typeof row !== 'object') continue;
+    const id = sanitizeId(row.id);
+    if (id && normalizeLyricsField(normalizeString(row.trackName)) === titleKey &&
+        normalizeLyricsField(normalizeString(row.artistName)) === artistKey &&
+        releaseKey(normalizeString(row.albumName)) === albumKey &&
+        typeof row.duration === 'number' && durationToMs(row.duration) === track.duration) ids.add(id);
+  }
+  if (ids.size > 1) return { status: 'ambiguous' };
+  const [id] = ids;
+  return id === undefined ? { status: 'not-found' } : { status: 'matched', id };
 }
 
 export async function matchLrclibLrc(track: TrackIdentity, options: LrclibOptions = {}): Promise<LrclibLookup> {

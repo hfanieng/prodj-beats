@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getLrclibLrcById, matchLrclibLrc } from './lrclib';
+import { getLrclibLrcById, matchLrclibId, matchLrclibLrc } from './lrclib';
+
+test('metadata search returns only a unique ID for an exact release and duration', async () => {
+  const track = { title: 'Probe', artist: 'Example', album: 'Gold Greatest Hits', duration: 231000 };
+  const exact = { id: 123, trackName: 'Probe', artistName: 'example', albumName: 'Gold ∶ Greatest Hits', duration: 231 };
+  let requested: URL | undefined;
+  const result = await matchLrclibId(track, { fetch: async input => {
+    requested = new URL(String(input));
+    return Response.json([
+      { ...exact, id: 1, duration: 230 },
+      { ...exact, id: 2, duration: 232 },
+      { ...exact, id: 3, albumName: 'Gold: Greatest Hits (40th Anniversary Edition)' },
+      exact,
+    ]);
+  } });
+  assert.equal(requested?.pathname, '/api/v2/search');
+  assert.deepEqual(Object.fromEntries(requested?.searchParams ?? []),
+    { track_name: 'Probe', artist_name: 'Example', album_name: 'Gold Greatest Hits' });
+  assert.deepEqual(result, { status: 'matched', id: 123 });
+  assert.deepEqual(await matchLrclibId(track, { fetch: async () => Response.json([exact, { ...exact, id: 456 }]) }),
+    { status: 'ambiguous' });
+  assert.deepEqual(await matchLrclibId(track, {
+    fetch: async () => new Response(null, { status: 429, headers: { 'Retry-After': '8' } }),
+  }), { status: 'unavailable', retryAfterMs: 8000 });
+});
 
 test('queries LRCLIB with User-Agent and matches synced lyrics', async () => {
   let url = '';
